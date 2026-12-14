@@ -1,0 +1,123 @@
+[
+  {
+    "id": "observed-format-01-zero",
+    "raw": "00020101021126430014A000000615000101060000000211EXAMPLEONLY52040000530345854040.005802MY5909TEST ONLY6005BANGI6304232F",
+    "verdict": "unsupported",
+    "expected": {
+      "format": "01",
+      "method": "11",
+      "amountText": "0.00",
+      "deviations": [
+        "format",
+        "zeroAmount"
+      ]
+    }
+  },
+  {
+    "id": "observed-name-length-33",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5933EXAMPLEXXXXXXXXXXXXXXXXXXXXXXXXXX6005BANGI63041EB2",
+    "verdict": "unsupported",
+    "expected": {
+      "nameLength": 33,
+      "deviations": [
+        "nameLength"
+      ]
+    }
+  },
+  {
+    "id": "observed-name-length-46",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5946EXAMPLEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX6005BANGI63041561",
+    "verdict": "unsupported",
+    "expected": {
+      "nameLength": 46,
+      "deviations": [
+        "nameLength"
+      ]
+    }
+  },
+  {
+    "id": "descriptor-and-mobile",
+    "raw": "00020201021126700014A000000615000101060000000211EXAMPLEONLY0309TEST SHOP041000000000005204599953034585802MY5909TEST ONLY6005BANGI6304DB26",
+    "verdict": "review",
+    "expected": {
+      "descriptor": "TEST SHOP",
+      "sensitivePaths": [
+        "26.04"
+      ]
+    }
+  },
+  {
+    "id": "merchant-city-placeholder",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6002MY63048BE8",
+    "verdict": "review",
+    "expected": {
+      "cityHint": null
+    }
+  },
+  {
+    "id": "customer-request",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI62070903AME63043064",
+    "verdict": "unsupported",
+    "expected": {
+      "requests": [
+        "address",
+        "mobile",
+        "email"
+      ]
+    }
+  },
+  {
+    "id": "prompt-for-purpose",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI62070803***63044C68",
+    "verdict": "unsupported",
+    "expected": {
+      "promptPaths": [
+        "62.08"
+      ]
+    }
+  },
+  {
+    "id": "channel",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI620711035216304F3DE",
+    "verdict": "unsupported",
+    "expected": {
+      "media": "website",
+      "location": "remote",
+      "presence": "unattended"
+    }
+  },
+  {
+    "id": "percentage",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI55020357040.0663041FBE",
+    "verdict": "unsupported",
+    "expected": {
+      "feePercentText": "0.06"
+    }
+  },
+  {
+    "id": "alternative-language",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI64320002EN0109TEST NAME0209TEST CITY6304609C",
+    "verdict": "unsupported",
+    "expected": {
+      "alternateName": "TEST NAME",
+      "language": "EN"
+    }
+  },
+  {
+    "id": "integrity-length-32",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI8232aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa63047317",
+    "verdict": "unsupported",
+    "expected": {
+      "integrityLength": 32
+    }
+  },
+  {
+    "id": "same-routing-different-terminal",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI62100706TILL026304B354",
+    "verdict": "review",
+    "expected": {
+      "relatedTo": "personal",
+      "exactDuplicate": false
+    }
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "name": "QRNow",
+  "modules": [
+    "Modules/*",
+    "node_modules/nitro-ui-glass"
+  ]
+}

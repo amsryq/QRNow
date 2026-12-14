@@ -1,0 +1,3 @@
+# Keep generated Nitro Android source paths below the Windows SDK Ninja limit.
+[install]
+linker = "hoisted"

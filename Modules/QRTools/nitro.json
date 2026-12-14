@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "qrtools"
+  ],
+  "apple": {
+    "moduleName": "QRTools"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "qrtools"
+    ],
+    "cxxLibName": "QRTools"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

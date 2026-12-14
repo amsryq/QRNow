@@ -1,0 +1,40 @@
+{
+  "dependencies": {
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
+    "react": "19.3.0",
+    "app-qrtools": "workspace:*"
+  },
+  "workspaces": [
+    "Modules/*"
+  ],
+  "name": "qrnow",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint . --deny-warnings",
+    "lint:fix": "oxlint . --fix --deny-warnings",
+    "check": "bun run lint && bun run typecheck"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "0.3.0",
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.0",
+    "nitro-ui-harness": "0.3.0",
+    "oxlint": "1.97.0",
+    "prettier": "^3.10.3",
+    "tsrs": "7.1.0-rc.4",
+    "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch"
+  }
+}

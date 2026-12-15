@@ -4,7 +4,8 @@ import { ImageLoader } from "nitro-ui-renderer/hybrids";
 import { useCopy } from "../../theme/copy";
 import { eligibility } from "../../domain/duitnow/eligibility";
 import { usePlatform } from "../../platform/qrPlatform";
-import { Action, Label, ListGroup, TextField } from "../primitives/kit";
+import { Action, Label, ListGroup } from "../primitives/kit";
+import { TextField } from "../primitives/TextField";
 
 function sanitizeCaption(proposedText: string): string {
   return Array.from(proposedText)

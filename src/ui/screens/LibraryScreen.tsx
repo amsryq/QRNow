@@ -11,10 +11,10 @@ import {
   Glyph,
   Label,
   Tap,
-  TextField,
   row,
   useColors,
 } from "../primitives/kit";
+import { TextField } from "../primitives/TextField";
 import { EntityList, TileShelf } from "../primitives/Collection";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import mark from "../../assets/ui/Mark.svg";

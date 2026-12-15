@@ -33,6 +33,7 @@
     },
   },
   "patchedDependencies": {
+    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
     "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch",
   },
   "packages": {

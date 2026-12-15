@@ -1,0 +1,47 @@
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..1d261377aee7ab73278fbccfdac331ea4dfd254f 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -1,6 +1,5 @@
+ package com.margelo.nitro.renderer
+ 
+-import android.graphics.Color
+ import android.text.InputType
+ import android.view.Gravity
+ import android.view.inputmethod.InputMethodManager
+@@ -162,8 +161,6 @@ private constructor(
+   companion object : HybridTextInputSpec.Companion {
+     fun create(multiline: Boolean): HybridTextInput {
+       val editor = NativeTextInputView(AndroidHost.context)
+-      editor.setTextColor(Color.BLACK)
+-      editor.setHintTextColor(Color.GRAY)
+       editor.textSize = 17f
+       editor.includeFontPadding = false
+       editor.minWidth = 0
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..312b72b21644ceab5c815b014b14de9f1e744ceb 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+@@ -12,6 +12,22 @@ import android.widget.EditText
+ import android.widget.TextView
+ 
+ internal class NativeTextInputView(context: Context) : EditText(context) {
++  // NitroUI can retain this editor across a DayNight activity recreation.
++  override fun onAttachedToWindow() {
++    super.onAttachedToWindow()
++    val colors = context.obtainStyledAttributes(
++      null,
++      intArrayOf(android.R.attr.textColor, android.R.attr.textColorHint),
++      android.R.attr.editTextStyle, 0
++    )
++    try {
++      colors.getColorStateList(0)?.let { setTextColor(it) }
++      colors.getColorStateList(1)?.let { setHintTextColor(it) }
++    } finally {
++      colors.recycle()
++    }
++  }
++
+   var decideEdit: ((String, String) -> String)? = null
+   var onNativeChange: (() -> Unit)? = null
+   var applyingText = false

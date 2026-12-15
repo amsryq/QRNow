@@ -4,7 +4,8 @@ import { useCopy } from "../../theme/copy";
 import { details } from "../../domain/library";
 import type { Entry } from "../../domain/library";
 import { usePlatform } from "../../platform/qrPlatform";
-import { Action, Label, TextField } from "../primitives/kit";
+import { Action, Label } from "../primitives/kit";
+import { TextField } from "../primitives/TextField";
 
 const EDITABLE_KEYS = ["name", "tags", "keywords", "note"] as const;
 

@@ -1,12 +1,6 @@
 import { createContext, useContext, useMemo, useEffect, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import {
-  View,
-  Text,
-  Image,
-  TextInput,
-  TapGestureRecognizer,
-} from "nitro-ui-renderer";
+import { View, Text, Image, TapGestureRecognizer } from "nitro-ui-renderer";
 import { lightTheme, radii, space, type } from "../../theme/tokens";
 import type { PaletteColors, Theme } from "../../theme/tokens";
 import { icons } from "../../theme/icons";
@@ -115,50 +109,6 @@ export function Tap({
     return [g];
   }, [on]);
   return <View {...props} gestureRecognizers={gestures} />;
-}
-
-export function TextField({
-  defaultValue,
-  placeholder,
-  onChangeText,
-  sanitize,
-  leading,
-  trailing,
-  marginBottom,
-}: {
-  defaultValue?: string;
-  placeholder?: string;
-  onChangeText: (text: string) => void;
-  sanitize?: (proposedText: string) => string;
-  leading?: ReactNode;
-  trailing?: ReactNode;
-  marginBottom?: number;
-}) {
-  const c = useColors();
-  return (
-    <View
-      style={{ background: c.mist, cornerRadius: radii.field }}
-      layout={{
-        ...row,
-        height: 50,
-        paddingLeft: leading ? 14 : 12,
-        paddingRight: trailing ? 0 : 12,
-        marginBottom,
-      }}
-    >
-      {leading}
-      <TextInput
-        layout={{ flex: 1, height: 50 }}
-        defaultValue={defaultValue}
-        placeholder={placeholder}
-        onBeforeTextChange={
-          sanitize ? (e) => sanitize(e.proposedText) : undefined
-        }
-        onTextChanged={(e) => onChangeText(e.text)}
-      />
-      {trailing}
-    </View>
-  );
 }
 
 export function Avatar({

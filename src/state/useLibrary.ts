@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import type { AppCopy } from "../theme/copy";
+import type { AppCopy } from "../theme/copyData";
 import { eligibility, handoff } from "../domain/duitnow/eligibility";
 import {
   empty,

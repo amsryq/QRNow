@@ -5,16 +5,17 @@ QRNow separates pure UI primitives, domain rules, platform adapters, and React s
 ## Layers (`src/`)
 
 - **`src/theme/`** — Design tokens (`tokens.ts`), English/BM localization catalog (`copy.tsx`), and bundled icon map (`icons.ts`).
-- **`src/domain/`** — Pure business types and rules (`library.ts`, `banks.ts`, `duitnow/`). Zero React, Nitro, or network imports.
+- **`src/domain/`** — Pure business types and rules (`library.ts`, `banks.ts`, `duitnow/`). Zero React, React Native, or network imports.
 - **`src/platform/`** — External I/O and native boundaries (`qrPlatform.tsx`, `directory.ts`, `tools.ts`). UI components and state hooks consume `QRPlatform` and `DirectoryService` rather than calling `tools`, `Linking`, or `fetch` directly.
 - **`src/state/`** — React controllers and typed sheet state (`useLibrary.ts`, `useSearch.ts`, `useSheet.ts`).
-- **`src/ui/primitives/`** — Domain-free UI building blocks (`kit.tsx`, `Collection.tsx`, `IconStrip.tsx`, `BottomSheet.tsx`, `sheetPhysics.ts`, `StatusNotice.tsx`). Never reference `Entry`, hardcoded prose, hex colors, or `Platform`/tab branches here.
+- **`src/ui/primitives/`** — Domain-free UI building blocks (`kit.tsx`, `Collection.tsx`, `IconStrip.tsx`, `BottomSheet.tsx`, `StatusNotice.tsx`). `BottomSheet.tsx` wraps `@lodev09/react-native-true-sheet` so the native sheet owns dragging, scrolling, backdrop and dismissal. Never reference `Entry`, hardcoded prose, hex colors, or `Platform`/tab branches here.
 - **`src/ui/presenters/`** — Pure mappers from `Entry` to primitive row/tile props (`entry.ts`).
 - **`src/ui/screens/` & `src/ui/sheets/`** — Screen layouts (`LibraryScreen.tsx`) and modal sheet views (`AppSheet.tsx`, `EntrySheet.tsx`, `Editor.tsx`, `Preview.tsx`).
 
-## Runtime & Test Boundaries
+## Runtime and test boundaries
 
-- **Bun unit tests vs. Hermes**: `src/domain/`, `src/ui/presenters/`, `src/state/`, and `src/ui/primitives/sheetPhysics.ts` must not runtime-import `nitro-ui-renderer` or `nitro-core` (use `import type` for UI types), otherwise `bun test` fails outside Hermes.
-- **Native projects**: `ios/` and `android/` are user-owned; local Nitro modules live in `Modules/`. Never edit generated files in `.nitro/` or `nitrogen/generated/`.
-- **Android image visibility**: `Glyph` (`src/ui/primitives/kit.tsx`) eagerly decodes local vector icons, and `BottomSheet` measures its resting layout before off-screen translation so Android does not drop images during sheet transforms.
-- **Platform status**: Focus on Android. iOS (`ios/` and `Modules/QRTools/ios/`) is unimplemented and deferred until later in the project.
+- Keep domain logic, presenters and state runnable in Bun. Import UI types with `import type`. The directory parser lives in `src/platform/directoryResponse.ts` independently of network calls.
+- Metro transforms SVG icons into React components. Bank artwork is keyed in the domain and resolved to bundled images by the theme layer.
+- React Navigation owns the Saved and Discover tabs behind a floating Material 3 pill bar, with the Add QR action as a squircle FAB beside it. TrueSheet presents every sheet and handles Android Back while one is open. Keep native calls behind `QRPlatform`.
+- Gradle generates the QRTools TurboModule interface from `src/platform/NativeQRTools.ts`. The host and module live in `android/app/src/main/java/com/example/qrnow/`. Kotlin helpers retain their original package for WorkManager compatibility. Preview IDs refer to private cached files and are released when superseded or unmounted.
+- Android is the only supported target. The iOS project and Swift stub remain on the legacy stack.

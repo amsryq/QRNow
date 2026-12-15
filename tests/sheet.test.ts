@@ -1,18 +1,17 @@
 import { expect, test } from "bun:test";
-import { shouldDismiss } from "../src/state/useSheet";
-
-test("a short pull springs back unless released with downward speed", () => {
-  expect(shouldDismiss(30, 0, 260)).toBe(false);
-  expect(shouldDismiss(30, 1000, 260)).toBe(true);
-  expect(shouldDismiss(5, 1200, 260)).toBe(false);
-});
-
-test("dismissal distance scales with the sheet and is capped for tall forms", () => {
-  expect(shouldDismiss(90, 0, 220)).toBe(true);
-  expect(shouldDismiss(90, 0, 720)).toBe(false);
-  expect(shouldDismiss(180, 0, 720)).toBe(true);
-});
-
-test("reversing a drag before release keeps the sheet open", () => {
-  expect(shouldDismiss(210, -500, 640)).toBe(false);
+import { transition } from "../src/state/useSheet";
+test("retains the draft until native dismissal and queues a replacement", () => {
+  const open = transition(
+    { presentation: 0, sheet: { kind: "closed" }, closing: false },
+    { kind: "add" },
+  );
+  const closing = transition(open, "close");
+  expect(closing.sheet).toBe(open.sheet);
+  expect(transition(open, "dismissed").sheet.kind).toBe("closed");
+  const queued = transition(closing, { kind: "recent" });
+  expect(transition(queued, "dismissed")).toEqual({
+    presentation: 1,
+    sheet: { kind: "recent" },
+    closing: false,
+  });
 });

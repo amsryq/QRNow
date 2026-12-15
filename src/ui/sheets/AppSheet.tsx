@@ -1,8 +1,7 @@
-import { useEffect } from "react";
 import { useCopy } from "../../theme/copy";
-import type { AppCopy } from "../../theme/copy";
+import type { AppCopy } from "../../theme/copyData";
 import type { ThemePreference } from "../../domain/library";
-import { usePlatform } from "../../platform/qrPlatform";
+import { StatusNotice } from "../primitives/StatusNotice";
 import type { LibraryController } from "../../state/useLibrary";
 import type { FilterState } from "../../state/useSearch";
 import type { ActiveSheet, SheetState } from "../../state/useSheet";
@@ -28,8 +27,10 @@ export type FilterSheetConfig = FilterState & {
 };
 
 type Props = {
+  message: string;
   sheet: SheetState;
   closing: boolean;
+  onDismiss: () => void;
   openSheet: (next: ActiveSheet) => void;
   close: () => void;
   library: LibraryController;
@@ -62,8 +63,10 @@ function resolveContentKey(sheet: ActiveSheet): string {
 }
 
 export function AppSheet({
+  message,
   sheet,
   closing,
+  onDismiss,
   openSheet,
   close,
   library,
@@ -72,36 +75,17 @@ export function AppSheet({
   tell,
 }: Props) {
   const copy = useCopy();
-  const platform = usePlatform();
-  const isOpen = sheet.kind !== "closed";
-
-  useEffect(() => {
-    if (!isOpen || platform.os !== "android") {
-      return;
-    }
-    let live = true;
-    platform
-      .setSheetBack(true)
-      .then((back) => {
-        if (back && live) {
-          close();
-        }
-      })
-      .catch(() => tell(copy.app.backButtonFailed));
-    return () => {
-      live = false;
-      void platform.setSheetBack(false);
-    };
-  }, [isOpen, platform, close, tell, copy]);
-
   if (sheet.kind === "closed") {
     return null;
   }
 
   return (
     <BottomSheet
+      closeLabel={copy.sheets.close}
+      overlay={<StatusNotice text={message} />}
       contentKey={resolveContentKey(sheet)}
       closing={closing}
+      onDismiss={onDismiss}
       title={resolveSheetTitle(sheet, library, copy)}
       onClose={close}
     >
@@ -175,7 +159,13 @@ function SheetBody({
         </>
       );
     case "sort":
-      return <SortSheet recent={sort.recent} setRecent={sort.setRecent} close={close} />;
+      return (
+        <SortSheet
+          recent={sort.recent}
+          setRecent={sort.setRecent}
+          close={close}
+        />
+      );
     case "filters":
       return <FilterSheet config={filters} close={close} />;
     case "entry":
@@ -283,11 +273,7 @@ function FilterSheet({
           />
         ))}
       </ListGroup>
-      <Action
-        variant="primary"
-        label={copy.sheets.filters.apply}
-        on={close}
-      />
+      <Action variant="primary" label={copy.sheets.filters.apply} on={close} />
     </>
   );
 }

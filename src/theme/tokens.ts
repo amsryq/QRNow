@@ -73,9 +73,9 @@ export const type = {
   brand: { fontSize: 24, lineHeight: 34, fontWeight: "bold" },
   heading: { fontSize: 18, lineHeight: 28, fontWeight: "bold" },
   name: { fontSize: 16, lineHeight: 23, fontWeight: "bold" },
-  item: { fontSize: 16, lineHeight: 24, fontWeight: "medium" },
-  copy: { fontSize: 14, lineHeight: 21, fontWeight: "medium" },
-  meta: { fontSize: 13, lineHeight: 19, fontWeight: "medium" },
+  item: { fontSize: 16, lineHeight: 24, fontWeight: "500" },
+  copy: { fontSize: 14, lineHeight: 21, fontWeight: "500" },
+  meta: { fontSize: 13, lineHeight: 19, fontWeight: "500" },
 } as const;
 
 export const favoriteTones = [

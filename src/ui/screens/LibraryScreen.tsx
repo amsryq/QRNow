@@ -1,23 +1,15 @@
-import {
-  useSafeAreaInsets,
-  Image,
-  View,
-  ScrollView,
-  ScrollViewContent,
-} from "nitro-ui-renderer";
-import {
-  Action,
-  FloatingButton,
-  Glyph,
-  Label,
-  Tap,
-  row,
-  useColors,
-} from "../primitives/kit";
+import { FlatList, View } from "react-native";
+import type { ListRenderItemInfo } from "react-native";
+import { useCallback } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { space } from "../../theme/tokens";
+import { useCopy } from "../../theme/copy";
+import { Action, Glyph, Label, Tap, useColors } from "../primitives/kit";
+import { row } from "../primitives/kitSupport";
 import { TextField } from "../primitives/TextField";
-import { EntityList, TileShelf } from "../primitives/Collection";
+import { EntityRow, TileShelf } from "../primitives/Collection";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
-import mark from "../../assets/ui/Mark.svg";
+import Mark from "../../assets/ui/Mark.svg";
 
 export type LibraryScreenProps = {
   brandTitle: string;
@@ -62,9 +54,6 @@ export type LibraryScreenProps = {
     clearLabel?: string;
     onClear?: () => void;
   };
-  floatingAdd?: {
-    onPress: () => void;
-  };
 };
 
 function Header({
@@ -76,26 +65,32 @@ function Header({
   onOpenSettings,
 }: LibraryScreenProps["headerActions"] & { brandTitle: string }) {
   const c = useColors();
+  const copy = useCopy();
   return (
-    <View layout={{ ...row, gap: 9, marginBottom: 14 }}>
-      <Image image={mark} layout={{ width: 28, height: 28 }} />
+    <View style={{ ...row, gap: 9, marginBottom: 14 }}>
+      <Mark width={28} height={28} />
       <Label grow font="brand">
         {brandTitle}
       </Label>
       {addLabel && onAdd && (
-        <Tap on={onAdd} layout={{ ...row, minHeight: 44 }}>
+        <Tap on={onAdd} style={{ ...row, minHeight: 44 }}>
           <Label color={c.blue} font="item">
             {addLabel}
           </Label>
         </Tap>
       )}
-      <Tap on={onOpenRecent} layout={{ ...row, padding: 11 }}>
+      <Tap
+        accessibilityLabel={copy.sheets.titles.recent}
+        on={onOpenRecent}
+        style={{ ...row, padding: 11 }}
+      >
         <Glyph name="History" color={c.ink} />
         {recentCount > 0 && <Label color={c.blue}>{String(recentCount)}</Label>}
       </Tap>
       <Tap
+        accessibilityLabel={copy.sheets.titles.settings}
         on={onOpenSettings}
-        layout={{ padding: 11, marginRight: -10 }}
+        style={{ padding: 11, marginRight: -10 }}
       >
         <Glyph name="Settings" color={c.ink} />
       </Tap>
@@ -111,6 +106,7 @@ function SearchSection({
   search: LibraryScreenProps["search"];
 }) {
   const c = useColors();
+  const copy = useCopy();
   return (
     <>
       {banner && (
@@ -125,7 +121,11 @@ function SearchSection({
         marginBottom={24}
         leading={<Glyph name="Search" />}
         trailing={
-          <Tap on={search.onOpenFilters} layout={{ padding: 14 }}>
+          <Tap
+            accessibilityLabel={copy.sheets.titles.filters}
+            on={search.onOpenFilters}
+            style={{ padding: 14 }}
+          >
             <Glyph
               name="SlidersHorizontal"
               color={search.filtered ? c.blue : c.secondary}
@@ -151,6 +151,31 @@ function SearchSection({
   );
 }
 
+function LibraryRow({
+  item,
+  index,
+  count,
+}: {
+  item: EntityRowData;
+  index: number;
+  count: number;
+}) {
+  return (
+    <View
+      style={{
+        marginTop: index === 0 ? 8 : space.seam,
+        overflow: "hidden",
+        borderTopLeftRadius: index === 0 ? space.corner : 0,
+        borderTopRightRadius: index === 0 ? space.corner : 0,
+        borderBottomLeftRadius: index === count - 1 ? space.corner : 0,
+        borderBottomRightRadius: index === count - 1 ? space.corner : 0,
+      }}
+    >
+      <EntityRow item={item} />
+    </View>
+  );
+}
+
 export function LibraryScreen({
   brandTitle,
   scrollKey,
@@ -161,59 +186,67 @@ export function LibraryScreen({
   favorites,
   list,
   emptyState,
-  floatingAdd,
 }: LibraryScreenProps) {
   const safe = useSafeAreaInsets();
   const c = useColors();
+  const renderItem = useCallback(
+    ({ item, index }: ListRenderItemInfo<EntityRowData>) => (
+      <LibraryRow item={item} index={index} count={list.items.length} />
+    ),
+    [list.items.length],
+  );
   const hasFavorites = Boolean(favorites && favorites.items.length > 0);
   const showListHeading =
     list.items.length > 0 || (!hasFavorites && list.showHeadingWhenEmpty);
 
   return (
     <View
-      layout={{
+      style={{
         flex: 1,
+        backgroundColor: c.paper,
         paddingTop: safe.top,
         paddingLeft: safe.left,
         paddingRight: safe.right,
       }}
-      style={{ background: c.paper }}
     >
-      <View layout={{ paddingHorizontal: 20, paddingTop: 12 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
         <Header brandTitle={brandTitle} {...headerActions} />
       </View>
-      <ScrollView key={scrollKey} contentInsetAdjustmentBehavior="never">
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: 20,
-            paddingBottom: safe.bottom + bottomPadding,
-          }}
-        >
-          <SearchSection banner={banner} search={search} />
-          {favorites && hasFavorites && (
-            <TileShelf title={favorites.title} items={favorites.items} />
-          )}
-          {showListHeading && (
-            <View layout={{ ...row, minHeight: 44 }}>
-              <Label grow font="heading">
-                {list.heading}
-              </Label>
-              {list.sort && (
-                <Tap
-                  on={list.sort.onPress}
-                  layout={{ ...row, minHeight: 44 }}
-                >
-                  <Glyph name="ArrowDownUp" size={16} />
-                  <Label muted font="meta">
-                    {list.sort.label}
-                  </Label>
-                </Tap>
-              )}
-            </View>
-          )}
-          <EntityList items={list.items} />
-          {emptyState && (
-            <View layout={{ padding: 24, alignItems: "center" }}>
+      <FlatList
+        key={scrollKey}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingBottom: bottomPadding + safe.bottom,
+        }}
+        data={list.items}
+        renderItem={renderItem}
+        ListHeaderComponent={
+          <>
+            <SearchSection banner={banner} search={search} />
+            {favorites && hasFavorites && (
+              <TileShelf title={favorites.title} items={favorites.items} />
+            )}
+            {showListHeading && (
+              <View style={{ ...row, minHeight: 44 }}>
+                <Label grow font="heading">
+                  {list.heading}
+                </Label>
+                {list.sort && (
+                  <Tap on={list.sort.onPress} style={{ ...row, minHeight: 44 }}>
+                    <Glyph name="ArrowDownUp" size={16} />
+                    <Label muted font="meta">
+                      {list.sort.label}
+                    </Label>
+                  </Tap>
+                )}
+              </View>
+            )}
+          </>
+        }
+        ListEmptyComponent={
+          emptyState ? (
+            <View style={{ padding: 24, alignItems: "center" }}>
               <Label muted>{emptyState.message}</Label>
               {emptyState.clearLabel && emptyState.onClear && (
                 <Action
@@ -223,17 +256,9 @@ export function LibraryScreen({
                 />
               )}
             </View>
-          )}
-        </ScrollViewContent>
-      </ScrollView>
-      {floatingAdd && (
-        <FloatingButton
-          icon="Plus"
-          on={floatingAdd.onPress}
-          right={16 + safe.right}
-          bottom={14 + safe.bottom}
-        />
-      )}
+          ) : undefined
+        }
+      />
     </View>
   );
 }

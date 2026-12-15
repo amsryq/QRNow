@@ -1,5 +1,6 @@
-import { View, useSafeAreaInsets } from "nitro-ui-renderer";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii } from "../../theme/tokens";
 import { Label, useColors } from "./kit";
 
@@ -23,14 +24,18 @@ export function StatusNotice({ text }: { text: string }) {
   }
   return (
     <View
-      layout={{
+      pointerEvents="none"
+      style={{
         position: "absolute",
         bottom: safe.bottom + 90,
         alignSelf: "center",
         padding: 14,
         maxWidth: "90%",
+        backgroundColor: c.toastBackground,
+        borderRadius: radii.toast,
+        zIndex: 1000,
+        elevation: 20,
       }}
-      style={{ background: c.toastBackground, cornerRadius: radii.toast }}
     >
       <Label color={c.toastInk}>{text}</Label>
     </View>

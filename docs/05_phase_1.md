@@ -1,4 +1,4 @@
-# Android implementation status · 14 December 2026
+# Android implementation status · 15 December 2026
 
 This page began as the Phase 1 Android import and MAE experiment. The app has since grown beyond that experiment. It now records the current Android source scope and retains the physical-device checklist; it is not a claim that the release checks have passed.
 
@@ -19,25 +19,25 @@ Only one temporary row can be outstanding. QRNow records its URI, random filenam
 
 ## Automated checks
 
-Use JDK 17, Android SDK 36, NDK 29.0.14206865 and CMake 3.22.1. The hoisted Bun layout shortens generated paths on Windows.
+Use JDK 17, Android SDK 37, NDK 29.0.14206865 and CMake 3.22.1. The hoisted Bun layout shortens generated paths on Windows.
 
 ```powershell
 bun install --frozen-lockfile
-bun run nitro-ui upgrade --json
+bun run check
 bun test
-bun run typecheck
+bun run test:ui
+bunx tsc -p tests/tsconfig.json --noEmit
 Set-Location android
-.\gradlew.bat :runtime:testDebugUnitTest --tests "com.margelo.nitro.app.qrtools.*"
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
 Set-Location ..
 ```
 
-With one disposable API 29+ Android emulator connected, run the following. Use the emulator's ABI and serial. The instrumented test creates its own synthetic source and disposable copy. It never opens a bank.
+With one disposable API 29+ Android emulator connected, run the following. Use the emulator's ABI and serial. The instrumented tests use synthetic data, an isolated library directory and a disposable gallery copy. They check Android Keystore compatibility and cleanup without opening a bank. Use an isolated emulator because Gradle can install and remove the app during connected tests.
 
 ```powershell
 Set-Location android
-.\gradlew.bat "-PnitroUIAbis=x86_64" :app:recordDebugNitroUIApk :runtime:connectedDebugAndroidTest
+.\gradlew.bat "-PreactNativeArchitectures=x86_64" :app:connectedDebugAndroidTest
 Set-Location ..
-bun run nitro-ui test --platform android --device emulator-5554 --skip-build
 ```
 
 ## Physical MAE check
@@ -49,5 +49,3 @@ bun run nitro-ui test --platform android --device emulator-5554 --skip-build
 5. Verify the original stays unchanged. Check automatic cleanup after five minutes and again after reopening QRNow. Repeat with manual removal, slow selection, cancellation, process death and the app left in the background. Confirm an unrelated photo survives. If cleanup fails, inspect Pictures/QRNow and remove only the test copy.
 6. Record device, OS, bank version and outcome only. Never collect QR strings, identifiers, names, screenshots, bank logs or payment details. Check TalkBack, large text and Bahasa Melayu wording before release.
 7. Before distribution: replace `com.example.qrnow` identifiers, configure release signing, remove debug signing from Android release builds, and confirm privacy disclosures.
-
-

@@ -1,4 +1,4 @@
-import type { AppCopy } from "../../theme/copy";
+import type { AppCopy } from "../../theme/copyData";
 import { details } from "../../domain/library";
 import type { Entry } from "../../domain/library";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseInstitutionsResponse } from "../src/platform/directory";
+import { parseInstitutionsResponse } from "../src/platform/directoryResponse";
 
 test("parses valid masjid and surau listings and drops invalid records", () => {
   const entries = parseInstitutionsResponse({

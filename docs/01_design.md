@@ -30,7 +30,7 @@ mist #F2F4F7 and line #E5EBF2. Reserve saturated blue for primary actions. Never
 Use Plus Jakarta Sans with a heavy wordmark, bold headings and names,
 and medium supporting text. See [src/theme/tokens.ts](../src/theme/tokens.ts) for sizes in logical units.
 Use 20 units at the edges, 12 between shortcuts and at least 44 for taps.
-Allow the list to scroll behind a bottom bar with safe area padding.
+Allow the list to scroll behind a floating pill navigation bar with safe area padding.
 Keep favorites in a swipeable row of compact 128–148 unit shortcuts.
 
 Use neutral avatars throughout the list. Show the provider when known
@@ -45,14 +45,13 @@ Share the data and tokens. Map horizontal groups to View layout with
 flexDirection row, paints to style.background, and type to Text props.
 Use bundled SVG Image assets and local font files registered for each weight
 (or system fonts with the same hierarchy). Use bundled outline SVGs, a native
-TextInput, scrolling list, modal sheets and safe area insets. Keep dismissal,
+TextInput, scrolling list, native bottom sheets and safe area insets. Keep dismissal,
 focus return and reduced motion behavior. All recipients, bank actions and QR
 images are examples. The appearance preference and recent scan queue persist.
 
-
 ## Appearance and bank icons
 
-Default to System and follow changes through NitroUI useColorScheme on native.
+Default to System and follow changes through React Native useColorScheme on native.
 Light and Dark override it. Preserve the white background under QR images.
 The app icons bundled for this app come from the Malaysian App Store
 listings for [MAE](https://apps.apple.com/my/app/id1481028763),

@@ -1,7 +1,9 @@
-import { useMemo } from "react";
-import { View, List, createListDataSource } from "nitro-ui-renderer";
+import { FlatList, View } from "react-native";
+import type { ListRenderItemInfo } from "react-native";
+import { useCallback } from "react";
 import { space, radii, favoriteTones } from "../../theme/tokens";
-import { Avatar, Glyph, Label, ListGroup, Tap, row, useTheme } from "./kit";
+import { Avatar, Glyph, Label, ListGroup, Tap, useTheme } from "./kit";
+import { row } from "./kitSupport";
 import type { IconName } from "./kit";
 
 export type EntityRowData = {
@@ -20,25 +22,31 @@ export function EntityRow({ item }: { item: EntityRowData }) {
   return (
     <Tap
       on={item.onPress}
-      layout={{ ...row, gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}
-      style={{ background: c.surface, cornerRadius: space.inner }}
+      style={{
+        ...row,
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        backgroundColor: c.surface,
+        borderRadius: space.inner,
+      }}
     >
       <Avatar icon={item.avatarIcon} label={item.avatarText} />
-      <View layout={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
         <Label font="item">{item.title}</Label>
-        {item.subtitle && (
+        {item.subtitle ? (
           <Label font="meta" muted>
             {item.subtitle}
           </Label>
-        )}
+        ) : null}
       </View>
-      {item.trailingIcon && (
+      {item.trailingIcon ? (
         <Glyph
           name={item.trailingIcon}
           size={item.trailingAccent ? 19 : 18}
           color={item.trailingAccent ? c.blue : undefined}
         />
-      )}
+      ) : null}
     </Tap>
   );
 }
@@ -73,15 +81,19 @@ function TileCard({ item, index }: { item: TileItemData; index: number }) {
   const { colors: c, dark } = useTheme();
   const [background, accent] =
     favoriteTones[index % favoriteTones.length][dark ? "dark" : "light"];
-
   return (
     <Tap
       on={item.onPress}
-      layout={{ width: TILE_WIDTH, height: TILE_HEIGHT, padding: 12 }}
-      style={{ background, cornerRadius: radii.tile }}
+      style={{
+        width: TILE_WIDTH,
+        height: TILE_HEIGHT,
+        padding: 12,
+        backgroundColor: background,
+        borderRadius: radii.tile,
+      }}
     >
       <View
-        layout={{
+        style={{
           ...row,
           justifyContent: "space-between",
           gap: 4,
@@ -99,16 +111,30 @@ function TileCard({ item, index }: { item: TileItemData; index: number }) {
         />
         {item.badge ? (
           <Label font="copy">{item.badge}</Label>
-        ) : (
-          item.trailingIcon && (
-            <Glyph name={item.trailingIcon} size={17} color={accent} />
-          )
-        )}
+        ) : item.trailingIcon ? (
+          <Glyph name={item.trailingIcon} size={17} color={accent} />
+        ) : null}
       </View>
       <Label font="name" lines={2}>
         {item.title}
       </Label>
     </Tap>
+  );
+}
+
+function TileShelfItem({
+  item,
+  index,
+  last,
+}: {
+  item: TileItemData;
+  index: number;
+  last: boolean;
+}) {
+  return (
+    <View style={{ marginRight: last ? 0 : 10 }}>
+      <TileCard item={item} index={index} />
+    </View>
   );
 }
 
@@ -119,47 +145,28 @@ export function TileShelf({
   title: string;
   items: Array<TileItemData>;
 }) {
-  const source = useMemo(() => {
-    const list = createListDataSource<{ tile: TileItemData }>();
-    list.replaceData(
-      items.map((item, index) => ({
-        key: item.key,
-        type: "tile",
-        data: item,
-        width: TILE_WIDTH + (index === items.length - 1 ? 0 : 10),
-      })),
-    );
-    return list;
-  }, [items]);
-
-  const renderers = useMemo(
-    () => ({
-      tile: ({
-        item: cell,
-        index,
-      }: {
-        item: { data: TileItemData };
-        index: number;
-      }) => <TileCard item={cell.data} index={index} />,
-    }),
-    [],
+  const renderItem = useCallback(
+    ({ item, index }: ListRenderItemInfo<TileItemData>) => (
+      <TileShelfItem item={item} index={index} last={index === items.length - 1} />
+    ),
+    [items.length],
   );
 
   if (!items.length) {
     return null;
   }
-
   return (
-    <View layout={{ gap: 10, marginBottom: 18 }}>
+    <View style={{ gap: 10, marginBottom: 18 }}>
       <Label font="heading">{title}</Label>
       {items.length === 1 ? (
         <TileCard item={items[0]} index={0} />
       ) : (
-        <List
+        <FlatList
           horizontal
-          layout={{ flex: 0, height: TILE_HEIGHT, minHeight: TILE_HEIGHT }}
-          dataSource={source}
-          renderers={renderers}
+          showsHorizontalScrollIndicator={false}
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={renderItem}
         />
       )}
     </View>

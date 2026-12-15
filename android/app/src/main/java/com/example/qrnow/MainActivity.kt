@@ -1,31 +1,30 @@
 package com.example.qrnow
 
-import android.content.Intent
+import android.app.Activity
 import android.os.Bundle
-import com.margelo.nitro.app.qrtools.HybridQRTools
-import com.margelo.nitroui.runtime.NitroActivity
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.viewModels
+import com.facebook.react.ReactActivity
+import com.facebook.react.ReactActivityDelegate
+import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.margelo.nitro.app.qrtools.Gallery
+import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
 
-class MainActivity : NitroActivity() {
+class MainActivity : ReactActivity() {
+  internal val picker by viewModels<Picker>()
+  internal val pickResult = registerForActivityResult(StartActivityForResult()) {
+    picker.receive(applicationContext, it.resultCode == Activity.RESULT_OK, it.data?.data)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
     super.onCreate(savedInstanceState)
-    HybridQRTools.attach(this)
-    val back = object : androidx.activity.OnBackPressedCallback(false) {
-      override fun handleOnBackPressed() = HybridQRTools.dismissSheet()
-    }
-    onBackPressedDispatcher.addCallback(this, back)
-    HybridQRTools.backEnabled = { back.isEnabled = it }
+    val app = applicationContext
+    qrIO.execute { Gallery.expire(app) }
   }
 
-  // NitroActivity intentionally discards the saved ActivityResultRegistry state.
-  @Deprecated("Use a stable request code across NitroActivity recreation")
-  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    if (requestCode == HybridQRTools.PICK) {
-      HybridQRTools.receive(this, resultCode == RESULT_OK, data?.data)
-    } else super.onActivityResult(requestCode, resultCode, data)
-  }
+  override fun getMainComponentName() = "QRNow"
 
-  override fun onDestroy() {
-    HybridQRTools.detach(this)
-    super.onDestroy()
-  }
+  override fun createReactActivityDelegate(): ReactActivityDelegate =
+    DefaultReactActivityDelegate(this, mainComponentName)
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { View, Image } from "nitro-ui-renderer";
-import { ImageLoader } from "nitro-ui-renderer/hybrids";
+import { View, Image } from "react-native";
+import type { RenderedImage } from "../../platform/qrPlatform";
 import { useCopy } from "../../theme/copy";
 import { eligibility } from "../../domain/duitnow/eligibility";
 import { usePlatform } from "../../platform/qrPlatform";
@@ -30,17 +30,17 @@ export function Preview({
   const platform = usePlatform();
 
   const request = useMemo(
-    () => ({ raw, caption, large, tinted }),
-    [raw, caption, large, tinted],
+    () => ({ raw, caption, large, tinted, full }),
+    [raw, caption, large, tinted, full],
   );
   const [result, setResult] = useState<{
     request: typeof request;
-    bytes: ArrayBuffer;
-    loader: ImageLoader;
+    image: RenderedImage;
   }>();
 
   useEffect(() => {
     let active = true;
+    let rendered: RenderedImage | undefined;
     const code = eligibility(raw);
     if (code.verdict !== "eligible") {
       return;
@@ -49,14 +49,13 @@ export function Preview({
       () => {
         platform
           .renderCode(raw, full ? code.qrName : "", caption, tinted, large)
-          .then((bytes) => {
-            if (active) {
-              setResult({
-                request,
-                bytes,
-                loader: new ImageLoader(async () => bytes),
-              });
+          .then((image) => {
+            if (!active) {
+              platform.releaseImage(image.id);
+              return;
             }
+            rendered = image;
+            setResult({ request, image });
           })
           .catch(() => {
             if (active) {
@@ -69,6 +68,9 @@ export function Preview({
     return () => {
       active = false;
       clearTimeout(timer);
+      if (rendered) {
+        platform.releaseImage(rendered.id);
+      }
     };
   }, [request, raw, caption, large, tinted, full, notice, platform, copy]);
 
@@ -79,7 +81,7 @@ export function Preview({
       return;
     }
     platform
-      .exportImage(result.bytes, share)
+      .exportImage(result.image.id, share)
       .then((ok) =>
         notice(
           ok
@@ -95,7 +97,7 @@ export function Preview({
   return (
     <>
       <View
-        layout={{
+        style={{
           alignItems: "center",
           justifyContent: "center",
           height: full ? 260 : 94,
@@ -104,9 +106,10 @@ export function Preview({
       >
         {ready && (
           <Image
-            image={result.loader}
+            source={{ uri: result.image.uri }}
+            onError={() => notice(copy.sheets.preview.renderFailed)}
             resizeMode="contain"
-            layout={{ width: full ? 230 : 94, height: full ? 250 : 94 }}
+            style={{ width: full ? 230 : 94, height: full ? 250 : 94 }}
           />
         )}
       </View>

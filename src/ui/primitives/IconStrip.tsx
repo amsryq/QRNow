@@ -1,13 +1,12 @@
-import { useMemo } from "react";
-import type { ComponentProps } from "react";
-import { View, List, createListDataSource, Image } from "nitro-ui-renderer";
+import { FlatList, Image, Pressable, View } from "react-native";
+import type { ImageSourcePropType, ListRenderItemInfo } from "react-native";
 import { radii } from "../../theme/tokens";
-import { Label, Tap } from "./kit";
+import { Label } from "./kit";
 
 export type IconStripOption = {
   id: string;
   label: string;
-  icon: ComponentProps<typeof Image>["image"];
+  icon: ImageSourcePropType;
   enabled: boolean;
   onPress?: () => void;
 };
@@ -15,26 +14,40 @@ export type IconStripOption = {
 function StripItem({ option }: { option: IconStripOption }) {
   const content = (
     <View
-      style={option.enabled ? undefined : { opacity: 0.45 }}
-      layout={{ alignItems: "center", gap: 8, paddingVertical: 14 }}
+      style={{
+        alignItems: "center",
+        gap: 8,
+        paddingVertical: 14,
+        opacity: option.enabled ? 1 : 0.45,
+      }}
     >
       <Image
-        image={option.icon}
-        style={{ cornerRadius: radii.icon }}
-        layout={{ width: 46, height: 46 }}
+        source={option.icon}
+        resizeMode="cover"
+        style={{ width: 46, height: 46, borderRadius: radii.icon }}
       />
       <Label font="meta">{option.label}</Label>
     </View>
   );
-
   if (!option.enabled || !option.onPress) {
-    return content;
+    return <View style={{ width: 88 }}>{content}</View>;
   }
-
   return (
-    <Tap layout={{ width: 88 }} on={option.onPress}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={option.onPress}
+      style={{ width: 88 }}
+    >
       {content}
-    </Tap>
+    </Pressable>
+  );
+}
+
+function renderStripItem({ item }: ListRenderItemInfo<IconStripOption>) {
+  return (
+    <View style={{ width: 98 }}>
+      <StripItem option={item} />
+    </View>
   );
 }
 
@@ -45,36 +58,16 @@ export function IconStrip({
   title: string;
   options: ReadonlyArray<IconStripOption>;
 }) {
-  const source = useMemo(() => {
-    const list = createListDataSource<{ option: IconStripOption }>();
-    list.replaceData(
-      options.map((option) => ({
-        key: option.id,
-        type: "option",
-        data: option,
-        width: 98,
-      })),
-    );
-    return list;
-  }, [options]);
-
-  const renderers = useMemo(
-    () => ({
-      option: ({ item }: { item: { data: IconStripOption } }) => (
-        <StripItem option={item.data} />
-      ),
-    }),
-    [],
-  );
-
   return (
     <>
       <Label font="name">{title}</Label>
-      <List
+      <FlatList
         horizontal
-        layout={{ height: 105 }}
-        dataSource={source}
-        renderers={renderers}
+        showsHorizontalScrollIndicator={false}
+        style={{ height: 105 }}
+        data={options}
+        keyExtractor={(option) => option.id}
+        renderItem={renderStripItem}
       />
     </>
   );

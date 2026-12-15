@@ -1,12 +1,12 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { TextInput, View } from "nitro-ui-renderer";
+import { TextInput, View } from "react-native";
 import { radii } from "../../theme/tokens";
-import { row, useColors } from "./kit";
+import { useColors } from "./kit";
+import { row } from "./kitSupport";
 
 const fieldHeight = 50;
 
-// Android's editTextStyle supplies ink and secondary for the native editor.
-// Keep the editor mounted so theme changes preserve selection and composition.
 export function TextField({
   defaultValue,
   placeholder,
@@ -15,6 +15,7 @@ export function TextField({
   leading,
   trailing,
   marginBottom,
+  style,
 }: {
   defaultValue?: string;
   placeholder?: string;
@@ -23,28 +24,41 @@ export function TextField({
   leading?: ReactNode;
   trailing?: ReactNode;
   marginBottom?: number;
+  style?: object;
 }) {
   const c = useColors();
+  const [value, setValue] = useState(defaultValue ?? "");
   return (
     <View
-      style={{ background: c.mist, cornerRadius: radii.field }}
-      layout={{
-        ...row,
-        height: fieldHeight,
-        paddingLeft: leading ? 14 : 12,
-        paddingRight: trailing ? 0 : 12,
-        marginBottom,
-      }}
+      style={[
+        {
+          backgroundColor: c.mist,
+          borderRadius: radii.field,
+          ...row,
+          height: fieldHeight,
+          paddingLeft: leading ? 14 : 12,
+          paddingRight: trailing ? 0 : 12,
+          marginBottom,
+        },
+        style,
+      ]}
     >
       {leading}
       <TextInput
-        layout={{ flex: 1, height: fieldHeight }}
-        defaultValue={defaultValue}
+        style={{
+          flex: 1,
+          height: fieldHeight,
+          paddingVertical: 0,
+          color: c.ink,
+        }}
+        value={value}
         placeholder={placeholder}
-        onBeforeTextChange={
-          sanitize ? (e) => sanitize(e.proposedText) : undefined
-        }
-        onTextChanged={(e) => onChangeText(e.text)}
+        placeholderTextColor={c.secondary}
+        onChangeText={(proposed) => {
+          const next = sanitize ? sanitize(proposed) : proposed;
+          setValue(next);
+          onChangeText(next);
+        }}
       />
       {trailing}
     </View>

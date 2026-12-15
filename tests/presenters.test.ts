@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import cases from "../docs/qr-cases.json";
-import { createCopy } from "../src/theme/copy";
+import { createCopy } from "../src/theme/copyData";
 import type { Entry } from "../src/domain/library";
 import {
   entryInitials,

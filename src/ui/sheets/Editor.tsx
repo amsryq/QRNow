@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "nitro-ui-renderer";
+import { View } from "react-native";
 import { useCopy } from "../../theme/copy";
 import { details } from "../../domain/library";
 import type { Entry } from "../../domain/library";
@@ -51,7 +51,7 @@ export function Editor({
         />
       )}
       {EDITABLE_KEYS.map((key) => (
-        <View key={key} layout={{ gap: 5, marginTop: 12 }}>
+        <View key={key} style={{ gap: 5, marginTop: 12 }}>
           <Label>{copy.sheets.editor.fields[key]}</Label>
           <TextField
             defaultValue={draft[key]}

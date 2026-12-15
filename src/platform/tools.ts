@@ -1,2 +1,1 @@
-import { QRTools } from "app-qrtools";
-export const tools = new QRTools();
+export { default as tools } from "./NativeQRTools";

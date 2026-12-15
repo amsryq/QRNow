@@ -1,4 +1,5 @@
-import { View } from "nitro-ui-renderer";
+import { View } from "react-native";
+import { bankIcons } from "../../theme/bankIcons";
 import { BANK_OPTIONS } from "../../domain/banks";
 import { useCopy } from "../../theme/copy";
 import { details } from "../../domain/library";
@@ -7,7 +8,8 @@ import { usePlatform } from "../../platform/qrPlatform";
 import type { LibraryController } from "../../state/useLibrary";
 import type { ActiveSheet, EntrySheetMode } from "../../state/useSheet";
 import { IconStrip } from "../primitives/IconStrip";
-import { Action, Label, ListGroup, row } from "../primitives/kit";
+import { Action, Label, ListGroup } from "../primitives/kit";
+import { row } from "../primitives/kitSupport";
 import { Editor } from "./Editor";
 import { Preview } from "./Preview";
 
@@ -98,9 +100,9 @@ function CodeSummary({
       {code.amountSen !== null && (
         <Label font="brand">{copy.format.amountFromSen(code.amountSen)}</Label>
       )}
-      <View layout={{ ...row, gap: 16, paddingVertical: 16 }}>
+      <View style={{ ...row, gap: 16, paddingVertical: 16 }}>
         {eligible && <Preview key={itemId} raw={code.raw} notice={tell} />}
-        <View layout={{ flex: 1, gap: 3 }}>
+        <View style={{ flex: 1, gap: 3 }}>
           <Label muted font="meta">
             {copy.sheets.entry.nameInQr}
           </Label>
@@ -163,7 +165,7 @@ function EligibleCodeView({
   const bankOptions = BANK_OPTIONS.map((bank) => ({
     id: bank.id,
     label: bank.name,
-    icon: bank.icon,
+    icon: bankIcons[bank.id],
     enabled: bank.supported,
     onPress: bank.supported ? () => library.openBank(item) : undefined,
   }));
@@ -304,7 +306,7 @@ export function EntrySheet({
     );
   }
 
-  if (mode === "preview") {
+  if (mode === "preview" && code.verdict === "eligible") {
     return <Preview full raw={item.payload} notice={tell} />;
   }
 

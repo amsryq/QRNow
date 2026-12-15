@@ -1,27 +1,13 @@
-import { createContext, useContext, useMemo, useEffect, useState } from "react";
+import { createContext, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { View, Text, Image, TapGestureRecognizer } from "nitro-ui-renderer";
-import { lightTheme, radii, space, type } from "../../theme/tokens";
-import type { PaletteColors, Theme } from "../../theme/tokens";
+import { Pressable, Text, View } from "react-native";
+import { radii, space, type } from "../../theme/tokens";
+import type { PaletteColors } from "../../theme/tokens";
 import { icons } from "../../theme/icons";
+import { ThemeContext, row } from "./kitSupport";
 
-export const ThemeContext = createContext<Theme>(lightTheme);
 export const useTheme = () => useContext(ThemeContext);
 export const useColors = () => useContext(ThemeContext).colors;
-
-export const row = {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 10,
-} as const;
-
-export const fill = {
-  position: "absolute",
-  left: 0,
-  right: 0,
-  top: 0,
-  bottom: 0,
-} as const;
 
 export type IconName = keyof typeof icons;
 
@@ -35,39 +21,9 @@ export function Glyph({
   color?: string;
 }) {
   const c = useColors();
-  const loader = icons[name];
-  // Android's visibility-based loader can drop icons during a sheet transform.
-  // Keep these small local vectors decoded while their glyphs are mounted.
-  const [icon, setIcon] = useState<{
-    source: typeof loader;
-    image: Awaited<ReturnType<typeof loader.loadImage>>;
-  }>();
-
-  useEffect(() => {
-    let active = true;
-    loader
-      .loadImage()
-      .then((image) => {
-        if (active) {
-          setIcon({ source: loader, image });
-        }
-      })
-      .catch(() => {
-        // Leave the normal view loader in place if eager decoding fails.
-      });
-    return () => {
-      active = false;
-    };
-  }, [loader]);
-
-  return (
-    <Image
-      decodeSize="original"
-      image={icon?.source === loader ? icon.image : loader}
-      style={{ tintColor: color ?? c.secondary }}
-      layout={{ width: size, height: size }}
-    />
-  );
+  const Icon = icons[name];
+  const tint = color ?? c.secondary;
+  return <Icon width={size} height={size} color={tint} stroke={tint} />;
 }
 
 export function Label({
@@ -77,6 +33,7 @@ export function Label({
   color,
   grow,
   lines,
+  style,
 }: {
   children: string;
   font?: keyof typeof type;
@@ -84,15 +41,19 @@ export function Label({
   color?: string;
   grow?: boolean;
   lines?: number;
+  style?: ComponentProps<typeof Text>["style"];
 }) {
   const c = useColors();
   return (
     <Text
-      {...type[font]}
       numberOfLines={lines}
       ellipsizeMode="tail"
-      layout={grow ? { flex: 1 } : { flexShrink: 1 }}
-      color={color ?? (muted ? c.secondary : c.ink)}
+      style={[
+        type[font],
+        { color: color ?? (muted ? c.secondary : c.ink), flexShrink: 1 },
+        grow && { flex: 1 },
+        style,
+      ]}
     >
       {children}
     </Text>
@@ -101,14 +62,20 @@ export function Label({
 
 export function Tap({
   on,
+  children,
   ...props
-}: ComponentProps<typeof View> & { on: () => void }) {
-  const gestures = useMemo(() => {
-    const g = new TapGestureRecognizer();
-    g.onTap = on;
-    return [g];
-  }, [on]);
-  return <View {...props} gestureRecognizers={gestures} />;
+}: Omit<ComponentProps<typeof Pressable>, "onPress"> & {
+  on: () => void;
+}) {
+  return (
+    <Pressable
+      {...props}
+      onPress={on}
+      accessibilityRole={props.accessibilityRole ?? "button"}
+    >
+      {children}
+    </Pressable>
+  );
 }
 
 export function Avatar({
@@ -132,10 +99,11 @@ export function Avatar({
   const fg = color ?? c.blue;
   return (
     <View
-      style={{ cornerRadius: radius, background: background ?? c.selected }}
-      layout={{
+      style={{
         width: size,
         height: size,
+        borderRadius: radius,
+        backgroundColor: background ?? c.selected,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -155,12 +123,18 @@ const Grouped = createContext(false);
 
 export function ListGroup({ children }: { children: ReactNode }) {
   return (
-    <View
-      layout={{ overflow: "hidden", gap: space.seam, marginVertical: 8 }}
-      style={{ cornerRadius: space.corner }}
-    >
-      <Grouped.Provider value={true}>{children}</Grouped.Provider>
-    </View>
+    <Grouped.Provider value>
+      <View
+        style={{
+          overflow: "hidden",
+          marginVertical: 8,
+          borderRadius: space.corner,
+          gap: space.seam,
+        }}
+      >
+        {children}
+      </View>
+    </Grouped.Provider>
   );
 }
 
@@ -176,8 +150,8 @@ function resolveActionAppearance(
     return {
       minHeight: 52,
       justifyContent: "center" as const,
-      background: variant === "danger" ? c.danger : c.fill,
-      cornerRadius: radii.pill,
+      backgroundColor: variant === "danger" ? c.danger : c.fill,
+      borderRadius: radii.pill,
       font: "name" as const,
       grow: false,
       labelColor: c.onFill,
@@ -186,8 +160,8 @@ function resolveActionAppearance(
   return {
     minHeight: 56,
     justifyContent: "flex-start" as const,
-    background: selected ? c.selected : c.surface,
-    cornerRadius: grouped ? space.inner : space.corner,
+    backgroundColor: selected ? c.selected : c.surface,
+    borderRadius: grouped ? space.inner : space.corner,
     font: "item" as const,
     grow: true,
     labelColor: selected ? c.blue : c.ink,
@@ -209,26 +183,27 @@ export function Action({
 }) {
   const c = useColors();
   const grouped = useContext(Grouped);
-  const style = resolveActionAppearance(variant, selected, grouped, c);
-
+  const appearance = resolveActionAppearance(variant, selected, grouped, c);
   return (
     <Tap
       on={on}
-      layout={{
+      style={{
         ...row,
-        minHeight: style.minHeight,
-        justifyContent: style.justifyContent,
+        minHeight: appearance.minHeight,
+        justifyContent: appearance.justifyContent,
         paddingHorizontal: 16,
         paddingVertical: 10,
         marginVertical: grouped ? 0 : 6,
-      }}
-      style={{
-        background: style.background,
-        cornerRadius: style.cornerRadius,
+        backgroundColor: appearance.backgroundColor,
+        borderRadius: appearance.borderRadius,
       }}
     >
       {icon && <Glyph name={icon} />}
-      <Label font={style.font} grow={style.grow} color={style.labelColor}>
+      <Label
+        font={appearance.font}
+        grow={appearance.grow}
+        color={appearance.labelColor}
+      >
         {label}
       </Label>
       {selected && <Glyph name="Check" color={c.blue} />}
@@ -242,18 +217,21 @@ export function FloatingButton({
   right,
   bottom,
   size = 76,
+  accessibilityLabel,
 }: {
   icon: IconName;
   on: () => void;
   right: number;
   bottom: number;
   size?: number;
+  accessibilityLabel?: string;
 }) {
   const c = useColors();
   return (
     <Tap
       on={on}
-      layout={{
+      accessibilityLabel={accessibilityLabel}
+      style={{
         position: "absolute",
         right,
         bottom,
@@ -262,10 +240,9 @@ export function FloatingButton({
         alignItems: "center",
         justifyContent: "center",
         gap: 2,
-      }}
-      style={{
-        background: c.fill,
-        cornerRadius: size / 2,
+        backgroundColor: c.fill,
+        borderRadius: size * 0.32,
+        elevation: 5,
       }}
     >
       <Glyph name={icon} color={c.onFill} size={26} />

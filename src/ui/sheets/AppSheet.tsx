@@ -1,6 +1,5 @@
 import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
-import type { ThemePreference } from "../../domain/library";
 import { StatusNotice } from "../primitives/StatusNotice";
 import type { LibraryController } from "../../state/useLibrary";
 import type { FilterState } from "../../state/useSearch";
@@ -8,18 +7,8 @@ import type { ActiveSheet, SheetState } from "../../state/useSheet";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { EntityList } from "../primitives/Collection";
 import { Action, Label, ListGroup } from "../primitives/kit";
-import type { IconName } from "../primitives/kit";
 import { toEntityRow } from "../presenters/entry";
 import { EntrySheet } from "./EntrySheet";
-
-const THEME_OPTIONS: ReadonlyArray<{
-  value: ThemePreference;
-  icon: IconName;
-}> = [
-  { value: "System", icon: "Smartphone" },
-  { value: "Light", icon: "Sun" },
-  { value: "Dark", icon: "Moon" },
-];
 
 export type FilterSheetConfig = FilterState & {
   groups: ReadonlyArray<string>;
@@ -122,8 +111,6 @@ function SheetBody({
   const messages = useMessages();
 
   switch (sheet.kind) {
-    case "settings":
-      return <SettingsSheet library={library} />;
     case "add":
       return (
         <ListGroup>
@@ -179,33 +166,6 @@ function SheetBody({
         />
       );
   }
-}
-
-function SettingsSheet({ library }: { library: LibraryController }) {
-  const messages = useMessages();
-  const { theme, setTheme, removeCopy } = library;
-
-  return (
-    <>
-      <Label font="name">{messages.sheets.settings.appearance}</Label>
-      <ListGroup>
-        {THEME_OPTIONS.map((option) => (
-          <Action
-            key={option.value}
-            label={messages.sheets.settings.themes[option.value]}
-            icon={option.icon}
-            selected={theme === option.value}
-            on={() => setTheme(option.value)}
-          />
-        ))}
-      </ListGroup>
-      <Action
-        icon="Trash2"
-        label={messages.sheets.settings.removeCopy}
-        on={removeCopy}
-      />
-    </>
-  );
 }
 
 function SortSheet({

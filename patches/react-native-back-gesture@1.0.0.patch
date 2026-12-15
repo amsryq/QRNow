@@ -1,0 +1,19 @@
+diff --git a/react-native.config.js b/react-native.config.js
+index 74041f028a3ec1e50e642ce4c296b489888a9adc..da4096f0011ef706b079a3352366f293d7ca8df9 100644
+--- a/react-native.config.js
++++ b/react-native.config.js
+@@ -1,8 +1,8 @@
+-module.exports = {
+-    dependency: {
+-        platforms: {
+-            android: {},
+-            ios: null,
+-        },
++export default {
++  dependency: {
++    platforms: {
++      android: {},
++      ios: null,
+     },
++  },
+ };

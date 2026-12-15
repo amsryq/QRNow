@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BottomTabBar,
   createBottomTabNavigator,
@@ -9,6 +9,9 @@ import {
   NavigationContainer,
   useNavigationContainerRef,
 } from "@react-navigation/native";
+import type { NavigatorScreenParams } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { BackGestureProvider } from "react-native-back-gesture";
 import { Keyboard, StatusBar, View, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LocalizationProvider, useMessages } from "./theme/Localization";
@@ -34,11 +37,17 @@ import type { IconName } from "./ui/primitives/kit";
 import { StatusNotice, useNotice } from "./ui/primitives/StatusNotice";
 import { LibraryScreen } from "./ui/screens/LibraryScreen";
 import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
+import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { AppSheet } from "./ui/sheets/AppSheet";
 import type { FilterSheetConfig } from "./ui/sheets/AppSheet";
 
-type Routes = { Saved: undefined; Discover: undefined };
-const Tabs = createBottomTabNavigator<Routes>();
+type TabRoutes = { Saved: undefined; Discover: undefined };
+type RootRoutes = {
+  Main: NavigatorScreenParams<TabRoutes> | undefined;
+  Settings: undefined;
+};
+const Tabs = createBottomTabNavigator<TabRoutes>();
+const RootStack = createNativeStackNavigator<RootRoutes>();
 
 type LibraryTabProps = {
   messages: AppMessages;
@@ -214,7 +223,7 @@ export function App() {
       hide.remove();
     };
   }, []);
-  const tabs = useNavigationContainerRef<Routes>();
+  const navigation = useNavigationContainerRef<RootRoutes>();
   const platform = useMemo(() => createNativePlatform(tools), []);
   const messages = useMessages();
   useEffect(() => {
@@ -231,7 +240,7 @@ export function App() {
   );
   const library = useLibrary(platform, storage, sheets, tell, messages, () => {
     saved.clearSearch();
-    tabs.current?.navigate("Saved");
+    navigation.current?.navigate("Main", { screen: "Saved" });
   });
 
   const theme = useColorScheme() === "dark" ? darkTheme : lightTheme;
@@ -259,7 +268,7 @@ export function App() {
     addLabel: ios ? messages.library.addQr : undefined,
     onAdd: ios ? () => sheets.openSheet({ kind: "add" }) : undefined,
     onOpenRecent: () => sheets.openSheet({ kind: "recent" }),
-    onOpenSettings: () => sheets.openSheet({ kind: "settings" }),
+    onOpenSettings: () => navigation.current?.navigate("Settings"),
   };
 
   return (
@@ -271,131 +280,177 @@ export function App() {
               barStyle={theme.dark ? "light-content" : "dark-content"}
             />
             <View style={{ backgroundColor: theme.colors.paper, flex: 1 }}>
-              <NavigationContainer ref={tabs} theme={navigationTheme}>
-                <Tabs.Navigator
-                  initialRouteName="Saved"
-                  tabBar={(props) =>
-                    keyboardVisible ? null : (
-                      <View
-                        pointerEvents="box-none"
-                        style={{
-                          position: "absolute",
-                          bottom: props.insets.bottom + 12,
-                          left: props.insets.left + 16,
-                          right: props.insets.right + 16,
-                          height: 72,
-                          alignItems: "center",
+              <BackGestureProvider stackAnimation="scale">
+                <NavigationContainer ref={navigation} theme={navigationTheme}>
+                  <RootStack.Navigator
+                    screenOptions={{
+                      headerShown: false,
+                      animation: "default",
+                      contentStyle: { backgroundColor: theme.colors.paper },
+                    }}
+                  >
+                  <RootStack.Screen name="Main">
+                    {() => (
+                      <Tabs.Navigator
+                        initialRouteName="Saved"
+                        tabBar={(props) =>
+                          keyboardVisible ? null : (
+                            <View
+                              pointerEvents="box-none"
+                              style={{
+                                position: "absolute",
+                                bottom: props.insets.bottom + 12,
+                                left: props.insets.left + 16,
+                                right: props.insets.right + 16,
+                                height: 72,
+                                alignItems: "center",
+                              }}
+                            >
+                              <View
+                                pointerEvents="box-none"
+                                style={{
+                                  width: "100%",
+                                  maxWidth: 480,
+                                  height: 72,
+                                }}
+                              >
+                                <View style={{ marginRight: ios ? 0 : 80 }}>
+                                  <BottomTabBar
+                                    {...props}
+                                    insets={{
+                                      top: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      left: 0,
+                                    }}
+                                  />
+                                </View>
+                                {!ios && (
+                                  <FloatingButton
+                                    accessibilityLabel={messages.library.addQr}
+                                    icon="Plus"
+                                    on={() =>
+                                      sheets.openSheet({ kind: "add" })
+                                    }
+                                    right={0}
+                                    bottom={4}
+                                    size={64}
+                                  />
+                                )}
+                              </View>
+                            </View>
+                          )
+                        }
+                        screenOptions={{
+                          headerShown: false,
+                          tabBarLabelPosition: "below-icon",
+                          tabBarIconStyle: { width: 60, height: 32 },
+                          tabBarItemStyle: { paddingVertical: 4 },
+                          tabBarLabelStyle: {
+                            fontWeight: "600",
+                            fontSize: 12,
+                            marginTop: 2,
+                          },
+                          tabBarStyle: {
+                            backgroundColor: theme.colors.surface,
+                            height: 72,
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderTopWidth: 0,
+                            borderRadius: 36,
+                            elevation: 6,
+                          },
+                          tabBarActiveTintColor: theme.colors.blue,
+                          tabBarInactiveTintColor: theme.colors.secondary,
                         }}
                       >
-                        <View
-                          pointerEvents="box-none"
-                          style={{ width: "100%", maxWidth: 480, height: 72 }}
+                        <Tabs.Screen
+                          name="Saved"
+                          options={{
+                            title: messages.tabs.saved,
+                            tabBarIcon: ({ color, focused }) => (
+                              <TabPill
+                                name="Bookmark"
+                                color={color}
+                                focused={focused}
+                              />
+                            ),
+                          }}
                         >
-                          <View style={{ marginRight: ios ? 0 : 80 }}>
-                            <BottomTabBar
-                              {...props}
-                              insets={{ top: 0, right: 0, bottom: 0, left: 0 }}
-                            />
-                          </View>
-                          {!ios && (
-                            <FloatingButton
-                              accessibilityLabel={messages.library.addQr}
-                              icon="Plus"
-                              on={() => sheets.openSheet({ kind: "add" })}
-                              right={0}
-                              bottom={4}
-                              size={64}
+                          {() => (
+                            <SavedTabScreen
+                              messages={messages}
+                              library={library}
+                              saved={saved}
+                              sheets={sheets}
+                              sharedHeader={sharedHeader}
                             />
                           )}
-                        </View>
-                      </View>
-                    )
-                  }
-                  screenOptions={{
-                    headerShown: false,
-                    tabBarLabelPosition: "below-icon",
-                    tabBarIconStyle: { width: 60, height: 32 },
-                    tabBarItemStyle: { paddingVertical: 4 },
-                    tabBarLabelStyle: {
-                      fontWeight: "600",
-                      fontSize: 12,
-                      marginTop: 2,
-                    },
-                    tabBarStyle: {
-                      backgroundColor: theme.colors.surface,
-                      height: 72,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderTopWidth: 0,
-                      borderRadius: 36,
-                      elevation: 6,
-                    },
-                    tabBarActiveTintColor: theme.colors.blue,
-                    tabBarInactiveTintColor: theme.colors.secondary,
-                  }}
-                >
-                  <Tabs.Screen
-                    name="Saved"
+                        </Tabs.Screen>
+                        <Tabs.Screen
+                          name="Discover"
+                          options={{
+                            title: messages.tabs.discover,
+                            tabBarIcon: ({ color, focused }) => (
+                              <TabPill
+                                name="Compass"
+                                color={color}
+                                focused={focused}
+                              />
+                            ),
+                          }}
+                        >
+                          {() => (
+                            <DiscoverTabScreen
+                              messages={messages}
+                              discover={discover}
+                              library={library}
+                              sheets={sheets}
+                              sharedHeader={sharedHeader}
+                            />
+                          )}
+                        </Tabs.Screen>
+                      </Tabs.Navigator>
+                    )}
+                  </RootStack.Screen>
+                  <RootStack.Screen
+                    name="Settings"
                     options={{
-                      title: messages.tabs.saved,
-                      tabBarIcon: ({ color, focused }) => (
-                        <TabPill
-                          name="Bookmark"
-                          color={color}
-                          focused={focused}
-                        />
-                      ),
+                      animation: "default",
+                      headerBackTitle: messages.settings.back,
+                      headerShown: true,
+                      headerShadowVisible: false,
+                      headerTintColor: theme.colors.ink,
+                      headerStyle: { backgroundColor: theme.colors.paper },
+                      headerTitleStyle: {
+                        color: theme.colors.ink,
+                        fontSize: 20,
+                        fontWeight: "600",
+                      },
+                      title: messages.settings.title,
                     }}
                   >
-                    {() => (
-                      <SavedTabScreen
-                        messages={messages}
-                        library={library}
-                        saved={saved}
-                        sheets={sheets}
-                        sharedHeader={sharedHeader}
-                      />
-                    )}
-                  </Tabs.Screen>
-                  <Tabs.Screen
-                    name="Discover"
-                    options={{
-                      title: messages.tabs.discover,
-                      tabBarIcon: ({ color, focused }) => (
-                        <TabPill
-                          name="Compass"
-                          color={color}
-                          focused={focused}
-                        />
-                      ),
-                    }}
-                  >
-                    {() => (
-                      <DiscoverTabScreen
-                        messages={messages}
-                        discover={discover}
-                        library={library}
-                        sheets={sheets}
-                        sharedHeader={sharedHeader}
-                      />
-                    )}
-                  </Tabs.Screen>
-                </Tabs.Navigator>
-              </NavigationContainer>
-              <AppSheet
-                key={sheets.presentation}
-                message={status}
-                sheet={sheets.sheet}
-                closing={sheets.closing}
-                onDismiss={sheets.onDismiss}
-                openSheet={sheets.openSheet}
-                close={sheets.close}
-                library={library}
-                sort={{ recent: saved.recent, setRecent: saved.setRecent }}
-                filters={filterConfig}
-                tell={tell}
-              />
-              {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
+                    {() => <SettingsScreen library={library} />}
+                  </RootStack.Screen>
+                  </RootStack.Navigator>
+                </NavigationContainer>
+                <AppSheet
+                  key={sheets.presentation}
+                  message={status}
+                  sheet={sheets.sheet}
+                  closing={sheets.closing}
+                  onDismiss={sheets.onDismiss}
+                  openSheet={sheets.openSheet}
+                  close={sheets.close}
+                  library={library}
+                  sort={{ recent: saved.recent, setRecent: saved.setRecent }}
+                  filters={filterConfig}
+                  tell={tell}
+                />
+                {sheets.sheet.kind === "closed" && (
+                  <StatusNotice text={status} />
+                )}
+              </BackGestureProvider>
             </View>
           </SafeAreaProvider>
         </ThemeContext.Provider>

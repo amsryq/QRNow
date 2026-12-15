@@ -88,7 +88,7 @@ function Header({
         {recentCount > 0 && <Label color={c.blue}>{String(recentCount)}</Label>}
       </Tap>
       <Tap
-        accessibilityLabel={messages.sheets.titles.settings}
+        accessibilityLabel={messages.settings.title}
         on={onOpenSettings}
         style={{ padding: 11, marginRight: -10 }}
       >

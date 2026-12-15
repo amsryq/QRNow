@@ -14,7 +14,6 @@ export type EntrySheetMode =
 
 export type SheetState =
   | { kind: "closed" }
-  | { kind: "settings" }
   | { kind: "add" }
   | { kind: "recent" }
   | { kind: "sort" }

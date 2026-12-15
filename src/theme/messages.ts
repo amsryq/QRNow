@@ -94,10 +94,20 @@ export function createMessages(isMalay: boolean) {
       updatedToast: "Changes saved",
       removedToast: "Removed from library",
     },
+    settings: {
+      title: "Settings",
+      back: t("Back", "Kembali"),
+      appearance: "Appearance",
+      themes: {
+        System: "System",
+        Light: "Light",
+        Dark: "Dark",
+      } as const,
+      removeCopy: "Remove temporary copy",
+    },
     sheets: {
       close: t("Close sheet", "Tutup panel"),
       titles: {
-        settings: "Settings",
         add: "Add QR",
         recent: "Recent scans",
         sort: "Sort by",
@@ -121,15 +131,6 @@ export function createMessages(isMalay: boolean) {
         empty:
           "No recent scans. Choose “Keep in recent scans” to review a QR later.",
         addQr: "Add QR",
-      },
-      settings: {
-        appearance: "Appearance",
-        themes: {
-          System: "System",
-          Light: "Light",
-          Dark: "Dark",
-        } as const,
-        removeCopy: "Remove temporary copy",
       },
       sort: {
         newest: "Newest",

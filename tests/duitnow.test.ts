@@ -134,7 +134,7 @@ test("only eligible sources reach the native boundary, byte for byte", async () 
     (c) =>
       c.verdict === "review" && (!("amountSen" in c) || c.amountSen === null),
   );
-  expect(opened.length).toBe(9);
+  expect(opened.length).toBe(10);
   expect(opened).toEqual(allowed.map((c) => c.raw));
   expect(
     eligibility(cases.find((c) => c.id === "dynamic-with-amount")!.raw),

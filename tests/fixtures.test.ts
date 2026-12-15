@@ -27,5 +27,5 @@ it("checks all recognition and MVP verdicts across all fixtures", () => {
       eligible++;
     }
   }
-  expect(eligible).toBe(9);
+  expect(eligible).toBe(10);
 });

@@ -40,7 +40,7 @@ This inventory follows the [PayNet merchant-presented QR data object tables](htt
 | 58, 59, 60, 61 | Country MY, required name up to 25, required city up to 15, optional five-digit postcode. | Index name and city. MY in city can mean unavailable. Keep postcode as text. No derived home location. |
 | 62 | Additional information container up to 99. | See below. Child fields can change the meaning of reuse. |
 | 64.00, .01, .02 | Optional alternative-language container up to 99. If present, two-character language and alternate name up to 25 are required. Alternate city up to 15 optional. | Index both scripts when supported. No guessing or automatic translation. |
-| 82 | Optional integrity data. PayNet's table lists 99, but examples 3 and 4 actually contain 64 and 32 characters. | Preserve opaque bytes. Do not require exactly 99 to recognize the field or assume every example is plain SHA-256. Presence alone grants no trust. |
+| 82 | Optional integrity data. PayNet's table lists 99, but examples 3 and 4 actually contain 64 and 32 characters. | Preserve opaque bytes. The initial reuse profile accepts 16- and 64-character hexadecimal values; other shapes remain unsupported. Do not assume the value is a SHA-256 digest or treat its presence as trust. |
 | 63 | Mandatory final CRC. | Check received content before interpreting it for use. Never repair a failed code. |
 
 ### The easily missed fields inside 62

@@ -104,6 +104,19 @@
     }
   },
   {
+    "id": "integrity-length-16",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI82160123456789ABCDEF6304C0E9",
+    "verdict": "review",
+    "expected": {
+      "integrityLength": 16
+    },
+    "flags": [
+      "integrityPresent"
+    ],
+    "qrName": "TEST ONLY",
+    "amountSen": null
+  },
+  {
     "id": "integrity-length-32",
     "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI8232aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa63047317",
     "verdict": "unsupported",

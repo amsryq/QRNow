@@ -94,7 +94,7 @@ function profile(info: Inspection) {
   ) {
     return unsupported("feature");
   }
-  if (integrity && !/^[a-fA-F0-9]{64}$/.test(integrity)) {
+  if (integrity && !/^(?:[a-fA-F0-9]{16}|[a-fA-F0-9]{64})$/.test(integrity)) {
     return unsupported("integrity");
   }
   return {

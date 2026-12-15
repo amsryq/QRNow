@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example.qrnow"
+  namespace = "dev.amsryq.qrnow"
   compileSdk = 37
   ndkVersion = "29.0.14206865"
   defaultConfig {
-    applicationId = "com.example.qrnow"
+    applicationId = "dev.amsryq.qrnow"
     minSdk = 26
     targetSdk = 37
     versionCode = 2

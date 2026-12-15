@@ -1,4 +1,4 @@
-package com.example.qrnow
+package dev.amsryq.qrnow
 
 import android.app.Application
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,7 +10,7 @@ import org.junit.Test
 class ReleaseStartupTest {
   @Test fun applicationStartsAndWorkDatabaseRemainsConstructible() {
     val target = InstrumentationRegistry.getInstrumentation().targetContext
-    assertEquals("com.example.qrnow", target.packageName)
+    assertEquals("dev.amsryq.qrnow", target.packageName)
     assertTrue(target.applicationContext is Application)
     val database = target.classLoader.loadClass("androidx.work.impl.WorkDatabase_Impl")
     assertTrue(database.getConstructor().newInstance().javaClass == database)

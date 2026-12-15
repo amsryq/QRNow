@@ -1,4 +1,4 @@
-package com.example.qrnow
+package dev.amsryq.qrnow
 
 import android.net.Uri
 import android.os.Build

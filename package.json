@@ -56,7 +56,7 @@
     "type": "modules",
     "jsSrcsDir": "src/platform",
     "android": {
-      "javaPackageName": "com.example.qrnow"
+      "javaPackageName": "dev.amsryq.qrnow"
     }
   },
   "patchedDependencies": {

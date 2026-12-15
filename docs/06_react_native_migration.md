@@ -17,7 +17,7 @@ Use the [Community CLI Android template](https://reactnative.dev/docs/getting-st
 ## 2. Prove the Android host and upgrade path
 
 - On a migration branch generate the matching Community template in a scratch directory. Bring over the Android host, Gradle plugin and wrapper, Metro, Babel, TypeScript configuration and app registration. Use the template toolchain versions together. Build a minimal screen in debug and offline release mode.
-- Preserve `com.example.qrnow`, signing identity, minimum API 26, backup exclusion, MAE package visibility, single-task launch behavior and the private ${applicationId}.images provider with its path rules. Increment the installed version code. Check the merged release manifest for added permissions.
+- Preserve `dev.amsryq.qrnow`, signing identity, minimum API 26, backup exclusion, MAE package visibility, single-task launch behavior and the private ${applicationId}.images provider with its path rules. Increment the installed version code. Check the merged release manifest for added permissions.
 - Move the existing Kotlin helpers and their tests into the new Android build. Expose library read/write through Codegen first. Keep `noBackupFilesDir/library.v1`, Keystore alias `qrnow.library.v1`, encryption format and JSON schema unchanged. A read or decryption failure must prevent automatic writes.
 - Preserve the `handoff` preferences, startup sweep and fully qualified names of `RemoveCopyWorker` and `ClearSharedImage` for queued work. Verify release shrinking preserves worker lookup.
 

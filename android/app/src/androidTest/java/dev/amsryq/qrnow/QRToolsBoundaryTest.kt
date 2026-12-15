@@ -1,4 +1,4 @@
-package com.example.qrnow
+package dev.amsryq.qrnow
 
 import android.content.Context
 import android.content.ContextWrapper

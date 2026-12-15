@@ -48,4 +48,4 @@ Set-Location ..
 4. Choose the same photo in QRNow. Check the encoded name, provider and any reference or sensitive-field warning. Tap MAE. In its scanner choose the new QRNow image, compare with step 2, then stop and back out at review.
 5. Verify the original stays unchanged. Check automatic cleanup after five minutes and again after reopening QRNow. Repeat with manual removal, slow selection, cancellation, process death and the app left in the background. Confirm an unrelated photo survives. If cleanup fails, inspect Pictures/QRNow and remove only the test copy.
 6. Record device, OS, bank version and outcome only. Never collect QR strings, identifiers, names, screenshots, bank logs or payment details. Check TalkBack, large text and Bahasa Melayu wording before release.
-7. Before distribution: replace `com.example.qrnow` identifiers, configure release signing, remove debug signing from Android release builds, and confirm privacy disclosures.
+7. Before distribution: configure release signing, remove debug signing from Android release builds, and confirm privacy disclosures. The application ID is `dev.amsryq.qrnow`.

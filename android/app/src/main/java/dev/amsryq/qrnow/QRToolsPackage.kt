@@ -1,4 +1,4 @@
-package com.example.qrnow
+package dev.amsryq.qrnow
 
 import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.ReactApplicationContext

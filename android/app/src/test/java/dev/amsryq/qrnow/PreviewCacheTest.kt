@@ -1,4 +1,4 @@
-package com.example.qrnow
+package dev.amsryq.qrnow
 
 import org.junit.Assert.*
 import org.junit.Rule

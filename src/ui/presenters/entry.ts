@@ -1,4 +1,4 @@
-import type { AppCopy } from "../../theme/copyData";
+import type { AppMessages } from "../../theme/messages";
 import { details } from "../../domain/library";
 import type { Entry } from "../../domain/library";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
@@ -31,17 +31,18 @@ export function toEntityRow(
 
 export function toFavoriteTile(
   entry: Entry,
-  copy: AppCopy,
+  messages: AppMessages,
   onOpen: (entry: Entry) => void,
 ): TileItemData {
   const amount = details(entry).code?.amountText;
   return {
     key: entry.id,
     title: entry.name,
-    badge: amount ? copy.format.currencyAmount(amount) : undefined,
+    badge: amount ? messages.format.currencyAmount(amount) : undefined,
     avatarIcon: entry.kind ? "Bookmark" : undefined,
     avatarText: entry.kind ? undefined : entryInitials(entry.name),
     trailingIcon: amount ? undefined : "Star",
     onPress: () => onOpen(entry),
   };
 }
+

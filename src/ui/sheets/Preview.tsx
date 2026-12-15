@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { View, Image } from "react-native";
 import type { RenderedImage } from "../../platform/qrPlatform";
-import { useCopy } from "../../theme/copy";
+import { useMessages } from "../../theme/Localization";
 import { eligibility } from "../../domain/duitnow/eligibility";
 import { usePlatform } from "../../platform/qrPlatform";
 import { Action, Label, ListGroup } from "../primitives/kit";
@@ -26,7 +26,7 @@ export function Preview({
   const [caption, setCaption] = useState("");
   const [large, setLarge] = useState(false);
   const [tinted, setTinted] = useState(false);
-  const copy = useCopy();
+  const messages = useMessages();
   const platform = usePlatform();
 
   const request = useMemo(
@@ -59,7 +59,7 @@ export function Preview({
           })
           .catch(() => {
             if (active) {
-              notice(copy.sheets.preview.renderFailed);
+              notice(messages.sheets.preview.renderFailed);
             }
           });
       },
@@ -72,7 +72,7 @@ export function Preview({
         platform.releaseImage(rendered.id);
       }
     };
-  }, [request, raw, caption, large, tinted, full, notice, platform, copy]);
+  }, [request, raw, caption, large, tinted, full, notice, platform, messages]);
 
   const ready = result?.request === request;
 
@@ -86,12 +86,12 @@ export function Preview({
         notice(
           ok
             ? share
-              ? copy.sheets.preview.shareOpened
-              : copy.sheets.preview.imageSaved
-            : copy.sheets.preview.exportFailed,
+              ? messages.sheets.preview.shareOpened
+              : messages.sheets.preview.imageSaved
+            : messages.sheets.preview.exportFailed,
         ),
       )
-      .catch(() => notice(copy.sheets.preview.exportFailed));
+      .catch(() => notice(messages.sheets.preview.exportFailed));
   }
 
   return (
@@ -107,7 +107,7 @@ export function Preview({
         {ready && (
           <Image
             source={{ uri: result.image.uri }}
-            onError={() => notice(copy.sheets.preview.renderFailed)}
+            onError={() => notice(messages.sheets.preview.renderFailed)}
             resizeMode="contain"
             style={{ width: full ? 230 : 94, height: full ? 250 : 94 }}
           />
@@ -115,19 +115,19 @@ export function Preview({
       </View>
       {full && (
         <>
-          <Label>{copy.sheets.preview.messageLabel}</Label>
+          <Label>{messages.sheets.preview.messageLabel}</Label>
           <TextField sanitize={sanitizeCaption} onChangeText={setCaption} />
           <ListGroup>
             <Action
-              label={copy.sheets.preview.themeLabel}
+              label={messages.sheets.preview.themeLabel}
               selected={tinted}
               on={() => setTinted(!tinted)}
             />
             <Action
               label={
                 large
-                  ? copy.sheets.preview.standardLabel
-                  : copy.sheets.preview.largeLabel
+                  ? messages.sheets.preview.standardLabel
+                  : messages.sheets.preview.largeLabel
               }
               on={() => setLarge(!large)}
             />
@@ -135,12 +135,12 @@ export function Preview({
               <>
                 <Action
                   icon="Download"
-                  label={copy.sheets.preview.saveImage}
+                  label={messages.sheets.preview.saveImage}
                   on={() => send(false)}
                 />
                 <Action
                   icon="Share2"
-                  label={copy.sheets.preview.share}
+                  label={messages.sheets.preview.share}
                   on={() => send(true)}
                 />
               </>
@@ -151,3 +151,4 @@ export function Preview({
     </>
   );
 }
+

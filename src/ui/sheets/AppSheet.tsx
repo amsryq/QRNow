@@ -1,5 +1,5 @@
-import { useCopy } from "../../theme/copy";
-import type { AppCopy } from "../../theme/copyData";
+import { useMessages } from "../../theme/Localization";
+import type { AppMessages } from "../../theme/messages";
 import type { ThemePreference } from "../../domain/library";
 import { StatusNotice } from "../primitives/StatusNotice";
 import type { LibraryController } from "../../state/useLibrary";
@@ -45,15 +45,15 @@ type Props = {
 function resolveSheetTitle(
   sheet: ActiveSheet,
   library: LibraryController,
-  copy: AppCopy,
+  messages: AppMessages,
 ): string {
   if (sheet.kind === "entry") {
     if (sheet.mode === "details") {
       return library.resolveEntry(sheet.entry).name;
     }
-    return copy.sheets.titles[sheet.mode];
+    return messages.sheets.titles[sheet.mode];
   }
-  return copy.sheets.titles[sheet.kind];
+  return messages.sheets.titles[sheet.kind];
 }
 
 function resolveContentKey(sheet: ActiveSheet): string {
@@ -74,19 +74,19 @@ export function AppSheet({
   filters,
   tell,
 }: Props) {
-  const copy = useCopy();
+  const messages = useMessages();
   if (sheet.kind === "closed") {
     return null;
   }
 
   return (
     <BottomSheet
-      closeLabel={copy.sheets.close}
+      closeLabel={messages.sheets.close}
       overlay={<StatusNotice text={message} />}
       contentKey={resolveContentKey(sheet)}
       closing={closing}
       onDismiss={onDismiss}
-      title={resolveSheetTitle(sheet, library, copy)}
+      title={resolveSheetTitle(sheet, library, messages)}
       onClose={close}
     >
       <SheetBody
@@ -119,7 +119,7 @@ function SheetBody({
   filters: FilterSheetConfig;
   tell: (message: string) => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
 
   switch (sheet.kind) {
     case "settings":
@@ -129,12 +129,12 @@ function SheetBody({
         <ListGroup>
           <Action
             icon="Camera"
-            label={copy.sheets.add.scanCamera}
+            label={messages.sheets.add.scanCamera}
             on={() => library.scan("camera")}
           />
           <Action
             icon="Image"
-            label={copy.sheets.add.choosePhoto}
+            label={messages.sheets.add.choosePhoto}
             on={() => library.scan("photo")}
           />
         </ListGroup>
@@ -149,11 +149,11 @@ function SheetBody({
               )}
             />
           ) : (
-            <Label muted>{copy.sheets.recent.empty}</Label>
+            <Label muted>{messages.sheets.recent.empty}</Label>
           )}
           <Action
             variant="primary"
-            label={copy.sheets.recent.addQr}
+            label={messages.sheets.recent.addQr}
             on={() => openSheet({ kind: "add" })}
           />
         </>
@@ -182,17 +182,17 @@ function SheetBody({
 }
 
 function SettingsSheet({ library }: { library: LibraryController }) {
-  const copy = useCopy();
+  const messages = useMessages();
   const { theme, setTheme, removeCopy } = library;
 
   return (
     <>
-      <Label font="name">{copy.sheets.settings.appearance}</Label>
+      <Label font="name">{messages.sheets.settings.appearance}</Label>
       <ListGroup>
         {THEME_OPTIONS.map((option) => (
           <Action
             key={option.value}
-            label={copy.sheets.settings.themes[option.value]}
+            label={messages.sheets.settings.themes[option.value]}
             icon={option.icon}
             selected={theme === option.value}
             on={() => setTheme(option.value)}
@@ -201,7 +201,7 @@ function SettingsSheet({ library }: { library: LibraryController }) {
       </ListGroup>
       <Action
         icon="Trash2"
-        label={copy.sheets.settings.removeCopy}
+        label={messages.sheets.settings.removeCopy}
         on={removeCopy}
       />
     </>
@@ -217,10 +217,10 @@ function SortSheet({
   setRecent: (recent: boolean) => void;
   close: () => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   const options = [
-    { label: copy.sheets.sort.newest, recent: false },
-    { label: copy.sheets.sort.recentlyUsed, recent: true },
+    { label: messages.sheets.sort.newest, recent: false },
+    { label: messages.sheets.sort.recentlyUsed, recent: true },
   ];
 
   return (
@@ -247,11 +247,11 @@ function FilterSheet({
   config: FilterSheetConfig;
   close: () => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
 
   return (
     <>
-      <Label font="name">{copy.sheets.filters.typeHeading}</Label>
+      <Label font="name">{messages.sheets.filters.typeHeading}</Label>
       <ListGroup>
         {config.groups.map((option) => (
           <Action
@@ -267,13 +267,14 @@ function FilterSheet({
         {["", ...config.categories].map((category) => (
           <Action
             key={category}
-            label={category || copy.sheets.filters.allOption}
+            label={category || messages.sheets.filters.allOption}
             selected={config.tag === category}
             on={() => config.setTag(category)}
           />
         ))}
       </ListGroup>
-      <Action variant="primary" label={copy.sheets.filters.apply} on={close} />
+      <Action variant="primary" label={messages.sheets.filters.apply} on={close} />
     </>
   );
 }
+

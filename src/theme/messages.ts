@@ -1,4 +1,4 @@
-export function createCopy(isMalay: boolean) {
+export function createMessages(isMalay: boolean) {
   const t = (en: string, bm: string) => (isMalay ? bm : en);
 
   const notices: Record<string, string> = {
@@ -211,4 +211,10 @@ export function createCopy(isMalay: boolean) {
   };
 }
 
-export type AppCopy = ReturnType<typeof createCopy>;
+export type AppMessages = ReturnType<typeof createMessages>;
+
+
+export const messagesByLanguage = {
+  en: createMessages(false),
+  ms: createMessages(true),
+};

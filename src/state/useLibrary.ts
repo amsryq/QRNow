@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import type { AppCopy } from "../theme/copyData";
+import type { AppMessages } from "../theme/messages";
 import { eligibility, handoff } from "../domain/duitnow/eligibility";
 import {
   empty,
@@ -34,7 +34,7 @@ export function resolveOpenMode(
 export function useStorage(
   platform: QRPlatform,
   tell: (message: string) => void,
-  copy: AppCopy,
+  messages: AppMessages,
 ) {
   const [db, setDB] = useState(empty);
   const [ready, setReady] = useState(!platform.supportsPersistence);
@@ -55,13 +55,13 @@ export function useStorage(
       })
       .catch(() => {
         if (active) {
-          tell(copy.app.storageOpenFailed);
+          tell(messages.app.storageOpenFailed);
         }
       });
     return () => {
       active = false;
     };
-  }, [platform, tell, copy]);
+  }, [platform, tell, messages]);
 
   useEffect(() => {
     platform.setColorScheme(
@@ -93,7 +93,7 @@ export function useLibrary(
   storage: StorageController,
   sheets: ReturnType<typeof useSheet>,
   tell: (message: string) => void,
-  copy: AppCopy,
+  messages: AppMessages,
   onAdded: () => void,
 ) {
   const { db, commit } = storage;
@@ -128,13 +128,13 @@ export function useLibrary(
       try {
         await task();
       } catch {
-        tell(copy.app.actionFailed);
+        tell(messages.app.actionFailed);
       } finally {
         lock.current = false;
         setBusy(false);
       }
     },
-    [tell, copy],
+    [tell, messages],
   );
 
   function save(item: Entry) {
@@ -145,7 +145,7 @@ export function useLibrary(
         onAdded();
       }
       close();
-      tell(updated ? copy.library.updatedToast : copy.library.savedToast);
+      tell(updated ? messages.library.updatedToast : messages.library.savedToast);
     });
   }
 
@@ -155,23 +155,23 @@ export function useLibrary(
       try {
         found = await platform.pick(source);
       } catch {
-        tell(copy.notices.decode);
+        tell(messages.notices.decode);
         return;
       }
       if (!found.length) {
         return;
       }
       if (found.length !== 1) {
-        tell(copy.notices.multiple);
+        tell(messages.notices.multiple);
         return;
       }
       const payload = found[0];
       const parsed = eligibility(payload);
       if (parsed.verdict === "invalid" || parsed.verdict === "unsupported") {
         tell(
-          copy.notices[parsed.reason] ??
-            copy.notices[parsed.verdict] ??
-            copy.notices.decode,
+          messages.notices[parsed.reason] ??
+            messages.notices[parsed.verdict] ??
+            messages.notices.decode,
         );
         return;
       }
@@ -198,7 +198,7 @@ export function useLibrary(
     void run(async () => {
       await commit(removeEntry(db, item));
       close();
-      tell(copy.library.removedToast);
+      tell(messages.library.removedToast);
     });
   }
 
@@ -208,7 +208,7 @@ export function useLibrary(
       const status = await handoff(item.payload, (raw) =>
         platform.openMAE(raw),
       );
-      tell(copy.notices[status] ?? copy.notices.decode);
+      tell(messages.notices[status] ?? messages.notices.decode);
     });
   }
 
@@ -226,7 +226,7 @@ export function useLibrary(
   function removeCopy() {
     void run(async () => {
       const removed = await platform.removeCopy();
-      tell(copy.notices[removed ? "removed" : "cleanup"]);
+      tell(messages.notices[removed ? "removed" : "cleanup"]);
     });
   }
 
@@ -248,3 +248,4 @@ export function useLibrary(
     removeCopy,
   };
 }
+

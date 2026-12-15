@@ -11,8 +11,9 @@ import {
 } from "@react-navigation/native";
 import { Keyboard, StatusBar, View, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { CopyProvider } from "./theme/copy";
-import { createCopy } from "./theme/copyData";
+import { LocalizationProvider, useMessages } from "./theme/Localization";
+import type { AppMessages } from "./theme/messages";
+import i18n from "./theme/i18n";
 import { darkTheme, lightTheme } from "./theme/tokens";
 import { sedekahDirectory } from "./platform/directory";
 import { PlatformProvider } from "./platform/qrPlatform";
@@ -40,14 +41,14 @@ type Routes = { Saved: undefined; Discover: undefined };
 const Tabs = createBottomTabNavigator<Routes>();
 
 type LibraryTabProps = {
-  copy: ReturnType<typeof createCopy>;
+  messages: AppMessages;
   library: LibraryController;
   sheets: ReturnType<typeof useSheet>;
   sharedHeader: LibraryScreenProps["headerActions"];
 };
 
 function SavedTabScreen({
-  copy,
+  messages,
   library,
   saved,
   sheets,
@@ -56,12 +57,12 @@ function SavedTabScreen({
   const savedEmpty = !saved.fav.length && !saved.others.length;
   return (
     <LibraryScreen
-      brandTitle={copy.app.brand}
+      brandTitle={messages.app.brand}
       scrollKey={saved.revision}
       bottomPadding={104}
       headerActions={sharedHeader}
       search={{
-        placeholder: copy.library.searchSavedPlaceholder,
+        placeholder: messages.library.searchSavedPlaceholder,
         onQueryChange: saved.setQuery,
         filtered: saved.filtered,
         activeFilterLabel: [saved.group, saved.tag].filter(Boolean).join(", "),
@@ -69,24 +70,24 @@ function SavedTabScreen({
         onClearFilters: saved.clearFilters,
       }}
       favorites={{
-        title: copy.library.favorites,
+        title: messages.library.favorites,
         items: saved.fav.map((entry) =>
-          toFavoriteTile(entry, copy, (selected) => library.open(selected)),
+          toFavoriteTile(entry, messages, (selected) => library.open(selected)),
         ),
       }}
       list={{
         heading:
           saved.query || saved.filtered
-            ? copy.library.resultsHeading
-            : copy.library.savedHeading,
+            ? messages.library.resultsHeading
+            : messages.library.savedHeading,
         items: saved.others.map((entry) =>
           toEntityRow(entry, (selected) => library.open(selected)),
         ),
         showHeadingWhenEmpty: true,
         sort: {
           label: saved.recent
-            ? copy.library.sortRecentlyUsed
-            : copy.library.sortNewest,
+            ? messages.library.sortRecentlyUsed
+            : messages.library.sortNewest,
           onPress: () => sheets.openSheet({ kind: "sort" }),
         },
       }}
@@ -94,10 +95,10 @@ function SavedTabScreen({
         savedEmpty
           ? {
               message: !library.saved.length
-                ? copy.library.emptySaved
-                : copy.library.noMatches,
+                ? messages.library.emptySaved
+                : messages.library.noMatches,
               clearLabel:
-                saved.query || saved.filtered ? copy.library.clearSearch : undefined,
+                saved.query || saved.filtered ? messages.library.clearSearch : undefined,
               onClear:
                 saved.query || saved.filtered ? saved.clearSearch : undefined,
             }
@@ -108,7 +109,7 @@ function SavedTabScreen({
 }
 
 function DiscoverTabScreen({
-  copy,
+  messages,
   discover,
   library,
   sheets,
@@ -119,16 +120,16 @@ function DiscoverTabScreen({
   const discoverEmpty = !discover.items.length && discover.searched;
   return (
     <LibraryScreen
-      brandTitle={copy.app.brand}
+      brandTitle={messages.app.brand}
       scrollKey={discover.revision}
       bottomPadding={104}
       headerActions={sharedHeader}
       banner={{
-        title: copy.library.discoverTitle,
-        subtitle: copy.library.discoverNotice,
+        title: messages.library.discoverTitle,
+        subtitle: messages.library.discoverNotice,
       }}
       search={{
-        placeholder: copy.library.searchDiscoverPlaceholder,
+        placeholder: messages.library.searchDiscoverPlaceholder,
         onQueryChange: discover.setQuery,
         filtered: discover.filtered,
         activeFilterLabel: [discover.group, discover.tag]
@@ -137,7 +138,7 @@ function DiscoverTabScreen({
         onOpenFilters: () =>
           sheets.openSheet({ kind: "filters", scope: "discover" }),
         onClearFilters: discover.clearFilters,
-        submitLabel: copy.library.searchButton,
+        submitLabel: messages.library.searchButton,
         onSubmit: () => {
           void discover.lookup();
         },
@@ -145,8 +146,8 @@ function DiscoverTabScreen({
       list={{
         heading:
           discover.query || discover.filtered
-            ? copy.library.resultsHeading
-            : copy.library.discoverHeading,
+            ? messages.library.resultsHeading
+            : messages.library.discoverHeading,
         items: discover.items.map((entry) =>
           toEntityRow(entry, (selected) => library.open(selected)),
         ),
@@ -155,10 +156,10 @@ function DiscoverTabScreen({
       emptyState={
         discoverEmpty
           ? {
-              message: copy.library.noMatches,
+              message: messages.library.noMatches,
               clearLabel:
                 discover.query || discover.filtered
-                  ? copy.library.clearSearch
+                  ? messages.library.clearSearch
                   : undefined,
               onClear:
                 discover.query || discover.filtered
@@ -215,24 +216,27 @@ export function App() {
   }, []);
   const tabs = useNavigationContainerRef<Routes>();
   const platform = useMemo(() => createNativePlatform(tools), []);
-  const copy = useMemo(() => createCopy(platform.isMalay()), [platform]);
+  const messages = useMessages();
+  useEffect(() => {
+    void i18n.changeLanguage(platform.isMalay() ? "ms" : "en");
+  }, [platform]);
   const sheets = useSheet();
   const { message, tell } = useNotice();
-  const storage = useStorage(platform, tell, copy);
+  const storage = useStorage(platform, tell, messages);
   const saved = useSavedSearch(storage.db.saved);
   const discover = useDirectorySearch(
     sedekahDirectory,
     tell,
-    copy.app.directoryUnavailable,
+    messages.app.directoryUnavailable,
   );
-  const library = useLibrary(platform, storage, sheets, tell, copy, () => {
+  const library = useLibrary(platform, storage, sheets, tell, messages, () => {
     saved.clearSearch();
     tabs.current?.navigate("Saved");
   });
 
   const theme = useColorScheme() === "dark" ? darkTheme : lightTheme;
   const navigationTheme = theme.dark ? DarkTheme : DefaultTheme;
-  const status = library.busy ? copy.app.working : message;
+  const status = library.busy ? messages.app.working : message;
   const ios = platform.os === "ios";
 
   const activeFilterScope =
@@ -241,18 +245,18 @@ export function App() {
     activeFilterScope === "discover"
       ? {
           ...discover,
-          groups: copy.sheets.filters.discoverGroups,
-          categoryHeading: copy.sheets.filters.stateHeading,
+          groups: messages.sheets.filters.discoverGroups,
+          categoryHeading: messages.sheets.filters.stateHeading,
         }
       : {
           ...saved,
-          groups: copy.sheets.filters.savedGroups,
-          categoryHeading: copy.sheets.filters.categoryHeading,
+          groups: messages.sheets.filters.savedGroups,
+          categoryHeading: messages.sheets.filters.categoryHeading,
         };
 
   const sharedHeader = {
     recentCount: library.queue.length,
-    addLabel: ios ? copy.library.addQr : undefined,
+    addLabel: ios ? messages.library.addQr : undefined,
     onAdd: ios ? () => sheets.openSheet({ kind: "add" }) : undefined,
     onOpenRecent: () => sheets.openSheet({ kind: "recent" }),
     onOpenSettings: () => sheets.openSheet({ kind: "settings" }),
@@ -260,7 +264,7 @@ export function App() {
 
   return (
     <PlatformProvider value={platform}>
-      <CopyProvider value={copy}>
+      <LocalizationProvider>
         <ThemeContext.Provider value={theme}>
           <SafeAreaProvider>
             <StatusBar
@@ -295,7 +299,7 @@ export function App() {
                           </View>
                           {!ios && (
                             <FloatingButton
-                              accessibilityLabel={copy.library.addQr}
+                              accessibilityLabel={messages.library.addQr}
                               icon="Plus"
                               on={() => sheets.openSheet({ kind: "add" })}
                               right={0}
@@ -333,7 +337,7 @@ export function App() {
                   <Tabs.Screen
                     name="Saved"
                     options={{
-                      title: copy.tabs.saved,
+                      title: messages.tabs.saved,
                       tabBarIcon: ({ color, focused }) => (
                         <TabPill
                           name="Bookmark"
@@ -345,7 +349,7 @@ export function App() {
                   >
                     {() => (
                       <SavedTabScreen
-                        copy={copy}
+                        messages={messages}
                         library={library}
                         saved={saved}
                         sheets={sheets}
@@ -356,7 +360,7 @@ export function App() {
                   <Tabs.Screen
                     name="Discover"
                     options={{
-                      title: copy.tabs.discover,
+                      title: messages.tabs.discover,
                       tabBarIcon: ({ color, focused }) => (
                         <TabPill
                           name="Compass"
@@ -368,7 +372,7 @@ export function App() {
                   >
                     {() => (
                       <DiscoverTabScreen
-                        copy={copy}
+                        messages={messages}
                         discover={discover}
                         library={library}
                         sheets={sheets}
@@ -395,7 +399,7 @@ export function App() {
             </View>
           </SafeAreaProvider>
         </ThemeContext.Provider>
-      </CopyProvider>
+      </LocalizationProvider>
     </PlatformProvider>
   );
 }

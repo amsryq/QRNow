@@ -3,7 +3,7 @@ import type { ListRenderItemInfo } from "react-native";
 import { useCallback } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space } from "../../theme/tokens";
-import { useCopy } from "../../theme/copy";
+import { useMessages } from "../../theme/Localization";
 import { Action, Glyph, Label, Tap, useColors } from "../primitives/kit";
 import { row } from "../primitives/kitSupport";
 import { TextField } from "../primitives/TextField";
@@ -65,7 +65,7 @@ function Header({
   onOpenSettings,
 }: LibraryScreenProps["headerActions"] & { brandTitle: string }) {
   const c = useColors();
-  const copy = useCopy();
+  const messages = useMessages();
   return (
     <View style={{ ...row, gap: 9, marginBottom: 14 }}>
       <Mark width={28} height={28} />
@@ -80,7 +80,7 @@ function Header({
         </Tap>
       )}
       <Tap
-        accessibilityLabel={copy.sheets.titles.recent}
+        accessibilityLabel={messages.sheets.titles.recent}
         on={onOpenRecent}
         style={{ ...row, padding: 11 }}
       >
@@ -88,7 +88,7 @@ function Header({
         {recentCount > 0 && <Label color={c.blue}>{String(recentCount)}</Label>}
       </Tap>
       <Tap
-        accessibilityLabel={copy.sheets.titles.settings}
+        accessibilityLabel={messages.sheets.titles.settings}
         on={onOpenSettings}
         style={{ padding: 11, marginRight: -10 }}
       >
@@ -106,7 +106,7 @@ function SearchSection({
   search: LibraryScreenProps["search"];
 }) {
   const c = useColors();
-  const copy = useCopy();
+  const messages = useMessages();
   return (
     <>
       {banner && (
@@ -122,7 +122,7 @@ function SearchSection({
         leading={<Glyph name="Search" />}
         trailing={
           <Tap
-            accessibilityLabel={copy.sheets.titles.filters}
+            accessibilityLabel={messages.sheets.titles.filters}
             on={search.onOpenFilters}
             style={{ padding: 14 }}
           >
@@ -262,3 +262,4 @@ export function LibraryScreen({
     </View>
   );
 }
+

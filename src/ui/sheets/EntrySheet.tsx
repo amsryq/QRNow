@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { bankIcons } from "../../theme/bankIcons";
 import { BANK_OPTIONS } from "../../domain/banks";
-import { useCopy } from "../../theme/copy";
+import { useMessages } from "../../theme/Localization";
 import { details } from "../../domain/library";
 import type { Entry, EntryDetails } from "../../domain/library";
 import { usePlatform } from "../../platform/qrPlatform";
@@ -22,13 +22,13 @@ function DeleteConfirmView({
   name: string;
   onConfirm: () => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   return (
     <>
-      <Label>{copy.sheets.entry.deletePrompt(name)}</Label>
+      <Label>{messages.sheets.entry.deletePrompt(name)}</Label>
       <Action
         variant="danger"
-        label={copy.sheets.entry.deleteConfirm}
+        label={messages.sheets.entry.deleteConfirm}
         on={onConfirm}
       />
     </>
@@ -48,7 +48,7 @@ function ListingView({
   onRemove: () => void;
   tell: (message: string) => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   const platform = usePlatform();
   const url = item.url ?? "";
 
@@ -60,19 +60,19 @@ function ListingView({
       </Label>
       <Action
         variant="primary"
-        label={copy.sheets.entry.openListing}
+        label={messages.sheets.entry.openListing}
         on={() => {
           void platform
             .openUrl(url)
-            .catch(() => tell(copy.sheets.entry.openListingFailed));
+            .catch(() => tell(messages.sheets.entry.openListingFailed));
         }}
       />
       <Action
         icon="Bookmark"
         label={
           isSaved
-            ? copy.sheets.entry.removeBookmark
-            : copy.sheets.entry.bookmarkListing
+            ? messages.sheets.entry.removeBookmark
+            : messages.sheets.entry.bookmarkListing
         }
         on={isSaved ? onRemove : onSave}
       />
@@ -93,31 +93,31 @@ function CodeSummary({
   eligible: boolean;
   tell: (message: string) => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   return (
     <>
-      {duplicate && <Label muted>{copy.sheets.entry.duplicateNote}</Label>}
+      {duplicate && <Label muted>{messages.sheets.entry.duplicateNote}</Label>}
       {code.amountSen !== null && (
-        <Label font="brand">{copy.format.amountFromSen(code.amountSen)}</Label>
+        <Label font="brand">{messages.format.amountFromSen(code.amountSen)}</Label>
       )}
       <View style={{ ...row, gap: 16, paddingVertical: 16 }}>
         {eligible && <Preview key={itemId} raw={code.raw} notice={tell} />}
         <View style={{ flex: 1, gap: 3 }}>
           <Label muted font="meta">
-            {copy.sheets.entry.nameInQr}
+            {messages.sheets.entry.nameInQr}
           </Label>
           <Label font="name">{code.qrName}</Label>
           {code.cityHint && <Label muted>{code.cityHint}</Label>}
           <Label muted font="meta">
-            {copy.sheets.entry.qrProviderPrefix + code.provider}
+            {messages.sheets.entry.qrProviderPrefix + code.provider}
           </Label>
         </View>
       </View>
       {code.reference && (
-        <Label>{copy.sheets.entry.referencePrefix + code.reference}</Label>
+        <Label>{messages.sheets.entry.referencePrefix + code.reference}</Label>
       )}
       {Boolean(code.sensitivePaths.length) && (
-        <Label>{copy.sheets.entry.sensitiveWarning}</Label>
+        <Label>{messages.sheets.entry.sensitiveWarning}</Label>
       )}
     </>
   );
@@ -130,17 +130,17 @@ function IneligibleCodeView({
   verdict: RecognizedDetails["verdict"];
   onTryAnother: () => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   return (
     <>
       <Label muted>
         {verdict === "dynamic"
-          ? copy.sheets.entry.dynamicNotice
-          : copy.sheets.entry.fixedNotice}
+          ? messages.sheets.entry.dynamicNotice
+          : messages.sheets.entry.fixedNotice}
       </Label>
       <Action
         variant="primary"
-        label={copy.sheets.entry.tryAnotherQr}
+        label={messages.sheets.entry.tryAnotherQr}
         on={onTryAnother}
       />
     </>
@@ -156,7 +156,7 @@ function EligibleCodeView({
   library: LibraryController;
   switchMode: (mode: EntrySheetMode) => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   const isSaved = library.isSaved(item);
   const pending = library.isPending(item);
   const linked = library.saved.filter(
@@ -173,7 +173,7 @@ function EligibleCodeView({
   return (
     <>
       {item.contact && (
-        <Label muted>{copy.sheets.entry.linkedPrefix + item.contact}</Label>
+        <Label muted>{messages.sheets.entry.linkedPrefix + item.contact}</Label>
       )}
       {linked.length > 1 && (
         <ListGroup>
@@ -188,18 +188,18 @@ function EligibleCodeView({
         </ListGroup>
       )}
       <IconStrip
-        title={copy.sheets.entry.bankPickerTitle}
+        title={messages.sheets.entry.bankPickerTitle}
         options={bankOptions}
       />
       <Label muted font="meta">
-        {copy.sheets.entry.handoffDisclaimer +
-          (!isSaved ? copy.sheets.entry.handoffRecentSuffix : "")}
+        {messages.sheets.entry.handoffDisclaimer +
+          (!isSaved ? messages.sheets.entry.handoffRecentSuffix : "")}
       </Label>
       <ListGroup>
         {!isSaved && (
           <Action
             icon="Bookmark"
-            label={copy.sheets.entry.saveToLibrary}
+            label={messages.sheets.entry.saveToLibrary}
             on={() => library.save(item)}
           />
         )}
@@ -207,8 +207,8 @@ function EligibleCodeView({
           icon="Pencil"
           label={
             isSaved
-              ? copy.sheets.entry.editDetails
-              : copy.sheets.entry.linkOrEditDetails
+              ? messages.sheets.entry.editDetails
+              : messages.sheets.entry.linkOrEditDetails
           }
           on={() => switchMode("edit")}
         />
@@ -217,15 +217,15 @@ function EligibleCodeView({
             icon="History"
             label={
               pending
-                ? copy.sheets.entry.discardScan
-                : copy.sheets.entry.keepInRecent
+                ? messages.sheets.entry.discardScan
+                : messages.sheets.entry.keepInRecent
             }
             on={() => library.toggleRecent(item)}
           />
         )}
         <Action
           icon="Share2"
-          label={copy.sheets.entry.shareQr}
+          label={messages.sheets.entry.shareQr}
           on={() => switchMode("preview")}
         />
         {isSaved && (
@@ -234,21 +234,21 @@ function EligibleCodeView({
               icon="Star"
               label={
                 item.fav
-                  ? copy.sheets.entry.removeFavorite
-                  : copy.sheets.entry.addFavorite
+                  ? messages.sheets.entry.removeFavorite
+                  : messages.sheets.entry.addFavorite
               }
               on={() => library.save({ ...item, fav: !item.fav })}
             />
             <Action
               icon="Trash2"
-              label={copy.sheets.entry.deleteConfirm}
+              label={messages.sheets.entry.deleteConfirm}
               on={() => switchMode("delete")}
             />
           </>
         )}
       </ListGroup>
       {item.note && (
-        <Label muted>{copy.sheets.entry.privateNotePrefix + item.note}</Label>
+        <Label muted>{messages.sheets.entry.privateNotePrefix + item.note}</Label>
       )}
     </>
   );
@@ -267,7 +267,7 @@ export function EntrySheet({
   library: LibraryController;
   tell: (message: string) => void;
 }) {
-  const copy = useCopy();
+  const messages = useMessages();
   const item = library.resolveEntry(entry);
   const isSaved = library.isSaved(item);
   const remove = () => library.remove(item);
@@ -294,8 +294,8 @@ export function EntrySheet({
   if (!code) {
     return (
       <>
-        <Label>{copy.sheets.entry.qrUnavailable}</Label>
-        <Action label={copy.sheets.entry.deleteConfirm} on={remove} />
+        <Label>{messages.sheets.entry.qrUnavailable}</Label>
+        <Action label={messages.sheets.entry.deleteConfirm} on={remove} />
       </>
     );
   }
@@ -336,3 +336,4 @@ export function EntrySheet({
     </>
   );
 }
+

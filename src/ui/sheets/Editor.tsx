@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { useCopy } from "../../theme/copy";
+import { useMessages } from "../../theme/Localization";
 import { details } from "../../domain/library";
 import type { Entry } from "../../domain/library";
 import { usePlatform } from "../../platform/qrPlatform";
@@ -21,7 +21,7 @@ export function Editor({
   tell: (s: string) => void;
 }) {
   const [draft, setDraft] = useState(item);
-  const copy = useCopy();
+  const messages = useMessages();
   const platform = usePlatform();
   const { code, subtitle } = details(item);
 
@@ -30,7 +30,7 @@ export function Editor({
       <Label muted>{(code?.qrName ?? item.name) + " / " + subtitle}</Label>
       <Action
         icon="Contact"
-        label={draft.contact ?? copy.sheets.editor.linkContact}
+        label={draft.contact ?? messages.sheets.editor.linkContact}
         on={() => {
           void platform
             .pick("contact")
@@ -39,12 +39,12 @@ export function Editor({
                 setDraft((d) => ({ ...d, contactId, contact }));
               }
             })
-            .catch(() => tell(copy.sheets.editor.contactsFailed));
+            .catch(() => tell(messages.sheets.editor.contactsFailed));
         }}
       />
       {draft.contact && (
         <Action
-          label={copy.sheets.editor.unlinkContact}
+          label={messages.sheets.editor.unlinkContact}
           on={() =>
             setDraft({ ...draft, contact: undefined, contactId: undefined })
           }
@@ -52,7 +52,7 @@ export function Editor({
       )}
       {EDITABLE_KEYS.map((key) => (
         <View key={key} style={{ gap: 5, marginTop: 12 }}>
-          <Label>{copy.sheets.editor.fields[key]}</Label>
+          <Label>{messages.sheets.editor.fields[key]}</Label>
           <TextField
             defaultValue={draft[key]}
             onChangeText={(text) => setDraft((d) => ({ ...d, [key]: text }))}
@@ -63,8 +63,8 @@ export function Editor({
         variant="primary"
         label={
           saved
-            ? copy.sheets.editor.saveChanges
-            : copy.sheets.editor.saveToLibrary
+            ? messages.sheets.editor.saveChanges
+            : messages.sheets.editor.saveToLibrary
         }
         on={() =>
           save({
@@ -76,3 +76,4 @@ export function Editor({
     </>
   );
 }
+

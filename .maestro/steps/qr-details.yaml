@@ -1,0 +1,25 @@
+appId: dev.amsryq.qrnow
+name: qr-details
+---
+- takeScreenshot: qr-details
+- assertVisible: "MAE"
+- repeat:
+    times: 3
+    while:
+      visible: "MAE"
+    commands:
+      - swipe:
+          from:
+            text: "RHB"
+          direction: LEFT
+          duration: 450
+      - waitForAnimationToEnd
+- assertVisible: ".*(HLB Connect|BIMB Mobile|AmOnline|UOB TMRW|GXBank|Boost Bank).*"
+- takeScreenshot: bank-apps-scrolled
+- assertVisible: "Edit details"
+- tapOn: "Edit details"
+- waitForAnimationToEnd
+- takeScreenshot: edit-details
+- tapOn:
+    id: sheet-back
+- assertVisible: "Share QR"

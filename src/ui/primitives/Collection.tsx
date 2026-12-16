@@ -8,6 +8,7 @@ import type { IconName } from "./kit";
 
 export type EntityRowData = {
   key: string;
+  testID?: string;
   title: string;
   subtitle?: string;
   avatarIcon?: IconName;
@@ -21,6 +22,7 @@ export function EntityRow({ item }: { item: EntityRowData }) {
   const { colors: c } = useTheme();
   return (
     <Tap
+      testID={item.testID}
       on={item.onPress}
       style={{
         ...row,

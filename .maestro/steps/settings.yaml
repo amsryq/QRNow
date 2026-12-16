@@ -1,0 +1,7 @@
+appId: dev.amsryq.qrnow
+name: settings
+---
+- tapOn:
+    id: open-settings
+- assertVisible: Appearance
+- takeScreenshot: settings

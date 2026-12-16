@@ -16,7 +16,6 @@ export type LibraryScreenProps = {
   scrollKey: number;
   bottomPadding: number;
   headerActions: {
-    recentCount: number;
     addLabel?: string;
     onAdd?: () => void;
     onOpenRecent: () => void;
@@ -62,7 +61,7 @@ export type LibraryScreenProps = {
 
 function Header({
   brandTitle,
-  recentCount,
+
   addLabel,
   onAdd,
   onOpenRecent,
@@ -85,14 +84,15 @@ function Header({
       )}
       <Tap
         accessibilityLabel={messages.sheets.titles.recent}
+        testID="open-recent"
         on={onOpenRecent}
         style={{ ...row, padding: 11 }}
       >
         <Glyph name="History" color={c.ink} />
-        {recentCount > 0 && <Label color={c.blue}>{String(recentCount)}</Label>}
       </Tap>
       <Tap
         accessibilityLabel={messages.settings.title}
+        testID="open-settings"
         on={onOpenSettings}
         style={{ padding: 11, marginRight: -10 }}
       >
@@ -114,10 +114,10 @@ function SearchSection({
   return (
     <>
       {banner && (
-        <>
-          <Label font="heading">{banner.title}</Label>
+        <View style={{ gap: 4, marginBottom: 16 }}>
+          <Label font="brand">{banner.title}</Label>
           <Label muted>{banner.subtitle}</Label>
-        </>
+        </View>
       )}
       <TextField
         placeholder={search.placeholder}
@@ -127,6 +127,7 @@ function SearchSection({
         trailing={
           <Tap
             accessibilityLabel={messages.sheets.titles.filters}
+            testID="open-filters"
             on={search.onOpenFilters}
             style={{ padding: 14 }}
           >
@@ -202,8 +203,7 @@ export function LibraryScreen({
   );
   const hasFavorites = Boolean(favorites && favorites.items.length > 0);
   const showListHeading =
-    list.items.length > 0 ||
-    (!hasFavorites && list.showHeadingWhenEmpty);
+    list.items.length > 0 || (!hasFavorites && list.showHeadingWhenEmpty);
 
   return (
     <View
@@ -229,15 +229,27 @@ export function LibraryScreen({
         renderItem={renderItem}
         ListHeaderComponent={
           <>
-            {attention && (
-              <Action
-                variant="primary"
-                icon="History"
-                label={attention.title}
-                on={attention.onPress}
-              />
-            )}
             <SearchSection banner={banner} search={search} />
+            {attention && (
+              <Tap
+                on={attention.onPress}
+                style={{
+                  ...row,
+                  backgroundColor: c.selected,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  minHeight: 48,
+                  borderRadius: 14,
+                  marginBottom: 12,
+                }}
+              >
+                <Glyph name="ScanLine" color={c.blue} />
+                <Label grow color={c.blue} style={{ fontWeight: "600" }}>
+                  {attention.title}
+                </Label>
+                <Glyph name="ChevronRight" size={18} color={c.blue} />
+              </Tap>
+            )}
             {favorites && hasFavorites && (
               <TileShelf title={favorites.title} items={favorites.items} />
             )}
@@ -247,7 +259,11 @@ export function LibraryScreen({
                   {list.heading}
                 </Label>
                 {list.sort && (
-                  <Tap on={list.sort.onPress} style={{ ...row, minHeight: 44 }}>
+                  <Tap
+                    testID="open-sort"
+                    on={list.sort.onPress}
+                    style={{ ...row, minHeight: 44 }}
+                  >
                     <Glyph name="ArrowDownUp" size={16} />
                     <Label muted font="meta">
                       {list.sort.label}
@@ -276,4 +292,3 @@ export function LibraryScreen({
     </View>
   );
 }
-

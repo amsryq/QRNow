@@ -1,0 +1,26 @@
+appId: dev.amsryq.qrnow
+name: Android UI screenshots
+---
+- runFlow:
+    file: steps/launch.yaml
+    env:
+      CAPTURE_STARTUP: "yes"
+- takeScreenshot: saved-library
+- runFlow:
+    when:
+      visible:
+        id: multi-qr-payee
+    commands:
+      - runFlow: steps/open-payee.yaml
+      - runFlow: steps/payees.yaml
+      - runFlow: steps/open-qr.yaml
+      - runFlow: steps/qr-details.yaml
+      - runFlow: steps/sharing.yaml
+      - tapOn:
+          id: close-sheet
+      - assertNotVisible:
+          id: close-sheet
+- runFlow: steps/recent.yaml
+- runFlow: steps/library.yaml
+- runFlow: steps/discovery.yaml
+- runFlow: steps/settings.yaml

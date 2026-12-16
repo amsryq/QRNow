@@ -52,11 +52,11 @@ export function createNativePlatform(tools: Spec): QRPlatform {
     requestContactsPermission,
     hasContactsWritePermission,
     requestContactsWritePermission,
-    getContactName: (lookupKey) => tools.getContactName(lookupKey),
+    resolveContact: (lookupKey) => tools.resolveContact(lookupKey),
     syncConnectedApps: (linksJson) => tools.syncConnectedApps(linksJson),
     consumeConnectedAppLink: () => tools.consumeConnectedAppLink(),
-    renderCode: (raw, name, caption, tinted, large) =>
-      tools.renderCode(raw, name, caption, tinted, large),
+    renderCode: (raw, name) =>
+      tools.renderCode(raw, name),
     exportImage: (image, share) => tools.exportImage(image, share),
     releaseImage: (id) => tools.releaseImage(id),
     openMAE: (raw) => tools.openMAE(raw),

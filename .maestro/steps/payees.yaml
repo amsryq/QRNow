@@ -1,0 +1,19 @@
+appId: dev.amsryq.qrnow
+name: payees
+---
+- takeScreenshot: payee
+- tapOn:
+    id: edit-payee
+- assertVisible: "Edit payee"
+- runFlow:
+    when:
+      visible: "Unlink contact"
+    commands:
+      - assertNotVisible: "Save name"
+      - assertNotVisible: "Name when unlinked"
+- waitForAnimationToEnd
+- takeScreenshot: edit-payee
+- tapOn:
+    id: sheet-back
+- assertVisible:
+    id: payee-code

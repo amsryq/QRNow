@@ -1,0 +1,30 @@
+appId: dev.amsryq.qrnow
+name: launch
+---
+- retry:
+    maxRetries: 1
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible:
+            id: "add-qr|close-sheet"
+          timeout: 60000
+      - runFlow:
+          when:
+            visible:
+              id: close-sheet
+          commands:
+            - waitForAnimationToEnd
+            - runFlow:
+                when:
+                  true: ${CAPTURE_STARTUP == 'yes'}
+                commands:
+                  - takeScreenshot: startup-sheet
+            - tapOn:
+                id: close-sheet
+            - waitForAnimationToEnd
+      - assertNotVisible:
+          id: close-sheet
+      - assertVisible:
+          id: add-qr
+      - assertVisible: "Search saved QRs"

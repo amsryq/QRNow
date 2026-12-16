@@ -1,0 +1,190 @@
+import { spawn } from "node:child_process";
+import { readdir, mkdir, rm } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { captureScope, visualRegression } from "./visual-regression.mjs";
+import sharp from "sharp";
+
+const repoRoot = resolve(import.meta.dirname, "..");
+const resultsRoot = join(repoRoot, "build", "maestro-results");
+const latestScreenshots = join(
+  repoRoot,
+  "build",
+  "maestro-screenshots",
+  "latest",
+);
+
+const flows = (await readdir(join(repoRoot, ".maestro", "flows")))
+  .filter((file) => file.endsWith(".yaml"))
+  .map((file) => basename(file, ".yaml"));
+const args = new Set(process.argv.slice(2));
+const baseline = args.delete("--baseline");
+const compare = args.delete("--compare");
+const requested = [...args];
+if (
+  (baseline && compare) ||
+  requested.includes("--help") ||
+  requested.some((name) => !flows.includes(name))
+) {
+  process.stdout.write(
+    "bun run test:maestro [flow ...] [--baseline | --compare]\nFlows: " +
+      flows.join(", ") +
+      "\n",
+  );
+  process.exit(requested.includes("--help") ? 0 : 1);
+}
+const targets = requested.length
+  ? requested.map((name) => ".maestro/flows/" + name + ".yaml")
+  : [".maestro/android-ui-screenshots.yaml"];
+await rm(latestScreenshots, { recursive: true, force: true });
+await mkdir(resultsRoot, { recursive: true });
+const previousRuns = new Set(await readdir(resultsRoot));
+
+const maestro = spawn(
+  "maestro",
+  ["test", "--test-output-dir=build/maestro-results", ...targets],
+  {
+    cwd: repoRoot,
+    env: process.env,
+    shell: process.platform === "win32",
+    stdio: ["inherit", "pipe", "pipe"],
+  },
+);
+
+let logTail = "";
+for (const stream of [maestro.stdout, maestro.stderr]) {
+  stream.setEncoding("utf8");
+  stream.on("data", (chunk) => {
+    logTail = (logTail + chunk).slice(-4000);
+  });
+}
+const exitCode = await new Promise((resolveExit, reject) => {
+  maestro.once("error", reject);
+  maestro.once("close", (code) => resolveExit(code ?? 1));
+});
+
+if (exitCode !== 0) {
+  process.stderr.write(
+    logTail.trim().split(/\r?\n/).slice(-18).join("\n") + "\n",
+  );
+  process.exit(exitCode);
+}
+
+const runs = (await readdir(resultsRoot, { withFileTypes: true })).filter(
+  (entry) => entry.isDirectory() && !previousRuns.has(entry.name),
+);
+if (runs.length !== 1) {
+  throw new Error(
+    `Expected one new Maestro run in ${resultsRoot}, found ${runs.length}`,
+  );
+}
+const latestRun = join(resultsRoot, runs[0].name);
+
+async function findPngs(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory()
+        ? findPngs(path)
+        : basename(directory) === "takeScreenshot" &&
+            entry.isFile() &&
+            entry.name.toLowerCase().endsWith(".png")
+          ? [path]
+          : [];
+    }),
+  );
+  return nested.flat();
+}
+
+const screenshots = await findPngs(latestRun);
+if (screenshots.length === 0) {
+  throw new Error(`Maestro produced no screenshots in ${latestRun}`);
+}
+
+const paths = [];
+for (const sourcePath of screenshots.sort()) {
+  const outputPath = join(latestScreenshots, relative(latestRun, sourcePath));
+  await mkdir(dirname(outputPath), { recursive: true });
+  await sharp(sourcePath)
+    .trim({ background: { r: 0, g: 0, b: 0 }, threshold: 2 })
+    .png()
+    .toFile(outputPath);
+  paths.push(outputPath);
+}
+
+const baselineDir = join(latestScreenshots, "..", "baseline");
+let review = paths;
+if (baseline || compare) {
+  const results = await visualRegression({
+    mode: baseline ? "baseline" : "compare",
+    paths,
+    baseline: baselineDir,
+    latest: latestScreenshots,
+    scope: await captureScope(repoRoot, requested),
+  });
+  if (results) {
+    const differences = results.filter((r) => r.status !== "unchanged");
+    process.stdout.write(
+      `Checked ${results.length} · Unchanged ${results.length - differences.length} · Differences ${differences.length}\n`,
+    );
+    for (const r of differences) {
+      const detail =
+        r.status === "changed"
+          ? " (" + r.percent.toFixed(3) + "%, " + r.pixels + " pixels)"
+          : r.status === "resized"
+            ? " (" + r.before.join("x") + " -> " + r.after.join("x") + ")"
+            : "";
+      process.stdout.write(r.status + " " + r.name + detail + "\n");
+    }
+    if (!differences.length) {
+      process.exit(0);
+    }
+    process.exitCode = 1;
+    review = differences.map((r) =>
+      r.status === "missing"
+        ? join(baselineDir, r.name)
+        : paths.find((p) => basename(p) === r.name),
+    );
+  } else {
+    process.stdout.write(
+      "Updated baseline in " + relative(repoRoot, baselineDir) + "\n",
+    );
+  }
+}
+
+const columns = Math.min(4, Math.ceil(Math.sqrt(review.length)));
+const tiles = [];
+for (const [index, outputPath] of review.entries()) {
+  const left = (index % columns) * 172 + 6;
+  const top = Math.floor(index / columns) * 356 + 6;
+  const label =
+    (dirname(outputPath) === baselineDir ? "Missing " : "") +
+    basename(outputPath, ".png").replaceAll(/[^a-zA-Z0-9 _-]/g, "");
+  const thumbnail = await sharp(outputPath)
+    .resize(160, 320, { fit: "contain", background: "#252830" })
+    .png()
+    .toBuffer();
+  const caption = Buffer.from(
+    `<svg width="160" height="24"><text x="80" y="17" text-anchor="middle" font-family="sans-serif" font-size="12" fill="white">${label}</text></svg>`,
+  );
+  tiles.push(
+    { input: thumbnail, left, top },
+    { input: caption, left, top: top + 320 },
+  );
+}
+
+await sharp({
+  create: {
+    width: columns * 172,
+    height: Math.ceil(review.length / columns) * 356,
+    channels: 3,
+    background: "#252830",
+  },
+})
+  .composite(tiles)
+  .png()
+  .toFile(join(latestScreenshots, "contact-sheet.png"));
+
+process.stdout.write(
+  `${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"} in ${relative(repoRoot, latestScreenshots)} (see contact-sheet.png)\n`,
+);

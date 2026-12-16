@@ -5,8 +5,7 @@ export type Entry = {
   payload: string;
   name: string;
   tags: string;
-  note?: string;
-  keywords?: string;
+  qrType?: "Personal" | "Business";
   contact?: string;
   contactId?: string;
   fav?: boolean;
@@ -95,10 +94,8 @@ export function matches(r: Entry, q: string, group: string, tag: string) {
     subtitle,
     code?.qrName,
     code?.cityHint,
-    r.tags,
+    r.kind ? r.tags : r.qrType ?? "Personal",
     r.contact,
-    r.note,
-    r.keywords,
   ]
     .join(" ")
     .toLowerCase();
@@ -112,7 +109,7 @@ export function matches(r: Entry, q: string, group: string, tag: string) {
     (!tag || r.tags.split(",").some((t) => t.trim() === tag)) &&
     (group === "All" ||
       group === r.kind ||
-      (group === "Personal" && !r.kind) ||
+      (!r.kind && group === (r.qrType ?? "Personal")) ||
       (group === "Bookmarks" && Boolean(r.kind)) ||
       (group === "Favorites" && Boolean(r.fav)))
   );

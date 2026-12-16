@@ -96,7 +96,7 @@ export function createMessages(isMalay: boolean) {
       unhandledScans: (count: number) =>
         isMalay
           ? `${count} imbasan perlu disemak`
-          : `${count} scan${count === 1 ? "" : "s"} need review`,
+          : `${count} ${count === 1 ? "scan needs" : "scans need"} review`,
       savedToast: "Saved to library",
       updatedToast: "Changes saved",
       removedToast: "Removed from library",
@@ -110,6 +110,11 @@ export function createMessages(isMalay: boolean) {
         Light: "Light",
         Dark: "Dark",
       } as const,
+      temporary: t("Temporary QR image", "Imej QR sementara"),
+      copyHint: t(
+        "Remove the gallery copy created for MAE. Your saved QRs stay in the library.",
+        "Padam salinan galeri yang dibuat untuk MAE. Kod QR tersimpan kekal dalam pustaka.",
+      ),
       removeCopy: "Remove temporary copy",
     },
     sheets: {
@@ -117,6 +122,7 @@ export function createMessages(isMalay: boolean) {
       titles: {
         add: "Add QR",
         recent: "Recent scans",
+        stashes: t("Stashes", "Simpanan sementara"),
         payee: t("Payee", "Penerima"),
         sort: "Sort by",
         filters: "Filters",
@@ -129,11 +135,17 @@ export function createMessages(isMalay: boolean) {
         temporary: "Temporary QR",
         delete: "Delete QR?",
         edit: "Edit details",
-        preview: "Image preview",
+        preview: "Share QR",
       },
       add: {
         scanCamera: t("Scan QR", "Imbas QR"),
         choosePhoto: t("Choose photo", "Pilih foto"),
+      },
+      stashes: {
+        subtitle: t("Continue where you left off", "Sambung dari tempat terakhir"),
+        later: t("Maybe later", "Nanti dulu"),
+        done: t("All caught up", "Semua sudah disemak"),
+        close: t("Done", "Selesai"),
       },
       recent: {
         empty: t(
@@ -156,6 +168,11 @@ export function createMessages(isMalay: boolean) {
           "This payee has no saved QR codes yet.",
           "Penerima ini belum mempunyai kod QR tersimpan.",
         ),
+        edit: t("Edit payee", "Edit penerima"),
+        linkedHint: t(
+          "Unlink this contact to change the name.",
+          "Nyahpaut kenalan ini untuk menukar nama.",
+        ),
         nameLabel: t("Rename payee", "Namakan semula penerima"),
         saveName: t("Save name", "Simpan nama"),
         linkContact: t("Link phone contact", "Pautkan kenalan telefon"),
@@ -166,11 +183,12 @@ export function createMessages(isMalay: boolean) {
           "Dibuka daripada Aplikasi Bersambung",
         ),
         qrCodes: t("QR codes", "Kod QR"),
+        chooseQr: t("Choose a QR code", "Pilih kod QR"),
         blankName: t("Enter a payee name", "Masukkan nama penerima"),
-        contactFailed: t("Could not open contacts", "Kenalan tidak dapat dibuka"),
-        tagsPrefix: t("Categories · ", "Kategori · "),
-        keywordsPrefix: t("Keywords · ", "Kata kunci · "),
-        notePrefix: t("Private note · ", "Nota peribadi · "),
+        contactFailed: t(
+          "Could not open contacts",
+          "Kenalan tidak dapat dibuka",
+        ),
       },
       sort: {
         newest: "Newest",
@@ -178,9 +196,14 @@ export function createMessages(isMalay: boolean) {
       },
       filters: {
         typeHeading: "Type",
-        savedGroups: ["All", "Personal", "Bookmarks", "Favorites"] as const,
+        savedGroups: [
+          "All",
+          "Personal",
+          "Business",
+          "Bookmarks",
+          "Favorites",
+        ] as const,
         discoverGroups: ["All", "Masjid", "Surau"] as const,
-        categoryHeading: "Category",
         stateHeading: "State",
         allOption: "All",
         apply: "Apply filters",
@@ -205,39 +228,32 @@ export function createMessages(isMalay: boolean) {
           "This QR includes an amount. Use the original in your bank app.",
         tryAnotherQr: "Try another QR",
         linkedPrefix: "Linked to ",
-        bankPickerTitle: "Open your bank app",
+        bankPickerTitle: t("Choose bank app", "Pilih aplikasi bank"),
+        handoffSteps: t(
+          "In MAE, choose the newest QRNow image and verify the recipient and amount.",
+          "Dalam MAE, pilih imej QRNow terkini dan semak penerima serta jumlah.",
+        ),
         handoffDisclaimer:
-          "Choose the newest QRNow image in MAE. Verify the recipient and amount. The gallery copy may sync to the cloud. Removal is scheduled after 5 minutes and may be delayed.",
+          "The gallery copy may sync to the cloud. Deletion is scheduled after 5 minutes and may be delayed.",
         saveToLibrary: "Save to library",
         editDetails: "Edit details",
-        linkOrEditDetails: "Link contact or add details",
         managePayee: t("View payee", "Lihat penerima"),
         shareQr: "Share QR",
         dismissScan: t("Dismiss scan", "Tolak imbasan"),
         addFavorite: "Add to favorites",
         removeFavorite: "Remove from favorites",
-        privateNotePrefix: "Private note · ",
       },
       editor: {
-        payeeHeading: t("Group with a saved payee", "Simpan di bawah penerima"),
-        fields: {
-          name: "Private nickname",
-          tags: "Categories, comma separated",
-          keywords: "Keywords",
-          note: "Private note",
-        },
+        name: t("Name", "Nama"),
+        Personal: t("Personal", "Peribadi"),
+        Business: t("Business", "Perniagaan"),
         saveChanges: "Save changes",
-        saveToLibrary: "Save to library",
       },
       preview: {
         renderFailed: "Could not reproduce this QR.",
         shareOpened: "Share sheet opened",
         imageSaved: "Image saved",
         exportFailed: "Could not export image",
-        messageLabel: "Your message",
-        themeLabel: "Theme",
-        largeLabel: "Large",
-        standardLabel: "Standard",
         saveImage: "Save image",
         share: "Share",
       },
@@ -246,13 +262,18 @@ export function createMessages(isMalay: boolean) {
       currencyAmount: (amount: string) => `RM ${amount}`,
       amountFromSen: (sen: number) => `RM${(sen / 100).toFixed(2)}`,
       timestamp: (timestamp: number) =>
-        new Date(timestamp).toLocaleString(isMalay ? "ms-MY" : "en-MY"),
+        new Date(timestamp).toLocaleString(isMalay ? "ms-MY" : "en-MY", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        }),
     },
   };
 }
 
 export type AppMessages = ReturnType<typeof createMessages>;
-
 
 export const messagesByLanguage = {
   en: createMessages(false),

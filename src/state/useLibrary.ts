@@ -71,6 +71,7 @@ export function useStorage(
 function presentEntry(entry: LibraryQrEntry): Entry {
   return {
     ...entry,
+    name: entry.payee.cachedName ?? entry.payee.manualName,
     contact: entry.payee.cachedName ?? entry.payee.manualName,
     contactId: entry.payee.lookupKey ?? undefined,
     payeeId: entry.payeeId,
@@ -130,7 +131,7 @@ export function useLibrary(
   onAdded: () => void,
 ) {
   const { db, database, ready, refresh: refreshStorage } = storage;
-  const { openSheet, close } = sheets;
+  const { openSheet, close, resumeStashes } = sheets;
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Array<ScanHistoryEvent>>([]);
   const [unhandledScanCount, setUnhandledScanCount] = useState(0);
@@ -138,15 +139,13 @@ export function useLibrary(
   const [connectedPayeeId, setConnectedPayeeId] = useState<string | null>(null);
   const lock = useRef(false);
   const pickerInProgress = useRef(false);
-  const promptInProgress = useRef(false);
-  const promptedScans = useRef(new Set<number>());
-  const initializationComplete = useRef(false);
-  const sheetKind = useRef(sheets.sheet.kind);
-  useEffect(() => {
-    sheetKind.current = sheets.sheet.kind;
-  }, [sheets.sheet.kind]);
   const saved = useMemo(() => db.saved, [db.saved]);
   const { theme } = db;
+
+  const historyLimit = useRef(100);
+  useEffect(() => {
+    historyLimit.current = Math.max(100, history.length);
+  }, [history.length]);
 
   const refreshHistory = useCallback(
     async (limit = 100, offset = 0) => {
@@ -173,7 +172,7 @@ export function useLibrary(
     setPayees(allPayees);
     setUnhandledScanCount(pendingCount);
     setHistory(page);
-    return allPayees;
+    return pendingCount;
   }, [database, refreshStorage]);
 
   const syncConnectedApps = useCallback(
@@ -211,9 +210,9 @@ export function useLibrary(
       await Promise.all(
         linked.map(async (payee) => {
           try {
-            const name = await platform.getContactName(payee.lookupKey);
-            if (name?.trim()) {
-              await database.updatePayeeContactCache(payee.id, name.trim());
+            const [key, name] = await platform.resolveContact(payee.lookupKey) ?? [];
+            if (key && name?.trim()) {
+              await database.updatePayeeLink(payee.id, key, name.trim(), payee.lookupKey);
             }
           } catch {
             // Keep the last cached contact name when the provider is unavailable.
@@ -253,94 +252,40 @@ export function useLibrary(
     return payee;
   }, [database, openSheet, platform]);
 
-  const promptUnhandledScan = useCallback(async () => {
-    if (
-      !database ||
-      promptInProgress.current ||
-      pickerInProgress.current ||
-      sheetKind.current !== "closed"
-    ) {
-      return false;
-    }
-    promptInProgress.current = true;
-    try {
-      let eventToPrompt: ScanHistoryEvent | undefined;
-      let resolvedSavedScans = false;
-      while (!eventToPrompt) {
-        const event = await database.findNextUnhandledScan(
-          [...promptedScans.current],
-        );
-        if (!event) {break;}
-        const stored = await database.readQrEntryByPayload(event.payload);
-        if (stored) {
-          const updated = await database.updateScanStatus(
-            event.id,
-            "SAVED",
-            stored.payeeId,
-          );
-          if (updated) {
-            resolvedSavedScans = true;
-            setHistory((current) =>
-              current.map((item) =>
-                item.id === event.id
-                  ? { ...item, status: "SAVED", payeeId: stored.payeeId }
-                  : item,
-              ),
-            );
-          }
-        } else {
-          eventToPrompt = event;
-        }
-      }
-      if (resolvedSavedScans) {
-        setUnhandledScanCount(await database.countUnhandledScans());
-      }
-      if (
-        !eventToPrompt ||
-        pickerInProgress.current ||
-        sheetKind.current !== "closed"
-      ) {
-        return false;
-      }
-      promptedScans.current.add(eventToPrompt.id);
-      const item = entryFromScan(eventToPrompt);
-      const code = eligibility(eventToPrompt.payload);
-      const mode =
-        code.verdict === "fixed"
-          ? "fixed"
-          : code.verdict === "dynamic"
-            ? "temporary"
-            : "scan";
-      openSheet({ kind: "entry", entry: item, mode });
-      return true;
-    } finally {
-      promptInProgress.current = false;
-    }
-  }, [database, openSheet]);
-
   useEffect(() => {
     if (!database || !ready) {return;}
     let active = true;
-    const initialize = async () => {
-      await refreshAll();
+    const resume = async (initial = false) => {
+      await database.resolveSavedScans();
+      if (!active) {return;}
+      let pendingCount;
+      if (initial) {
+        pendingCount = await refreshAll();
+      } else {
+        const [count] = await Promise.all([
+          database.countUnhandledScans(),
+          refreshHistory(historyLimit.current),
+        ]);
+        pendingCount = count;
+        setUnhandledScanCount(count);
+      }
       if (!active) {return;}
       await refreshContactNames();
       if (!active) {return;}
-      const openedPayee = await consumeConnectedAppLink();
-      initializationComplete.current = true;
-      if (!openedPayee && active) {await promptUnhandledScan();}
+      const linkedPayee = await consumeConnectedAppLink();
+      if (active && !linkedPayee && pendingCount && !pickerInProgress.current) {
+        resumeStashes();
+      }
     };
-    void initialize().catch(() => tell(messages.app.storageOpenFailed));
+    let backgrounded = false;
+    void resume(true).catch(() => tell(messages.app.storageOpenFailed));
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") {return;}
-      if (pickerInProgress.current) {return;}
-      promptedScans.current.clear();
-      void (async () => {
-        await refreshContactNames();
-        if (!active) {return;}
-        const openedPayee = await consumeConnectedAppLink();
-        if (!openedPayee && active) {await promptUnhandledScan();}
-      })().catch(() => undefined);
+      if (state === "background") {backgrounded = true;}
+      if (state === "active" && backgrounded) {
+        backgrounded = false;
+        if (pickerInProgress.current) {return;}
+        void resume().catch(() => undefined);
+      }
     });
     return () => {
       active = false;
@@ -350,24 +295,13 @@ export function useLibrary(
     database,
     ready,
     refreshAll,
+    refreshHistory,
     refreshContactNames,
     consumeConnectedAppLink,
-    promptUnhandledScan,
+    resumeStashes,
     tell,
     messages.app.storageOpenFailed,
   ]);
-
-  useEffect(() => {
-    if (
-      !database ||
-      !ready ||
-      !initializationComplete.current ||
-      sheets.sheet.kind !== "closed"
-    ) {
-      return;
-    }
-    void promptUnhandledScan().catch(() => tell(messages.app.storageOpenFailed));
-  }, [database, ready, sheets.sheet.kind, promptUnhandledScan, tell, messages.app.storageOpenFailed]);
 
   const resolveEntry = useCallback(
     (entry: Entry): Entry => {
@@ -408,10 +342,10 @@ export function useLibrary(
   const choosePayee = useCallback(
     async (item: Entry, explicitPayeeId?: string) => {
       const store = requireDatabase();
-      const selectedId = explicitPayeeId ?? item.payeeId;
-      if (selectedId) {
-        const selected = await store.readPayee(selectedId);
-        if (selected) {return selected;}
+      if (explicitPayeeId) {
+        const selected = await store.readPayee(explicitPayeeId);
+        if (!selected) {throw new Error("payee_not_found");}
+        return selected;
       }
       const lookupKey = item.contactId?.trim() || null;
       if (lookupKey) {
@@ -428,7 +362,7 @@ export function useLibrary(
           item.contact?.trim() || null,
         );
       }
-      return draftPayee(item.contact?.trim() || item.name.trim() || "Payee");
+      return draftPayee(item.name.trim() || "Payee");
     },
     [platform, requireDatabase],
   );
@@ -450,98 +384,65 @@ export function useLibrary(
       }
       const oldLookupKey = existing?.payee.lookupKey ?? null;
 
-      let payee: Payee;
-      if (existing && explicitPayeeId) {
-        const selected = await store.readPayee(explicitPayeeId);
-        if (!selected) {throw new Error("payee_not_found");}
-        if (selected.id !== existing.payeeId) {
-          await store.reassignQrPayee(existing.id, selected.id);
-          existing = await store.readQrEntry(existing.id);
-        }
-        payee = selected;
-      } else if (existing && normalized.contactId !== existing.payee.lookupKey) {
-        const requestedKey = normalized.contactId?.trim() || null;
-        if (requestedKey && !(await platform.hasContactsPermission())) {
-          if (!(await platform.requestContactsPermission())) {
-            throw new Error("contacts_permission_denied");
-          }
-        }
-        const linked = requestedKey
-          ? await store.readPayeeByLookupKey(requestedKey)
-          : null;
-        if (linked && linked.id !== existing.payeeId) {
-          await store.reassignQrPayee(existing.id, linked.id);
-          payee = linked;
-          existing = await store.readQrEntry(existing.id);
-        } else {
-          payee = {
-            ...existing.payee,
-            lookupKey: requestedKey,
-            cachedName: requestedKey
-              ? normalized.contact?.trim() || existing.payee.cachedName
-              : null,
-          };
-          payee = await store.savePayee(payee);
-        }
-      } else if (existing) {
-        payee = existing.payee;
-      } else {
-        payee = await choosePayee(normalized, explicitPayeeId);
-      }
-
+      const payee = await choosePayee(normalized, explicitPayeeId);
       const entryToSave: Entry = {
         ...normalized,
+        name: payee.cachedName ?? payee.manualName,
         contact: payee.cachedName ?? payee.manualName,
         contactId: payee.lookupKey ?? undefined,
         payeeId: payee.id,
       };
-      if (entryToSave.scanEventId !== undefined) {
+      if (!existing && entryToSave.scanStatus === "UNHANDLED" && entryToSave.scanEventId !== undefined) {
         await store.saveScannedEntry(
           entryToSave.scanEventId,
           entryToSave,
           payee,
         );
       } else {
-        await store.saveQrEntry(entryToSave, payee);
+        await store.saveQrEntry(entryToSave, payee, existing?.payeeId);
       }
       await refreshAll();
-      await syncConnectedApps(
-        undefined,
-        Boolean(payee.lookupKey && payee.lookupKey !== oldLookupKey),
-      );
+      if (payee.lookupKey !== oldLookupKey) {
+        await syncConnectedApps(undefined, Boolean(payee.lookupKey));
+      }
       return { entry: entryToSave, updated: Boolean(existing) };
     },
-    [choosePayee, platform, refreshAll, requireDatabase, syncConnectedApps],
+    [choosePayee, refreshAll, requireDatabase, syncConnectedApps],
   );
 
   function save(item: Entry, payeeId?: string) {
     void run(async () => {
-      const alreadySaved = Boolean(findSavedEntry(saved, item));
-      await saveItem(item, payeeId);
-      if (!alreadySaved) {onAdded();}
-      close();
-      tell(
-        alreadySaved
-          ? messages.library.updatedToast
-          : messages.library.savedToast,
-      );
+      const { entry, updated } = await saveItem(item, payeeId);
+      if (!updated) {onAdded();}
+      if (item.url) {
+        close();
+      } else if (updated) {
+        sheets.back();
+      } else {
+        sheets.review(entry);
+      }
+      if (updated || item.url) {tell(updated ? messages.library.updatedToast : messages.library.savedToast);}
     });
   }
 
-  function saveScan(scanId: number, payeeId?: string, closeAfter = true) {
+  const [pendingFavorite, setPendingFavorite] = useState<string>();
+  function toggleFavorite(item: Entry) {
     void run(async () => {
       const store = requireDatabase();
-      const event = await store.readScan(scanId);
-      if (!event || event.status !== "UNHANDLED") {
-        throw new Error("scan_not_unhandled");
+      setPendingFavorite(item.id);
+      try {
+        const stored = await store.readQrEntry(item.id);
+        if (!stored) {throw new Error("qr_not_found");}
+        await store.saveQrEntry({ ...stored, fav: !item.fav }, stored.payee);
+        await refreshStorage();
+      } finally {
+        setPendingFavorite(undefined);
       }
-      const payee = payeeId ? await store.readPayee(payeeId) : null;
-      const item = entryFromScan(event, payee ?? undefined);
-      await saveItem(item, payeeId);
-      onAdded();
-      if (closeAfter) {close();}
-      tell(messages.library.savedToast);
     });
+  }
+
+  function saveScan(event: ScanHistoryEvent) {
+    save(entryFromScan(event));
   }
 
   function scan(source: "camera" | "photo") {
@@ -585,7 +486,6 @@ export function useLibrary(
         await refreshAll();
 
         if (existing) {
-          promptedScans.current.add(eventId);
           open(presentEntry(existing), true);
           return;
         }
@@ -598,7 +498,6 @@ export function useLibrary(
           status: "UNHANDLED",
         };
         const item = entryFromScan(event);
-        promptedScans.current.add(eventId);
         if (parsed.verdict === "fixed" || parsed.verdict === "dynamic") {
           openSheet({
             kind: "entry",
@@ -692,12 +591,10 @@ export function useLibrary(
     void run(async () => {
       const store = requireDatabase();
       const previous = await store.readPayee(payee.id);
-      await store.savePayee(payee);
+      if (!previous || previous.lookupKey || payee.lookupKey) {return;}
+      await store.savePayee({ ...previous, manualName: payee.manualName });
       await refreshAll();
-      await syncConnectedApps(
-        undefined,
-        Boolean(payee.lookupKey && payee.lookupKey !== previous?.lookupKey),
-      );
+      tell(messages.library.updatedToast);
     });
   }
 
@@ -718,7 +615,8 @@ export function useLibrary(
           throw new Error("contacts_permission_denied");
         }
       }
-      await store.updatePayeeLink(payeeId, lookupKey, cachedName);
+      const owner = await store.updatePayeeLink(payeeId, lookupKey, cachedName);
+      if (owner && owner !== payeeId) {close();}
       await refreshAll();
       await syncConnectedApps(undefined, true);
     });
@@ -759,6 +657,8 @@ export function useLibrary(
     open,
     save,
     saveScan,
+    toggleFavorite,
+    pendingFavorite,
     scan,
     dismissScan,
     openHistoryEvent,

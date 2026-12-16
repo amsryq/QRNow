@@ -1,0 +1,8 @@
+appId: dev.amsryq.qrnow
+name: recent
+---
+- runFlow:
+    file: ../steps/launch.yaml
+    env:
+      CAPTURE_STARTUP: "no"
+- runFlow: ../steps/recent.yaml

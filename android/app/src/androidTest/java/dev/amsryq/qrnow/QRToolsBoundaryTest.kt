@@ -34,7 +34,7 @@ class QRToolsBoundaryTest {
       assertEquals("QRTools", module.name)
 
       val raw = "QRNOW SYNTHETIC BOUNDARY"
-      val rendered = awaitPromise { module.renderCode(raw, "", "", false, false, it) }
+      val rendered = awaitPromise { module.renderCode(raw, "", it) }
       assertTrue(rendered is ReadableMap)
       val image = rendered as ReadableMap
       val id = requireNotNull(image.getString("id"))

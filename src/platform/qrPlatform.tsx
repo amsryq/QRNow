@@ -13,15 +13,12 @@ export type QRPlatform = {
   requestContactsPermission: () => Promise<boolean>;
   hasContactsWritePermission: () => Promise<boolean>;
   requestContactsWritePermission: () => Promise<boolean>;
-  getContactName: (lookupKey: string) => Promise<string | null>;
+  resolveContact: (lookupKey: string) => Promise<Array<string> | null>;
   syncConnectedApps: (linksJson: string) => Promise<boolean>;
   consumeConnectedAppLink: () => Promise<string | null>;
   renderCode: (
     raw: string,
     name: string,
-    caption: string,
-    tinted: boolean,
-    large: boolean,
   ) => Promise<RenderedImage>;
   exportImage: (id: string, share: boolean) => Promise<boolean>;
   releaseImage: (id: string) => void;

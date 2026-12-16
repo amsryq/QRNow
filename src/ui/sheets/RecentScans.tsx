@@ -10,9 +10,11 @@ import { Action, Label, ListGroup, Tap, useColors } from "../primitives/kit";
 const PAGE_SIZE = 100;
 
 function HistoryRow({
+  stashed = false,
   event,
   library,
 }: {
+  stashed?: boolean;
   event: ScanHistoryEvent;
   library: LibraryController;
 }) {
@@ -31,9 +33,8 @@ function HistoryRow({
     <View
       style={{
         paddingHorizontal: 16,
-        gap: 8,
-        backgroundColor: colors.surface,
-        borderRadius: 4,
+        backgroundColor:
+          !stashed && event.status === "UNHANDLED" ? colors.selected : colors.surface,
       }}
     >
       <Tap
@@ -44,18 +45,19 @@ function HistoryRow({
           <Label grow font="item">
             {name}
           </Label>
-          <Label
+          {!stashed && <Label
             font="meta"
             color={
               event.status === "UNHANDLED" ? colors.blue : colors.secondary
             }
           >
             {status}
-          </Label>
+          </Label>}
         </View>
         <Label muted font="meta">
           {[
             contact !== name && contact,
+            code.verdict === "eligible" && "QR #" + event.payload.slice(-4),
             messages.format.timestamp(event.timestamp),
           ]
             .filter(Boolean)
@@ -68,19 +70,22 @@ function HistoryRow({
             flexDirection: "row",
             alignItems: "center",
             flexWrap: "wrap",
-            justifyContent: "flex-end",
+            justifyContent: "flex-start",
             gap: 16,
-            paddingBottom: 8,
+            paddingBottom: 14,
           }}
         >
           {code.verdict === "eligible" && (
             <Tap
-              style={{ paddingVertical: 12 }}
-              on={() =>
-                library.saveScan(event.id, event.payeeId ?? undefined, false)
-              }
+              style={{
+                paddingVertical: 12,
+                paddingHorizontal: 16,
+                borderRadius: 12,
+                backgroundColor: colors.fill,
+              }}
+              on={() => library.saveScan(event)}
             >
-              <Label color={colors.blue}>{messages.sheets.recent.save}</Label>
+              <Label color={colors.onFill}>{messages.sheets.recent.save}</Label>
             </Tap>
           )}
           <Tap
@@ -95,14 +100,7 @@ function HistoryRow({
   );
 }
 
-export function RecentScans({
-  library,
-  openSheet,
-}: {
-  library: LibraryController;
-  openSheet: (next: ActiveSheet) => void;
-}) {
-  const messages = useMessages();
+function useScanPages(library: LibraryController) {
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(library.history.length >= PAGE_SIZE);
 
@@ -120,6 +118,52 @@ export function RecentScans({
       setLoading(false);
     }
   }
+
+  return { loading, hasMore, loadMore };
+}
+
+export function Stashes({
+  library,
+  close,
+}: {
+  library: LibraryController;
+  close: () => void;
+}) {
+  const messages = useMessages();
+  const copy = messages.sheets.stashes;
+  const pending = library.history.filter((event) => event.status === "UNHANDLED");
+  const { loading, loadMore } = useScanPages(library);
+
+  return (
+    <>
+      <Label muted>{pending.length ? copy.subtitle : copy.done}</Label>
+      {pending.length > 0 && (
+        <ListGroup>
+          {pending.map((event) => (
+            <HistoryRow key={event.id} event={event} library={library} stashed />
+          ))}
+        </ListGroup>
+      )}
+      {pending.length < library.unhandledScanCount && (
+        <Action
+          label={loading ? messages.app.working : messages.sheets.recent.loadMore}
+          on={() => void loadMore()}
+        />
+      )}
+      <Action label={pending.length ? copy.later : copy.close} on={close} />
+    </>
+  );
+}
+
+export function RecentScans({
+  library,
+  openSheet,
+}: {
+  library: LibraryController;
+  openSheet: (next: ActiveSheet) => void;
+}) {
+  const messages = useMessages();
+  const { loading, hasMore, loadMore } = useScanPages(library);
 
   return (
     <>

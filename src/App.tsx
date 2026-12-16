@@ -77,7 +77,7 @@ function SavedTabScreen({
     visibleEntries.sort((left, right) => (right.used ?? 0) - (left.used ?? 0));
   }
   const entriesByPayee = new Map<string, typeof visibleEntries>();
-  for (const entry of visibleEntries) {
+  for (const entry of library.saved) {
     const payeeId = entry.payeeId ?? entry.id;
     const group = entriesByPayee.get(payeeId) ?? [];
     group.push(entry);
@@ -87,7 +87,9 @@ function SavedTabScreen({
   for (const entry of library.saved) {
     nameCounts.set(entry.name, (nameCounts.get(entry.name) ?? 0) + 1);
   }
-  const payeeRows = [...entriesByPayee].map(([payeeId, entries]) => {
+  const visiblePayees = new Set(visibleEntries.map((entry) => entry.payeeId ?? entry.id));
+  const payeeRows = [...visiblePayees].map((payeeId) => {
+    const entries = entriesByPayee.get(payeeId) ?? [];
     const payee = library.payees.find((item) => item.id === payeeId);
     const title =
       payee?.cachedName ??
@@ -109,15 +111,15 @@ function SavedTabScreen({
           duplicate && code && `QR #${code.raw.slice(-4)}`,
         ].filter(Boolean).join(" · "),
         avatarText: entryInitials(title),
-        avatarIcon: payee?.lookupKey ? ("Contact" as const) : row.avatarIcon,
+        avatarIcon: row.avatarIcon,
       };
     }
     return {
       key: payeeId,
+      testID: entries.length > 1 ? "multi-qr-payee" : undefined,
       title,
       subtitle: messages.library.qrCount(entries.length),
-      avatarIcon: payee?.lookupKey ? ("Contact" as const) : undefined,
-      avatarText: payee?.lookupKey ? undefined : entryInitials(title),
+      avatarText: entryInitials(title),
       trailingIcon: "ChevronRight" as const,
       onPress: () => sheets.openSheet({ kind: "payee", payeeId }),
     };
@@ -134,7 +136,7 @@ function SavedTabScreen({
               title: messages.library.unhandledScans(
                 library.unhandledScanCount,
               ),
-              onPress: sharedHeader.onOpenRecent,
+              onPress: () => sheets.openSheet({ kind: "stashes" }),
             }
           : undefined
       }
@@ -148,8 +150,17 @@ function SavedTabScreen({
       }}
       favorites={{
         title: messages.library.favorites,
-        items: saved.fav.map((entry) =>
-          toFavoriteTile(entry, messages, (selected) => library.open(selected)),
+        items: [...new Map(saved.fav.map((entry) => [entry.payeeId ?? entry.id, entry]))].map(
+          ([payeeId, entry]) => {
+            const count = entriesByPayee.get(payeeId)?.length ?? 1;
+            const tile = toFavoriteTile(entry, messages, library.open);
+            return count === 1 ? tile : {
+              ...tile,
+              key: payeeId,
+              badge: messages.library.qrCount(count),
+              onPress: () => sheets.openSheet({ kind: "payee", payeeId }),
+            };
+          },
         ),
       }}
       list={{
@@ -225,7 +236,7 @@ function DiscoverTabScreen({
         items: discover.items.map((entry) =>
           toEntityRow(entry, (selected) => library.open(selected)),
         ),
-        showHeadingWhenEmpty: true,
+        showHeadingWhenEmpty: discover.searched,
       }}
       emptyState={
         discoverEmpty
@@ -325,11 +336,10 @@ export function App() {
       : {
           ...saved,
           groups: messages.sheets.filters.savedGroups,
-          categoryHeading: messages.sheets.filters.categoryHeading,
+
         };
 
   const sharedHeader = {
-    recentCount: library.unhandledScanCount,
     addLabel: ios ? messages.library.addQr : undefined,
     onAdd: ios ? () => sheets.openSheet({ kind: "add" }) : undefined,
     onOpenRecent: () => sheets.openSheet({ kind: "recent" }),
@@ -376,10 +386,13 @@ export function App() {
                                 style={{
                                   width: "100%",
                                   maxWidth: 480,
+                                  backgroundColor: theme.colors.surface,
+                                  borderRadius: 22,
+                                  elevation: 6,
                                   height: 72,
                                 }}
                               >
-                                <View style={{ marginRight: ios ? 0 : 80 }}>
+                                <View style={{ marginRight: ios ? 0 : 112 }}>
                                   <BottomTabBar
                                     {...props}
                                     insets={{
@@ -393,13 +406,14 @@ export function App() {
                                 {!ios && (
                                   <FloatingButton
                                     accessibilityLabel={messages.library.addQr}
+                                    testID="add-qr"
                                     icon="Plus"
                                     on={() =>
                                       sheets.openSheet({ kind: "add" })
                                     }
-                                    right={0}
-                                    bottom={4}
-                                    size={64}
+                                    right={10}
+                                    bottom={10}
+                                    size={52}
                                   />
                                 )}
                               </View>
@@ -422,8 +436,8 @@ export function App() {
                             paddingHorizontal: 8,
                             paddingVertical: 4,
                             borderTopWidth: 0,
-                            borderRadius: 36,
-                            elevation: 6,
+                            borderRadius: 22,
+                            elevation: 0,
                           },
                           tabBarActiveTintColor: theme.colors.blue,
                           tabBarInactiveTintColor: theme.colors.secondary,
@@ -503,6 +517,8 @@ export function App() {
                   key={sheets.presentation}
                   message={status}
                   sheet={sheets.sheet}
+                  nested={sheets.nested}
+                  onBack={sheets.back}
                   closing={sheets.closing}
                   onDismiss={sheets.onDismiss}
                   openSheet={sheets.openSheet}

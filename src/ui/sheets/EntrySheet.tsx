@@ -7,8 +7,8 @@ import type { Entry, EntryDetails } from "../../domain/library";
 import { usePlatform } from "../../platform/qrPlatform";
 import type { LibraryController } from "../../state/useLibrary";
 import type { ActiveSheet, EntrySheetMode } from "../../state/useSheet";
+import { Action, Label, ListGroup, useColors } from "../primitives/kit";
 import { IconStrip } from "../primitives/IconStrip";
-import { Action, Label, ListGroup } from "../primitives/kit";
 import { row } from "../primitives/kitSupport";
 import { Editor } from "./Editor";
 import { Preview } from "./Preview";
@@ -94,13 +94,24 @@ function CodeSummary({
   tell: (message: string) => void;
 }) {
   const messages = useMessages();
+  const c = useColors();
   return (
     <>
       {duplicate && <Label muted>{messages.sheets.entry.duplicateNote}</Label>}
       {code.amountSen !== null && (
-        <Label font="brand">{messages.format.amountFromSen(code.amountSen)}</Label>
+        <Label font="brand">
+          {messages.format.amountFromSen(code.amountSen)}
+        </Label>
       )}
-      <View style={{ ...row, gap: 16, paddingVertical: 16 }}>
+      <View
+        style={{
+          ...row,
+          gap: 16,
+          padding: 16,
+          backgroundColor: c.surface,
+          borderRadius: 18,
+        }}
+      >
         {eligible && <Preview key={itemId} raw={code.raw} notice={tell} />}
         <View style={{ flex: 1, gap: 3 }}>
           <Label muted font="meta">
@@ -109,7 +120,12 @@ function CodeSummary({
           <Label font="name">{code.qrName}</Label>
           {code.cityHint && <Label muted>{code.cityHint}</Label>}
           <Label muted font="meta">
-            {messages.sheets.entry.qrProviderPrefix + code.provider}
+            {[
+              code.provider !== "Unknown" && code.provider,
+              eligible && "QR #" + code.raw.slice(-4),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </Label>
         </View>
       </View>
@@ -173,41 +189,28 @@ function EligibleCodeView({
 }) {
   const messages = useMessages();
   const isSaved = library.isSaved(item);
-  const linked = library.saved.filter(
-    (x) => item.contactId && x.contactId === item.contactId,
-  );
-  const bankOptions = BANK_OPTIONS.map((bank) => ({
-    id: bank.id,
-    label: bank.name,
-    icon: bankIcons[bank.id],
-    enabled: bank.supported,
-    onPress: bank.supported ? () => library.openBank(item) : undefined,
-  }));
-
+  const favorite = library.pendingFavorite === item.id ? !item.fav : item.fav;
   return (
     <>
-      {item.contactId && item.contact && (
+      {item.contactId && item.contact && item.contact !== item.name && (
         <Label muted>{messages.sheets.entry.linkedPrefix + item.contact}</Label>
-      )}
-      {linked.length > 1 && (
-        <ListGroup>
-          {linked.map((x) => (
-            <Action
-              key={x.id}
-              selected={x.id === item.id}
-              label={x.name}
-              on={() => library.open(x)}
-            />
-          ))}
-        </ListGroup>
       )}
       <IconStrip
         title={messages.sheets.entry.bankPickerTitle}
-        options={bankOptions}
+        options={BANK_OPTIONS.map((bank) => ({
+          id: bank.id,
+          label: bank.name,
+          icon: bankIcons[bank.id],
+          enabled: bank.supported,
+          onPress: bank.supported ? () => library.openBank(item) : undefined,
+        }))}
       />
-      <Label muted font="meta">
-        {messages.sheets.entry.handoffDisclaimer}
-      </Label>
+      <View style={{ gap: 4 }}>
+        <Label>{messages.sheets.entry.handoffSteps}</Label>
+        <Label muted font="meta">
+          {messages.sheets.entry.handoffDisclaimer}
+        </Label>
+      </View>
       <ListGroup>
         {!isSaved && (
           <Action
@@ -216,27 +219,18 @@ function EligibleCodeView({
             on={() => library.save(item)}
           />
         )}
-        <Action
-          icon="Pencil"
-          label={
-            isSaved
-              ? messages.sheets.entry.editDetails
-              : messages.sheets.entry.linkOrEditDetails
-          }
-          on={() => switchMode("edit")}
-        />
+        {isSaved && (
+          <Action
+            icon="Pencil"
+            label={messages.sheets.entry.editDetails}
+            on={() => switchMode("edit")}
+          />
+        )}
         {item.payeeId && (
           <Action
             icon="Contact"
             label={messages.sheets.entry.managePayee}
             on={openPayee}
-          />
-        )}
-        {dismiss && (
-          <Action
-            icon="Trash2"
-            label={messages.sheets.entry.dismissScan}
-            on={dismiss}
           />
         )}
         <Action
@@ -245,26 +239,33 @@ function EligibleCodeView({
           on={() => switchMode("preview")}
         />
         {isSaved && (
-          <>
-            <Action
-              icon="Star"
-              label={
-                item.fav
-                  ? messages.sheets.entry.removeFavorite
-                  : messages.sheets.entry.addFavorite
-              }
-              on={() => library.save({ ...item, fav: !item.fav })}
-            />
-            <Action
-              icon="Trash2"
-              label={messages.sheets.entry.deleteConfirm}
-              on={() => switchMode("delete")}
-            />
-          </>
+          <Action
+            icon="Star"
+            label={
+              favorite
+                ? messages.sheets.entry.removeFavorite
+                : messages.sheets.entry.addFavorite
+            }
+            selected={favorite}
+            on={() => library.toggleFavorite(item)}
+          />
         )}
       </ListGroup>
-      {item.note && (
-        <Label muted>{messages.sheets.entry.privateNotePrefix + item.note}</Label>
+      {dismiss && (
+        <Action
+          variant="destructive"
+          icon="Trash2"
+          label={messages.sheets.entry.dismissScan}
+          on={dismiss}
+        />
+      )}
+      {isSaved && (
+        <Action
+          variant="destructive"
+          icon="Trash2"
+          label={messages.sheets.entry.deleteConfirm}
+          on={() => switchMode("delete")}
+        />
       )}
     </>
   );
@@ -287,8 +288,7 @@ export function EntrySheet({
   const item = library.resolveEntry(entry);
   const isSaved = library.isSaved(item);
   const pending =
-    item.scanEventId !== undefined &&
-    item.scanStatus === "UNHANDLED";
+    item.scanEventId !== undefined && item.scanStatus === "UNHANDLED";
   const pendingScanEventId =
     pending && item.scanEventId !== undefined ? item.scanEventId : undefined;
   const remove = () => library.remove(item);
@@ -316,24 +316,22 @@ export function EntrySheet({
     return (
       <>
         <Label>{messages.sheets.entry.qrUnavailable}</Label>
-        <Action label={messages.sheets.entry.deleteConfirm} on={remove} />
+        <Action
+          variant="destructive"
+          icon="Trash2"
+          label={messages.sheets.entry.deleteConfirm}
+          on={() => switchMode("delete")}
+        />
       </>
     );
   }
 
   if (mode === "edit") {
-    return (
-      <Editor
-        item={item}
-        saved={isSaved}
-        library={library}
-        save={library.save}
-      />
-    );
+    return <Editor item={item} tell={tell} library={library} />;
   }
 
   if (mode === "preview" && code.verdict === "eligible") {
-    return <Preview full raw={item.payload} notice={tell} />;
+    return <Preview full name={item.name} raw={item.payload} notice={tell} />;
   }
 
   const eligible = code.verdict === "eligible";
@@ -378,4 +376,3 @@ export function EntrySheet({
     </>
   );
 }
-

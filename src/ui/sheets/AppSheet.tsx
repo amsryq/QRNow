@@ -8,17 +8,18 @@ import { BottomSheet } from "../primitives/BottomSheet";
 import { Action, Label, ListGroup } from "../primitives/kit";
 import { EntrySheet } from "./EntrySheet";
 import { PayeeSheet } from "./PayeeSheet";
-import { RecentScans } from "./RecentScans";
-
+import { RecentScans, Stashes } from "./RecentScans";
 
 export type FilterSheetConfig = FilterState & {
   groups: ReadonlyArray<string>;
-  categoryHeading: string;
+  categoryHeading?: string;
 };
 
 type Props = {
   message: string;
   sheet: SheetState;
+  nested: boolean;
+  onBack: () => void;
   closing: boolean;
   onDismiss: () => void;
   openSheet: (next: ActiveSheet) => void;
@@ -44,25 +45,32 @@ function resolveSheetTitle(
     return messages.sheets.titles[sheet.mode];
   }
   if (sheet.kind === "payee") {
+    if (sheet.editing) {
+      return messages.sheets.payee.edit;
+    }
     const payee = library.payees.find((item) => item.id === sheet.payeeId);
     return (
-      payee?.cachedName ??
-      payee?.manualName ??
-      messages.sheets.titles.payee
+      payee?.cachedName ?? payee?.manualName ?? messages.sheets.titles.payee
     );
   }
   return messages.sheets.titles[sheet.kind];
 }
 
 function resolveContentKey(sheet: ActiveSheet): string {
-  if (sheet.kind === "entry") {return `${sheet.mode}:${sheet.entry.id}`;}
-  if (sheet.kind === "payee") {return `${sheet.kind}:${sheet.payeeId}`;}
+  if (sheet.kind === "entry") {
+    return `${sheet.mode}:${sheet.entry.id}`;
+  }
+  if (sheet.kind === "payee") {
+    return `${sheet.kind}:${sheet.payeeId}:${Boolean(sheet.editing)}`;
+  }
   return sheet.kind;
 }
 
 export function AppSheet({
   message,
   sheet,
+  nested,
+  onBack,
   closing,
   onDismiss,
   openSheet,
@@ -82,6 +90,8 @@ export function AppSheet({
       closeLabel={messages.sheets.close}
       overlay={<StatusNotice text={message} />}
       contentKey={resolveContentKey(sheet)}
+      nested={nested}
+      onBack={onBack}
       closing={closing}
       onDismiss={onDismiss}
       title={resolveSheetTitle(sheet, library, messages)}
@@ -135,11 +145,15 @@ function SheetBody({
           />
         </ListGroup>
       );
+    case "stashes":
+      return <Stashes library={library} close={close} />;
     case "recent":
       return <RecentScans library={library} openSheet={openSheet} />;
     case "payee":
       return (
         <PayeeSheet
+          editing={sheet.editing}
+          onEdit={() => openSheet({ ...sheet, editing: true })}
           payeeId={sheet.payeeId}
           library={library}
           tell={tell}
@@ -222,19 +236,26 @@ function FilterSheet({
           />
         ))}
       </ListGroup>
-      <Label font="name">{config.categoryHeading}</Label>
-      <ListGroup>
-        {["", ...config.categories].map((category) => (
-          <Action
-            key={category}
-            label={category || messages.sheets.filters.allOption}
-            selected={config.tag === category}
-            on={() => config.setTag(category)}
-          />
-        ))}
-      </ListGroup>
-      <Action variant="primary" label={messages.sheets.filters.apply} on={close} />
+      {config.categoryHeading && (
+        <>
+          <Label font="name">{config.categoryHeading}</Label>
+          <ListGroup>
+            {["", ...config.categories].map((category) => (
+              <Action
+                key={category}
+                label={category || messages.sheets.filters.allOption}
+                selected={config.tag === category}
+                on={() => config.setTag(category)}
+              />
+            ))}
+          </ListGroup>
+        </>
+      )}
+      <Action
+        variant="primary"
+        label={messages.sheets.filters.apply}
+        on={close}
+      />
     </>
   );
 }
-

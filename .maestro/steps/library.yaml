@@ -1,0 +1,33 @@
+appId: dev.amsryq.qrnow
+name: library
+---
+- tapOn:
+    id: open-filters
+- assertVisible: "Apply filters"
+- takeScreenshot: saved-filters
+- tapOn:
+    id: close-sheet
+- assertNotVisible:
+    id: close-sheet
+- runFlow:
+    when:
+      visible:
+        id: open-sort
+    commands:
+      - tapOn:
+          id: open-sort
+      - assertVisible: "Recently used"
+      - takeScreenshot: sort-options
+      - tapOn:
+          id: close-sheet
+      - assertNotVisible:
+          id: close-sheet
+- tapOn:
+    id: add-qr
+- assertVisible:
+    id: close-sheet
+- takeScreenshot: add-qr-sheet
+- tapOn:
+    id: close-sheet
+- assertNotVisible:
+    id: close-sheet

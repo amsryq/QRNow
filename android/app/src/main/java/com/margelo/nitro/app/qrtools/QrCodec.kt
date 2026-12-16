@@ -56,7 +56,7 @@ internal object QrCodec {
     return arrayOf(result.text)
   }
 
-  fun checkedPng(raw: String, name: String = "", caption: String = "", tinted: Boolean = false, large: Boolean = false): ByteArray {
+  fun checkedPng(raw: String, name: String = ""): ByteArray {
     require(raw.length in 1..2048 && raw.all { it in ' '..'~' })
     val size = 1024
     val matrix = QRCodeWriter().encode(raw, BarcodeFormat.QR_CODE, size, size, mapOf(
@@ -65,21 +65,27 @@ internal object QrCodec {
     val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) -0x1000000 else -1 }
     val qr = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     val bitmap = if (name.isEmpty()) qr else {
-      val width = if (large) 1160 else 1440
-      Bitmap.createBitmap(width, 1376, Bitmap.Config.ARGB_8888).also {
+      val width = 1160
+      val pink = 0xffc50058.toInt()
+      Bitmap.createBitmap(width, 1380, Bitmap.Config.ARGB_8888).also {
         val canvas = android.graphics.Canvas(it)
-        canvas.drawColor(if (tinted) 0xffdcecff.toInt() else -1)
-        canvas.drawBitmap(qr, (width-size)/2f, 176f, null)
-        qr.recycle()
-        val paint = android.graphics.Paint(1).apply {
-          color = 0xff14213d.toInt()
+        canvas.drawColor(-1)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+          color = pink
           textAlign = android.graphics.Paint.Align.CENTER
+          typeface = android.graphics.Typeface.DEFAULT_BOLD
+          textSize = 64f
         }
-        for ((line, y) in listOf(name to 110f, caption to 1310f)) {
-          paint.textSize = 56f
-          if (paint.measureText(line) > width-80) paint.textSize *= (width-80)/paint.measureText(line)
-          canvas.drawText(line, width/2f, y, paint)
-        }
+        canvas.drawRect(0f, 0f, width.toFloat(), 144f, paint)
+        paint.color = -1
+        canvas.drawText("DuitNow QR", width / 2f, 94f, paint)
+        canvas.drawBitmap(qr, (width - size) / 2f, 168f, null)
+        qr.recycle()
+        val label = name.filterNot { c -> c.isISOControl() }.trim()
+        paint.color = 0xff14213d.toInt()
+        val measured = paint.measureText(label)
+        if (measured > width - 96) paint.textSize *= (width - 96) / measured
+        canvas.drawText(label, width / 2f, 1292f, paint)
       }
     }
     val bytes = try {

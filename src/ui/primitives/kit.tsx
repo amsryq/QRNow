@@ -70,6 +70,10 @@ export function Tap({
   return (
     <Pressable
       {...props}
+      style={(state) => [
+        typeof props.style === "function" ? props.style(state) : props.style,
+        state.pressed && { opacity: 0.65 },
+      ]}
       onPress={on}
       accessibilityRole={props.accessibilityRole ?? "button"}
     >
@@ -127,7 +131,7 @@ export function ListGroup({ children }: { children: ReactNode }) {
       <View
         style={{
           overflow: "hidden",
-          marginVertical: 8,
+          marginVertical: 2,
           borderRadius: space.corner,
           gap: space.seam,
         }}
@@ -138,7 +142,7 @@ export function ListGroup({ children }: { children: ReactNode }) {
   );
 }
 
-export type ActionVariant = "row" | "primary" | "danger";
+export type ActionVariant = "row" | "primary" | "danger" | "destructive";
 
 function resolveActionAppearance(
   variant: ActionVariant,
@@ -158,13 +162,13 @@ function resolveActionAppearance(
     };
   }
   return {
-    minHeight: 56,
+    minHeight: 52,
     justifyContent: "flex-start" as const,
     backgroundColor: selected ? c.selected : c.surface,
     borderRadius: grouped ? space.inner : space.corner,
     font: "item" as const,
     grow: true,
-    labelColor: selected ? c.blue : c.ink,
+    labelColor: variant === "destructive" ? c.error : selected ? c.blue : c.ink,
   };
 }
 
@@ -187,6 +191,7 @@ export function Action({
   return (
     <Tap
       on={on}
+      accessibilityState={selected ? { selected: true } : undefined}
       style={{
         ...row,
         minHeight: appearance.minHeight,
@@ -198,7 +203,7 @@ export function Action({
         borderRadius: appearance.borderRadius,
       }}
     >
-      {icon && <Glyph name={icon} />}
+      {icon && <Glyph name={icon} color={appearance.labelColor} />}
       <Label
         font={appearance.font}
         grow={appearance.grow}
@@ -218,6 +223,7 @@ export function FloatingButton({
   bottom,
   size = 76,
   accessibilityLabel,
+  testID,
 }: {
   icon: IconName;
   on: () => void;
@@ -225,27 +231,35 @@ export function FloatingButton({
   bottom: number;
   size?: number;
   accessibilityLabel?: string;
+  testID?: string;
 }) {
   const c = useColors();
   return (
     <Tap
       on={on}
       accessibilityLabel={accessibilityLabel}
+      testID={testID}
       style={{
         position: "absolute",
         right,
         bottom,
-        width: size,
-        height: size,
+        width: 102,
+        minHeight: size,
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        gap: 2,
+        gap: 5,
+        paddingHorizontal: 8,
         backgroundColor: c.fill,
-        borderRadius: size * 0.32,
-        elevation: 5,
+        borderRadius: 14,
       }}
     >
-      <Glyph name={icon} color={c.onFill} size={26} />
+      <Glyph name={icon} color={c.onFill} size={20} />
+      {accessibilityLabel && (
+        <Label color={c.onFill} style={{ fontWeight: "600" }}>
+          {accessibilityLabel}
+        </Label>
+      )}
     </Tap>
   );
 }

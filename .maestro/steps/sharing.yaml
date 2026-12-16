@@ -1,0 +1,7 @@
+appId: dev.amsryq.qrnow
+name: sharing
+---
+- tapOn: "Share QR"
+- assertVisible: "Save image"
+- waitForAnimationToEnd
+- takeScreenshot: share-qr

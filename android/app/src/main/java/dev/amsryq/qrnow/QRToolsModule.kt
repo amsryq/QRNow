@@ -40,24 +40,29 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
   }
 
-  override fun getContactName(lookupKey: String, promise: Promise) {
+  override fun resolveContact(lookupKey: String, promise: Promise) {
     qrIO.execute {
       if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
         promise.resolve(null)
         return@execute
       }
-      val name = try {
+      val contact = try {
         val lookupUri = Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey)
         val contactUri = Contacts.lookupContact(app.contentResolver, lookupUri)
         if (contactUri == null) null else app.contentResolver.query(
           contactUri,
-          arrayOf(Contacts.DISPLAY_NAME),
+          arrayOf(Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME),
           null,
           null,
           null,
-        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        )?.use { cursor ->
+          if (!cursor.moveToFirst()) null else Arguments.createArray().apply {
+            pushString(cursor.getString(0))
+            pushString(cursor.getString(1))
+          }
+        }
       } catch (_: Exception) { null }
-      promise.resolve(name)
+      promise.resolve(contact)
     }
   }
 
@@ -73,11 +78,10 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
   }
 
-  override fun renderCode(raw: String, name: String, caption: String, tinted: Boolean,
-                          large: Boolean, promise: Promise) {
+  override fun renderCode(raw: String, name: String, promise: Promise) {
     qrIO.execute {
       try {
-        val (id, file) = previews.create(QrCodec.checkedPng(raw, name, caption, tinted, large))
+        val (id, file) = previews.create(QrCodec.checkedPng(raw, name))
         promise.resolve(Arguments.createMap().apply {
           putString("id", id)
           putString("uri", Uri.fromFile(file).toString())

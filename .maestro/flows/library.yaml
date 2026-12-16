@@ -1,0 +1,9 @@
+appId: dev.amsryq.qrnow
+name: library
+---
+- runFlow:
+    file: ../steps/launch.yaml
+    env:
+      CAPTURE_STARTUP: "no"
+- takeScreenshot: saved-library
+- runFlow: ../steps/library.yaml

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+/build/maestro-results/
+/build/maestro-screenshots/
 .nitro/
 .DS_Store
 *.tsbuildinfo

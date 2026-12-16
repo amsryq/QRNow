@@ -1,0 +1,10 @@
+appId: dev.amsryq.qrnow
+name: open-payee
+---
+- tapOn:
+    id: multi-qr-payee
+    index: 0
+    retryTapIfNoChange: true
+- assertVisible:
+    id: payee-code
+- waitForAnimationToEnd

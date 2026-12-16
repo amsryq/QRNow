@@ -37,21 +37,18 @@ export type LibraryDatabase = {
   readPayee: (payeeId: string) => Promise<Payee | null>;
   readPayeeByLookupKey: (lookupKey: string) => Promise<Payee | null>;
   savePayee: (payee: Payee) => Promise<Payee>;
-  updatePayeeContactCache: (
-    payeeId: string,
-    cachedName: string | null,
-  ) => Promise<boolean>;
   updatePayeeLink: (
     payeeId: string,
     lookupKey: string | null,
     cachedName: string | null,
-  ) => Promise<boolean>;
+    expectedKey?: string,
+  ) => Promise<string | null>;
   readQrEntries: () => Promise<Array<LibraryQrEntry>>;
   readQrEntry: (entryId: string) => Promise<LibraryQrEntry | null>;
   readQrEntryByPayload: (payload: string) => Promise<LibraryQrEntry | null>;
-  findNextUnhandledScan: (excludedIds?: Array<number>) => Promise<ScanHistoryEvent | null>;
+  resolveSavedScans: () => Promise<void>;
   countUnhandledScans: () => Promise<number>;
-  saveQrEntry: (entry: Entry, payee: Payee) => Promise<LibraryQrEntry>;
+  saveQrEntry: (entry: Entry, payee: Payee, previousPayeeId?: string) => Promise<LibraryQrEntry>;
   saveScannedEntry: (
     scanId: number,
     entry: Entry,
@@ -182,25 +179,22 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
         return { ...payee, lookupKey: normalizeLookupKey(payee.lookupKey) };
       }),
 
-    updatePayeeContactCache: (payeeId, cachedName) =>
-      transaction(async (tx) => {
-        const result = await tx.execute(
-          "UPDATE payees SET cached_name = ? WHERE id = ?",
-          [cachedName, payeeId],
-        );
-        return result.rowsAffected > 0;
-      }),
-
-    updatePayeeLink: (payeeId, lookupKey, cachedName) =>
+    updatePayeeLink: (payeeId, lookupKey, cachedName, expectedKey) =>
       transaction(async (tx) => {
         const payee = await selectPayee(tx, payeeId);
-        if (!payee) {return false;}
-        await upsertPayee(tx, {
-          ...payee,
-          lookupKey: normalizeLookupKey(lookupKey),
-          cachedName,
-        });
-        return true;
+        if (!payee || (expectedKey && payee.lookupKey !== expectedKey)) {
+          return null;
+        }
+        const key = normalizeLookupKey(lookupKey);
+        const target = key ? await selectPayeeByLookupKey(tx, key) : null;
+        if (target && target.id !== payeeId) {
+          await tx.execute("UPDATE qr_entries SET payee_id = ? WHERE payee_id = ?", [target.id, payeeId]);
+          await tx.execute("UPDATE scan_history SET payee_id = ? WHERE payee_id = ?", [target.id, payeeId]);
+          await deleteOrphanPayee(tx, payeeId);
+        }
+        const owner = target ?? payee;
+        await upsertPayee(tx, { ...owner, lookupKey: key, cachedName });
+        return owner.id;
       }),
 
     readQrEntries: () => transaction((tx) => readQrEntries(tx)),
@@ -210,18 +204,14 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
     readQrEntryByPayload: (payload) =>
       transaction((tx) => selectQrEntryByPayload(tx, payload)),
 
-    findNextUnhandledScan: (excludedIds = []) =>
+    resolveSavedScans: () =>
       transaction(async (tx) => {
-        const exclusion = excludedIds.length
-          ? ` AND id NOT IN (${excludedIds.map(() => "?").join(",")})`
-          : "";
-        const { rows } = await tx.execute(
-          `SELECT id, payload, timestamp, payee_id, status FROM scan_history
-           WHERE status = 'UNHANDLED'${exclusion}
-           ORDER BY timestamp DESC, id DESC LIMIT 1`,
-          excludedIds,
+        await tx.execute(
+          `UPDATE scan_history SET status = 'SAVED',
+             payee_id = (SELECT payee_id FROM qr_entries WHERE payload = scan_history.payload LIMIT 1)
+           WHERE status = 'UNHANDLED'
+             AND EXISTS (SELECT 1 FROM qr_entries WHERE payload = scan_history.payload)`,
         );
-        return rows[0] ? mapScanEvent(rows[0]) : null;
       }),
 
     countUnhandledScans: () =>
@@ -232,9 +222,21 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
         return numberValue(rows[0]?.count);
       }),
 
-    saveQrEntry: (entry, payee) =>
+    saveQrEntry: (entry, payee, previousPayeeId) =>
       transaction(async (tx) => {
         await upsertPayee(tx, payee);
+        if (previousPayeeId && previousPayeeId !== payee.id) {
+          const changed = await tx.execute(
+            "UPDATE qr_entries SET payee_id = ? WHERE id = ? AND payee_id = ? AND payload = ?",
+            [payee.id, entry.id, previousPayeeId, entry.payload],
+          );
+          if (changed.rowsAffected !== 1) {throw new Error("qr_payee_conflict");}
+          await tx.execute(
+            "UPDATE scan_history SET payee_id = ? WHERE payload = ? AND status = 'SAVED'",
+            [payee.id, entry.payload],
+          );
+          await deleteOrphanPayee(tx, previousPayeeId);
+        }
         return upsertQrEntry(tx, entry, payee);
       }),
 
@@ -330,7 +332,7 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
         validatePage(limit, offset);
         const { rows } = await tx.execute(
           `SELECT id, payload, timestamp, payee_id, status FROM scan_history
-         ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?`,
+         ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT ? OFFSET ?`,
           [limit, offset],
         );
         return rows.map(mapScanEvent);
@@ -408,7 +410,7 @@ async function readQrEntries(
   executor: Executor,
   entryId?: string,
 ): Promise<Array<LibraryQrEntry>> {
-  const select = `SELECT q.id, q.payee_id, q.payload, q.name, q.tags, q.note, q.keywords,
+  const select = `SELECT q.id, q.payee_id, q.payload, q.name, q.tags,
       q.fav, q.used, q.kind, q.url, q.city, q.position,
       p.manual_name AS payee_manual_name, p.lookup_key AS payee_lookup_key,
       p.cached_name AS payee_cached_name
@@ -434,7 +436,7 @@ async function selectQrEntryByPayload(
   payload: string,
 ): Promise<LibraryQrEntry | null> {
   const { rows } = await executor.execute(
-    `SELECT q.id, q.payee_id, q.payload, q.name, q.tags, q.note, q.keywords,
+    `SELECT q.id, q.payee_id, q.payload, q.name, q.tags,
       q.fav, q.used, q.kind, q.url, q.city, q.position,
       p.manual_name AS payee_manual_name, p.lookup_key AS payee_lookup_key,
       p.cached_name AS payee_cached_name
@@ -488,12 +490,12 @@ async function upsertQrEntry(
       payee.id,
       entry.payload,
       entry.name,
-      entry.tags,
-      entry.note ?? null,
-      entry.keywords ?? null,
+      entry.kind ? entry.tags : "",
+      null,
+      null,
       entry.fav === undefined ? null : entry.fav ? 1 : 0,
       entry.used ?? null,
-      entry.kind ?? null,
+      entry.kind ?? entry.qrType ?? "Personal",
       entry.url ?? null,
       entry.city ?? null,
       position,
@@ -551,14 +553,13 @@ function mapQrEntry(row: SqlRow): LibraryQrEntry {
     id: stringValue(row.id),
     payload: stringValue(row.payload),
     name: stringValue(row.name),
-    tags: stringValue(row.tags),
-    note: nullableStringValue(row.note) ?? undefined,
-    keywords: nullableStringValue(row.keywords) ?? undefined,
+    tags: row.url ? stringValue(row.tags) : "",
+    qrType: row.url ? undefined : row.kind === "Business" ? "Business" : "Personal",
     contact: payee.manualName,
     contactId: payee.lookupKey ?? undefined,
     fav,
     used,
-    kind: nullableStringValue(row.kind) ?? undefined,
+    kind: row.url ? nullableStringValue(row.kind) ?? undefined : undefined,
     url: nullableStringValue(row.url) ?? undefined,
     city: nullableStringValue(row.city) ?? undefined,
   };

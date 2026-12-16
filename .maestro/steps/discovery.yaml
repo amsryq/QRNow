@@ -1,0 +1,16 @@
+appId: dev.amsryq.qrnow
+name: discovery
+---
+- tapOn:
+    text: Discover
+    retryTapIfNoChange: true
+- assertVisible: "Search donation listings"
+- takeScreenshot: discover
+- tapOn:
+    id: open-filters
+- assertVisible: "Surau"
+- takeScreenshot: discover-filters
+- tapOn:
+    id: close-sheet
+- assertNotVisible:
+    id: close-sheet

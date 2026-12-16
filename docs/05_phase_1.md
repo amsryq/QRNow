@@ -33,6 +33,20 @@ Set-Location android
 Set-Location ..
 ```
 
+### Build performance
+
+`reactNativeArchitectures` in `android/gradle.properties` builds all four ABIs, which multiplies native compile time. A phone-only build is roughly eight times faster; override the property per invocation:
+
+```powershell
+Set-Location android
+.\gradlew.bat "-PreactNativeArchitectures=arm64-v8a" :app:assembleRelease
+Set-Location ..
+```
+
+Gradle enables the build cache and the configuration cache, so a warm rebuild takes seconds instead of re-running configuration. Keep `org.gradle.configuration-cache.problems=warn` so a plugin that is not configuration-cache compatible degrades instead of failing the build.
+
+Hard links from the Gradle transform cache only work when the Gradle user home is on the same volume as the project. A junctioned `~/.gradle` makes every prefab `.so` copy instead of link, which slows each native module.
+
 With one disposable API 29+ Android emulator connected, run the following. Use the emulator's ABI and serial. The instrumented tests use synthetic render data and a disposable gallery copy; they do not establish SQLCipher recovery, permission flows or bank compatibility. Keep those as separate release checks. Use an isolated emulator because Gradle can install and remove the app during connected tests.
 
 ```powershell
@@ -40,6 +54,55 @@ Set-Location android
 .\gradlew.bat "-PreactNativeArchitectures=x86_64" :app:connectedDebugAndroidTest
 Set-Location ..
 ```
+
+## UI screenshots with Maestro
+
+Maestro exercises the installed React Native app through Android's accessibility layer. The flow at `.maestro/android-ui-screenshots.yaml` uses stable `testID` selectors and captures Saved, Recent scans, Saved filters, Add QR, Discover, Discover filters and Settings. It also captures the startup sheet when present and sort options when saved rows are present. With a payee containing multiple reusable test QRs, it opens the first code, checks horizontal bank scrolling, and captures the payee, QR details, scrolled bank row, editor and share preview. It does not launch a bank or export an image. Maestro adds no app runtime dependency. See the [React Native setup](https://docs.maestro.dev/get-started/supported-platform/react-native), [`takeScreenshot`](https://docs.maestro.dev/reference/commands-available/takescreenshot) and [conditional flow](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions) references.
+
+Install the [Maestro CLI](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli) and ensure `maestro` is on `PATH`. Use a disposable Android emulator with no personal QR data. The flow captures the app's current library, so do not run it on a phone or emulator containing personal QR codes or recipient details. Start Metro, install and launch the debug app, then run the screenshot flow in separate terminals:
+
+Terminal 1:
+
+```powershell
+bun start
+```
+
+Terminal 2:
+
+```powershell
+bun run android
+```
+
+Terminal 3:
+
+```powershell
+bun run test:maestro
+```
+
+For a focused run, pass one or more flow names, for example `bun run test:maestro qr-details sharing`. Use `bun run test:maestro --help` to list them. Each focused flow launches independently. The full suite uses the same steps with a single launch. The focused payees, qr-details and sharing flows require an English test library with a multi-code payee. The full suite skips that branch when the row is absent.
+
+Review `build/maestro-screenshots/latest/contact-sheet.png` first. The labeled thumbnails preserve the aspect ratio of each trimmed capture. Full-resolution PNGs are in the flow subdirectories.
+
+### Visual regression checks
+
+Use the same window size, theme, font scale, language and test data across runs. Dynamic content such as timestamps can cause real pixel differences. References and reports stay in the Git-ignored `build/maestro-screenshots/` directory.
+
+```powershell
+# Record a known-good full suite once.
+bun run test:maestro --baseline
+# Compare just the screens you edited.
+bun run test:maestro qr-details sharing --compare
+# Compare the full suite.
+bun run test:maestro --compare
+```
+
+Only `--baseline` writes references. It replaces the selected scope under `baseline/`, including removing references for optional screens absent in that capture. Omit flow names to replace the entire set. Review coverage before updating. Use unique screenshot names and keep focused captures in the flow or its same-named step.
+
+`--compare` matches trimmed images by filename. It flags a pixel if any RGBA channel differs by more than 8 out of 255. Even one such pixel, a size change, a new screen or a missing reference screen makes the command exit nonzero. Check `latest/comparison.json` for results and `latest/diff/` for changed pixels marked in pink. The comparison contact sheet shows only differences, using the reference for missing screens. An unchanged run produces no sheet. A failed Maestro flow stops before comparison and leaves references intact.
+
+`bun run test:maestro` stores raw Maestro output and logs under `build/maestro-results/<timestamp>/`, then trims black emulator margins from the latest screenshots and places the easy-to-open copies in `build/maestro-screenshots/latest/`. Both output folders are ignored by Git. The trimmed folder is cleared before each run so an unsuccessful run cannot leave stale screenshots labeled latest.
+
+If Maestro fails to start its Android UI driver with `UiAutomationService ... already registered`, close the active T3 Device panel session for that emulator to release Android UI automation, then rerun the flow.
 
 ## Physical MAE check
 

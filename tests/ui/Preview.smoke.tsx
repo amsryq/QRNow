@@ -44,3 +44,30 @@ test("discards a late preview after switching to an invalid payload", async () =
     jest.useRealTimers();
   }
 });
+
+test("shares a card labeled with the assigned payee", async () => {
+  jest.useFakeTimers();
+  let screen!: ReactTestRenderer;
+  mockRender.mockResolvedValueOnce({ id: "card", uri: "file:///card.png" });
+  try {
+    await act(async () => {
+      screen = create(
+        <Preview
+          full
+          name="Assigned name"
+          raw={cases[0].raw}
+          notice={jest.fn()}
+        />,
+      );
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(mockRender).toHaveBeenLastCalledWith(cases[0].raw, "Assigned name");
+    expect(screen.root.findByProps({ label: "Share" })).toBeDefined();
+    expect(screen.root.findByProps({ label: "Save image" })).toBeDefined();
+  } finally {
+    await act(async () => screen.unmount());
+    jest.useRealTimers();
+  }
+});

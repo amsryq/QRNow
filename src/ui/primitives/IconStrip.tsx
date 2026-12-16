@@ -17,8 +17,8 @@ function StripItem({ option }: { option: IconStripOption }) {
       style={{
         alignItems: "center",
         gap: 8,
-        paddingVertical: 14,
-        opacity: option.enabled ? 1 : 0.45,
+        paddingVertical: 8,
+        opacity: option.enabled ? 1 : 0.6,
       }}
     >
       <Image
@@ -30,7 +30,17 @@ function StripItem({ option }: { option: IconStripOption }) {
     </View>
   );
   if (!option.enabled || !option.onPress) {
-    return <View style={{ width: 88 }}>{content}</View>;
+    return (
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={option.label}
+        accessibilityState={{ disabled: true }}
+        style={{ width: 88 }}
+      >
+        {content}
+      </View>
+    );
   }
   return (
     <Pressable
@@ -45,7 +55,7 @@ function StripItem({ option }: { option: IconStripOption }) {
 
 function renderStripItem({ item }: ListRenderItemInfo<IconStripOption>) {
   return (
-    <View style={{ width: 98 }}>
+    <View style={{ width: 94 }}>
       <StripItem option={item} />
     </View>
   );
@@ -59,16 +69,17 @@ export function IconStrip({
   options: ReadonlyArray<IconStripOption>;
 }) {
   return (
-    <>
+    <View style={{ gap: 6 }}>
       <Label font="name">{title}</Label>
       <FlatList
         horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ height: 105 }}
+        showsHorizontalScrollIndicator
+        persistentScrollbar
+        style={{ flexGrow: 0 }}
         data={options}
         keyExtractor={(option) => option.id}
         renderItem={renderStripItem}
       />
-    </>
+    </View>
   );
 }

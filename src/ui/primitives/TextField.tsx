@@ -9,6 +9,10 @@ const fieldHeight = 50;
 
 export function TextField({
   defaultValue,
+  value: controlled,
+  onFocus,
+  onBlur,
+  accessibilityLabel,
   placeholder,
   onChangeText,
   sanitize,
@@ -18,6 +22,10 @@ export function TextField({
   style,
 }: {
   defaultValue?: string;
+  value?: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  accessibilityLabel?: string;
   placeholder?: string;
   onChangeText: (text: string) => void;
   sanitize?: (proposedText: string) => string;
@@ -51,7 +59,10 @@ export function TextField({
           paddingVertical: 0,
           color: c.ink,
         }}
-        value={value}
+        value={controlled ?? value}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        accessibilityLabel={accessibilityLabel}
         placeholder={placeholder}
         placeholderTextColor={c.secondary}
         onChangeText={(proposed) => {

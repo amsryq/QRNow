@@ -20,6 +20,7 @@
   "private": true,
   "scripts": {
     "test:ui": "tsc -p tests/ui/tsconfig.json --noEmit && jest --runInBand",
+    "test:maestro": "bun scripts/test-maestro.mjs",
     "start": "react-native start",
     "android": "react-native run-android",
     "typecheck": "tsc --noEmit",
@@ -49,6 +50,7 @@
     "prettier": "^3.10.3",
     "react-native-svg-transformer": "^1.5.2",
     "react-test-renderer": "19.3.0",
+    "sharp": "^0.35.6",
     "tsrs": "7.1.0-rc.4",
     "typescript": "7.0.2"
   },

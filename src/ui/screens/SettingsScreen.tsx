@@ -15,11 +15,7 @@ const THEME_OPTIONS: ReadonlyArray<{
   { value: "Dark", icon: "Moon" },
 ];
 
-export function SettingsScreen({
-  library,
-}: {
-  library: LibraryController;
-}) {
+export function SettingsScreen({ library }: { library: LibraryController }) {
   const safe = useSafeAreaInsets();
   const c = useColors();
   const messages = useMessages();
@@ -38,6 +34,8 @@ export function SettingsScreen({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 20,
+          paddingTop: 16,
+          gap: 10,
           paddingBottom: 24 + safe.bottom,
         }}
       >
@@ -53,7 +51,12 @@ export function SettingsScreen({
             />
           ))}
         </ListGroup>
+        <Label font="heading" style={{ marginTop: 16 }}>
+          {messages.settings.temporary}
+        </Label>
+        <Label muted>{messages.settings.copyHint}</Label>
         <Action
+          variant="destructive"
           icon="Trash2"
           label={messages.settings.removeCopy}
           on={removeCopy}

@@ -4,35 +4,24 @@ import type { RenderedImage } from "../../platform/qrPlatform";
 import { useMessages } from "../../theme/Localization";
 import { eligibility } from "../../domain/duitnow/eligibility";
 import { usePlatform } from "../../platform/qrPlatform";
-import { Action, Label, ListGroup } from "../primitives/kit";
-import { TextField } from "../primitives/TextField";
-
-function sanitizeCaption(proposedText: string): string {
-  return Array.from(proposedText)
-    .filter((character) => character.charCodeAt(0) >= 32)
-    .join("")
-    .slice(0, 60);
-}
-
+import { Action } from "../primitives/kit";
 export function Preview({
   raw,
   full = false,
+  size = 94,
+  name,
   notice,
 }: {
   raw: string;
   full?: boolean;
+  size?: number;
+  name?: string;
   notice: (s: string) => void;
 }) {
-  const [caption, setCaption] = useState("");
-  const [large, setLarge] = useState(false);
-  const [tinted, setTinted] = useState(false);
   const messages = useMessages();
   const platform = usePlatform();
 
-  const request = useMemo(
-    () => ({ raw, caption, large, tinted, full }),
-    [raw, caption, large, tinted, full],
-  );
+  const request = useMemo(() => ({ raw, name, full }), [raw, name, full]);
   const [result, setResult] = useState<{
     request: typeof request;
     image: RenderedImage;
@@ -45,26 +34,26 @@ export function Preview({
     if (code.verdict !== "eligible") {
       return;
     }
-    const timer = setTimeout(
-      () => {
-        platform
-          .renderCode(raw, full ? code.qrName : "", caption, tinted, large)
-          .then((image) => {
-            if (!active) {
-              platform.releaseImage(image.id);
-              return;
-            }
-            rendered = image;
-            setResult({ request, image });
-          })
-          .catch(() => {
-            if (active) {
-              notice(messages.sheets.preview.renderFailed);
-            }
-          });
-      },
-      caption ? 300 : 0,
-    );
+    const timer = setTimeout(() => {
+      platform
+        .renderCode(
+          raw,
+          full ? name?.trim() || code.qrName || "DuitNow QR" : "",
+        )
+        .then((image) => {
+          if (!active) {
+            platform.releaseImage(image.id);
+            return;
+          }
+          rendered = image;
+          setResult({ request, image });
+        })
+        .catch(() => {
+          if (active) {
+            notice(messages.sheets.preview.renderFailed);
+          }
+        });
+    }, 0);
     return () => {
       active = false;
       clearTimeout(timer);
@@ -72,7 +61,7 @@ export function Preview({
         platform.releaseImage(rendered.id);
       }
     };
-  }, [request, raw, caption, large, tinted, full, notice, platform, messages]);
+  }, [request, raw, name, full, notice, platform, messages]);
 
   const ready = result?.request === request;
 
@@ -100,8 +89,8 @@ export function Preview({
         style={{
           alignItems: "center",
           justifyContent: "center",
-          height: full ? 260 : 94,
-          width: full ? "100%" : 94,
+          height: full ? 300 : size,
+          width: full ? "100%" : size,
         }}
       >
         {ready && (
@@ -109,46 +98,29 @@ export function Preview({
             source={{ uri: result.image.uri }}
             onError={() => notice(messages.sheets.preview.renderFailed)}
             resizeMode="contain"
-            style={{ width: full ? 230 : 94, height: full ? 250 : 94 }}
+            style={{ width: full ? "100%" : size, height: full ? 290 : size }}
           />
         )}
       </View>
-      {full && (
-        <>
-          <Label>{messages.sheets.preview.messageLabel}</Label>
-          <TextField sanitize={sanitizeCaption} onChangeText={setCaption} />
-          <ListGroup>
+      {full && ready && (
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}>
             <Action
-              label={messages.sheets.preview.themeLabel}
-              selected={tinted}
-              on={() => setTinted(!tinted)}
+              icon="Download"
+              label={messages.sheets.preview.saveImage}
+              on={() => send(false)}
             />
+          </View>
+          <View style={{ flex: 1 }}>
             <Action
-              label={
-                large
-                  ? messages.sheets.preview.standardLabel
-                  : messages.sheets.preview.largeLabel
-              }
-              on={() => setLarge(!large)}
+              variant="primary"
+              icon="Share2"
+              label={messages.sheets.preview.share}
+              on={() => send(true)}
             />
-            {ready && (
-              <>
-                <Action
-                  icon="Download"
-                  label={messages.sheets.preview.saveImage}
-                  on={() => send(false)}
-                />
-                <Action
-                  icon="Share2"
-                  label={messages.sheets.preview.share}
-                  on={() => send(true)}
-                />
-              </>
-            )}
-          </ListGroup>
-        </>
+          </View>
+        </View>
       )}
     </>
   );
 }
-

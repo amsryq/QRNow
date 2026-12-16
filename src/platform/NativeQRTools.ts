@@ -6,8 +6,10 @@ export type RenderedImage = { id: string; uri: string };
 export interface Spec extends TurboModule {
   isMalay(): boolean;
   pick(source: string): Promise<Array<string>>;
-  readLibrary(): Promise<string>;
-  writeLibrary(json: string): Promise<boolean>;
+  getStorageKey(): Promise<string>;
+  getContactName(lookupKey: string): Promise<string | null>;
+  syncConnectedApps(linksJson: string): Promise<boolean>;
+  consumeConnectedAppLink(): Promise<string | null>;
   renderCode(
     raw: string,
     name: string,

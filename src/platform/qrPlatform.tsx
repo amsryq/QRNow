@@ -8,8 +8,14 @@ export type QRPlatform = {
   supportsPersistence: boolean;
   isMalay: () => boolean;
   pick: (source: "camera" | "photo" | "contact") => Promise<Array<string>>;
-  readLibrary: () => Promise<string>;
-  writeLibrary: (json: string) => Promise<boolean>;
+  getStorageKey: () => Promise<string>;
+  hasContactsPermission: () => Promise<boolean>;
+  requestContactsPermission: () => Promise<boolean>;
+  hasContactsWritePermission: () => Promise<boolean>;
+  requestContactsWritePermission: () => Promise<boolean>;
+  getContactName: (lookupKey: string) => Promise<string | null>;
+  syncConnectedApps: (linksJson: string) => Promise<boolean>;
+  consumeConnectedAppLink: () => Promise<string | null>;
   renderCode: (
     raw: string,
     name: string,

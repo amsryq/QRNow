@@ -3,8 +3,8 @@ import { View } from "react-native";
 import { useMessages } from "../../theme/Localization";
 import { details } from "../../domain/library";
 import type { Entry } from "../../domain/library";
-import { usePlatform } from "../../platform/qrPlatform";
-import { Action, Label } from "../primitives/kit";
+import type { LibraryController } from "../../state/useLibrary";
+import { Action, Label, ListGroup } from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
 
 const EDITABLE_KEYS = ["name", "tags", "keywords", "note"] as const;
@@ -12,50 +12,71 @@ const EDITABLE_KEYS = ["name", "tags", "keywords", "note"] as const;
 export function Editor({
   item,
   saved,
+  library,
   save,
   tell,
 }: {
   item: Entry;
   saved: boolean;
-  save: (item: Entry) => void;
+  library: LibraryController;
+  save: (item: Entry, payeeId?: string) => void;
   tell: (s: string) => void;
 }) {
-  const [draft, setDraft] = useState(item);
+  const [editedEntry, setEditedEntry] = useState(item);
+  const [payeeId, setPayeeId] = useState(item.payeeId ?? "");
+  const [newPayeeName, setNewPayeeName] = useState("");
   const messages = useMessages();
-  const platform = usePlatform();
   const { code, subtitle } = details(item);
+
+  async function createPayee() {
+    const name = newPayeeName.trim();
+    if (!name) {
+      tell(messages.sheets.payee.blankName);
+      return;
+    }
+    const payee = await library.createPayee(name);
+    if (payee) {
+      setPayeeId(payee.id);
+      setEditedEntry((current) => ({ ...current, payeeId: payee.id }));
+      setNewPayeeName("");
+    }
+  }
 
   return (
     <>
       <Label muted>{(code?.qrName ?? item.name) + " / " + subtitle}</Label>
-      <Action
-        icon="Contact"
-        label={draft.contact ?? messages.sheets.editor.linkContact}
-        on={() => {
-          void platform
-            .pick("contact")
-            .then(([contactId, contact]) => {
-              if (contactId) {
-                setDraft((d) => ({ ...d, contactId, contact }));
-              }
-            })
-            .catch(() => tell(messages.sheets.editor.contactsFailed));
-        }}
-      />
-      {draft.contact && (
-        <Action
-          label={messages.sheets.editor.unlinkContact}
-          on={() =>
-            setDraft({ ...draft, contact: undefined, contactId: undefined })
-          }
-        />
+      <Label font="name">{messages.sheets.editor.payeeHeading}</Label>
+      {library.payees.length ? (
+        <ListGroup>
+          {library.payees.map((payee) => (
+            <Action
+              key={payee.id}
+              label={payee.cachedName ?? payee.manualName}
+              selected={payeeId === payee.id}
+              on={() => setPayeeId(payee.id)}
+            />
+          ))}
+        </ListGroup>
+      ) : (
+        <Label muted>{messages.sheets.editor.noPayees}</Label>
       )}
+      <Label muted>{messages.sheets.editor.newPayee}</Label>
+      <TextField
+        placeholder={messages.sheets.editor.newPayeePlaceholder}
+        onChangeText={setNewPayeeName}
+      />
+      <Action
+        label={messages.sheets.editor.createPayee}
+        on={() => void createPayee()}
+      />
       {EDITABLE_KEYS.map((key) => (
         <View key={key} style={{ gap: 5, marginTop: 12 }}>
           <Label>{messages.sheets.editor.fields[key]}</Label>
           <TextField
-            defaultValue={draft[key]}
-            onChangeText={(text) => setDraft((d) => ({ ...d, [key]: text }))}
+            defaultValue={editedEntry[key]}
+            onChangeText={(text) =>
+              setEditedEntry((current) => ({ ...current, [key]: text }))
+            }
           />
         </View>
       ))}
@@ -67,10 +88,14 @@ export function Editor({
             : messages.sheets.editor.saveToLibrary
         }
         on={() =>
-          save({
-            ...draft,
-            name: (draft.name.trim() || code?.qrName) ?? item.name,
-          })
+          save(
+            {
+              ...editedEntry,
+              name: (editedEntry.name.trim() || code?.qrName) ?? item.name,
+              payeeId: payeeId || undefined,
+            },
+            payeeId || undefined,
+          )
         }
       />
     </>

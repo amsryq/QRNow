@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import cases from "../docs/qr-cases.json";
-import { createCopy } from "../src/theme/copyData";
+import { createMessages } from "../src/theme/messages";
 import type { Entry } from "../src/domain/library";
 import {
   entryInitials,
@@ -8,8 +8,8 @@ import {
   toFavoriteTile,
 } from "../src/ui/presenters/entry";
 
-const copyEn = createCopy(false);
-const copyMs = createCopy(true);
+const copyEn = createMessages(false);
+const copyMs = createMessages(true);
 
 test("computes uppercase two-word initials", () => {
   expect(entryInitials("Kak Long")).toBe("KL");

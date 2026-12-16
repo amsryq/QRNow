@@ -126,9 +126,13 @@ function CodeSummary({
 function IneligibleCodeView({
   verdict,
   onTryAnother,
+  canDismiss,
+  onDismiss,
 }: {
   verdict: RecognizedDetails["verdict"];
   onTryAnother: () => void;
+  canDismiss: boolean;
+  onDismiss: () => void;
 }) {
   const messages = useMessages();
   return (
@@ -143,6 +147,13 @@ function IneligibleCodeView({
         label={messages.sheets.entry.tryAnotherQr}
         on={onTryAnother}
       />
+      {canDismiss && (
+        <Action
+          variant="danger"
+          label={messages.sheets.entry.dismissScan}
+          on={onDismiss}
+        />
+      )}
     </>
   );
 }
@@ -151,14 +162,17 @@ function EligibleCodeView({
   item,
   library,
   switchMode,
+  openPayee,
+  dismiss,
 }: {
   item: Entry;
   library: LibraryController;
   switchMode: (mode: EntrySheetMode) => void;
+  openPayee: () => void;
+  dismiss?: () => void;
 }) {
   const messages = useMessages();
   const isSaved = library.isSaved(item);
-  const pending = library.isPending(item);
   const linked = library.saved.filter(
     (x) => item.contactId && x.contactId === item.contactId,
   );
@@ -192,8 +206,7 @@ function EligibleCodeView({
         options={bankOptions}
       />
       <Label muted font="meta">
-        {messages.sheets.entry.handoffDisclaimer +
-          (!isSaved ? messages.sheets.entry.handoffRecentSuffix : "")}
+        {messages.sheets.entry.handoffDisclaimer}
       </Label>
       <ListGroup>
         {!isSaved && (
@@ -212,15 +225,18 @@ function EligibleCodeView({
           }
           on={() => switchMode("edit")}
         />
-        {!isSaved && (
+        {item.payeeId && (
           <Action
-            icon="History"
-            label={
-              pending
-                ? messages.sheets.entry.discardScan
-                : messages.sheets.entry.keepInRecent
-            }
-            on={() => library.toggleRecent(item)}
+            icon="Contact"
+            label={messages.sheets.entry.managePayee}
+            on={openPayee}
+          />
+        )}
+        {dismiss && (
+          <Action
+            icon="Trash2"
+            label={messages.sheets.entry.dismissScan}
+            on={dismiss}
           />
         )}
         <Action
@@ -270,6 +286,11 @@ export function EntrySheet({
   const messages = useMessages();
   const item = library.resolveEntry(entry);
   const isSaved = library.isSaved(item);
+  const pending =
+    item.scanEventId !== undefined &&
+    item.scanStatus === "UNHANDLED";
+  const pendingScanEventId =
+    pending && item.scanEventId !== undefined ? item.scanEventId : undefined;
   const remove = () => library.remove(item);
   const switchMode = (nextMode: EntrySheetMode) =>
     openSheet({ kind: "entry", entry: item, mode: nextMode });
@@ -302,7 +323,13 @@ export function EntrySheet({
 
   if (mode === "edit") {
     return (
-      <Editor item={item} saved={isSaved} save={library.save} tell={tell} />
+      <Editor
+        item={item}
+        saved={isSaved}
+        library={library}
+        save={library.save}
+        tell={tell}
+      />
     );
   }
 
@@ -326,11 +353,27 @@ export function EntrySheet({
           item={item}
           library={library}
           switchMode={switchMode}
+          openPayee={() => {
+            if (item.payeeId) {
+              openSheet({ kind: "payee", payeeId: item.payeeId });
+            }
+          }}
+          dismiss={
+            pendingScanEventId !== undefined
+              ? () => library.dismissScan(pendingScanEventId)
+              : undefined
+          }
         />
       ) : (
         <IneligibleCodeView
           verdict={code.verdict}
           onTryAnother={() => openSheet({ kind: "add" })}
+          canDismiss={pending}
+          onDismiss={() => {
+            if (item.scanEventId !== undefined) {
+              library.dismissScan(item.scanEventId);
+            }
+          }}
         />
       )}
     </>

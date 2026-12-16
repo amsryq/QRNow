@@ -4,7 +4,8 @@ This page began as the Phase 1 Android import and MAE experiment. The app has si
 
 - **Import:** Choose a photo or capture one with the camera. ZXing reads the image locally; QRNow does not request broad photo-library access or modify the source. Only one detected QR is accepted. Multiple codes need a closer crop and currently cannot be selected in-app.
 - **Eligibility:** The TypeScript reader checks printable ASCII, bounded TLV fields, CRC and the supported profile. Recognition and reuse eligibility are separate. Dynamic and fixed-amount codes are read-only; only eligible static codes can reach handoff. The partial [PayNet acquirer lookup](https://docs.developer.paynet.my/docs/duitNow-QR/integration/QR-generation-specification/merchant-presented-mode/qr-data-object) falls back to Unknown. The QR provider never chooses which app to open.
-- **Saved and Recent scans:** Android stores the versioned library and pending queue in an AES-GCM encrypted file using Android Keystore. The app includes search, filters, sorting, edit and delete, favorites, notes, tags, appearance settings and optional phone contact linking.
+- **Saved library and scan history:** Android stores payees, saved QR entries, settings and each valid camera/photo scan event in SQLCipher through OP-SQLite. A scan event is `UNHANDLED`, `SAVED` or `DISMISSED`; repeated scans remain separate history rows. The random SQLCipher key is AES-GCM wrapped by Android Keystore and kept under `noBackupFilesDir`. QRNow is unreleased: the old `library.v1` JSON file and `qrnow.library.v1` alias are removed without migration. A key or database open failure blocks writes.
+- **Payees and Contacts:** A payee keeps a manual name, optional Contacts `LOOKUP_KEY` and cached display name. READ_CONTACTS is requested when linking and live names refresh on load/resume; unavailable access uses the cache or manual name. WRITE_CONTACTS is requested separately for syncing linked payees to Android Contacts. Denial leaves local linking usable without sync.
 - **Images and bank handoff:** The Android module renders PNGs, decodes them again to check the exact payload, and supports explicit save (`Pictures/QRNow/Saved`) or share (temporary cache file via `FileProvider`). MAE is the only implemented bank handoff. It uses a separate temporary gallery copy with scheduled cleanup.
 - **Discover:** The app searches donation listings through sedekah.je and can bookmark and open a source listing. It does not display or export public QR payloads.
 - **iOS:** Native QRTools methods are not implemented; picker, storage, rendering, export and handoff currently return an Android-only error. iOS is unsupported.
@@ -32,7 +33,7 @@ Set-Location android
 Set-Location ..
 ```
 
-With one disposable API 29+ Android emulator connected, run the following. Use the emulator's ABI and serial. The instrumented tests use synthetic data, an isolated library directory and a disposable gallery copy. They check Android Keystore compatibility and cleanup without opening a bank. Use an isolated emulator because Gradle can install and remove the app during connected tests.
+With one disposable API 29+ Android emulator connected, run the following. Use the emulator's ABI and serial. The instrumented tests use synthetic render data and a disposable gallery copy; they do not establish SQLCipher recovery, permission flows or bank compatibility. Keep those as separate release checks. Use an isolated emulator because Gradle can install and remove the app during connected tests.
 
 ```powershell
 Set-Location android

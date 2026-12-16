@@ -16,6 +16,7 @@ export type SheetState =
   | { kind: "closed" }
   | { kind: "add" }
   | { kind: "recent" }
+  | { kind: "payee"; payeeId: string }
   | { kind: "sort" }
   | { kind: "filters"; scope: "saved" | "discover" }
   | { kind: "entry"; entry: Entry; mode: EntrySheetMode };

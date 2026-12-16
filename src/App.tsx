@@ -26,7 +26,11 @@ import { useLibrary, useStorage } from "./state/useLibrary";
 import type { LibraryController } from "./state/useLibrary";
 import { useDirectorySearch, useSavedSearch } from "./state/useSearch";
 import { useSheet } from "./state/useSheet";
-import { toEntityRow, toFavoriteTile } from "./ui/presenters/entry";
+import {
+  entryInitials,
+  toEntityRow,
+  toFavoriteTile,
+} from "./ui/presenters/entry";
 import {
   FloatingButton,
   Glyph,
@@ -64,12 +68,59 @@ function SavedTabScreen({
   sharedHeader,
 }: LibraryTabProps & { saved: ReturnType<typeof useSavedSearch> }) {
   const savedEmpty = !saved.fav.length && !saved.others.length;
+  const visibleIds = new Set(
+    [...saved.fav, ...saved.others].map((entry) => entry.id),
+  );
+  const visibleEntries = library.saved.filter((entry) => visibleIds.has(entry.id));
+  if (saved.recent) {
+    visibleEntries.sort((left, right) => (right.used ?? 0) - (left.used ?? 0));
+  }
+  const entriesByPayee = new Map<string, typeof visibleEntries>();
+  for (const entry of visibleEntries) {
+    const payeeId = entry.payeeId ?? entry.id;
+    const group = entriesByPayee.get(payeeId) ?? [];
+    group.push(entry);
+    entriesByPayee.set(payeeId, group);
+  }
+  if (!saved.query && !saved.filtered) {
+    for (const payee of library.payees) {
+      if (!entriesByPayee.has(payee.id)) {entriesByPayee.set(payee.id, []);}
+    }
+  }
+  const payeeRows = [...entriesByPayee].map(([payeeId, entries]) => {
+    const payee = library.payees.find((item) => item.id === payeeId);
+    const title =
+      payee?.cachedName ??
+      payee?.manualName ??
+      entries[0]?.contact ??
+      entries[0]?.name ??
+      messages.library.payeesHeading;
+    return {
+      key: payeeId,
+      title,
+      subtitle: messages.library.qrCount(entries.length),
+      avatarIcon: payee?.lookupKey ? ("Contact" as const) : undefined,
+      avatarText: payee?.lookupKey ? undefined : entryInitials(title),
+      trailingIcon: "ChevronRight" as const,
+      onPress: () => sheets.openSheet({ kind: "payee", payeeId }),
+    };
+  });
   return (
     <LibraryScreen
       brandTitle={messages.app.brand}
       scrollKey={saved.revision}
       bottomPadding={104}
       headerActions={sharedHeader}
+      attention={
+        library.unhandledScanCount
+          ? {
+              title: messages.library.unhandledScans(
+                library.unhandledScanCount,
+              ),
+              onPress: sharedHeader.onOpenRecent,
+            }
+          : undefined
+      }
       search={{
         placeholder: messages.library.searchSavedPlaceholder,
         onQueryChange: saved.setQuery,
@@ -88,11 +139,14 @@ function SavedTabScreen({
         heading:
           saved.query || saved.filtered
             ? messages.library.resultsHeading
-            : messages.library.savedHeading,
-        items: saved.others.map((entry) =>
-          toEntityRow(entry, (selected) => library.open(selected)),
-        ),
+            : messages.library.payeesHeading,
+        items: payeeRows,
         showHeadingWhenEmpty: true,
+        add: {
+          label: messages.library.addPayee,
+          onPress: () =>
+            sheets.openSheet({ kind: "payee", payeeId: "__new_payee__" }),
+        },
         sort: {
           label: saved.recent
             ? messages.library.sortRecentlyUsed
@@ -264,7 +318,7 @@ export function App() {
         };
 
   const sharedHeader = {
-    recentCount: library.queue.length,
+    recentCount: library.unhandledScanCount,
     addLabel: ios ? messages.library.addQr : undefined,
     onAdd: ios ? () => sheets.openSheet({ kind: "add" }) : undefined,
     onOpenRecent: () => sheets.openSheet({ kind: "recent" }),

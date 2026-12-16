@@ -17,7 +17,7 @@ The recognition function returns four mutually exclusive results. The separate M
 | `unsupported` | Unrelated QR or a feature we do not handle. | Name the limitation if known. Suggest using the original with the issuing app. Never navigate to scanned URLs. |
 | `invalid` | Truncated, conflicting or malformed data in a recognized format, or wrong checksum. | “We couldn't read a complete payment code. Try another image or ask for the original.” No repair or manual bypass. |
 
-A photo with no decode is a capture failure before this contract. Don't treat a network failure or denied camera as a bad QR. An older record that fails a newer check remains deletable and labelled unavailable. Never change its encoded contents during migration.
+A photo with no decode is a capture failure before this contract. Don't treat a network failure or denied camera as a bad QR. An older saved record that fails a newer check remains deletable and labelled unavailable. Revalidation and app updates must never change the encoded contents.
 
 ## Exact parsing sequence
 

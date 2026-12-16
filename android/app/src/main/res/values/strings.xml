@@ -1,3 +1,4 @@
 <resources>
   <string name="app_name">QRNow</string>
+  <string name="connected_apps_account">QRNow</string>
 </resources>

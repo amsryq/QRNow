@@ -5,10 +5,12 @@ import type { LibraryController } from "../../state/useLibrary";
 import type { FilterState } from "../../state/useSearch";
 import type { ActiveSheet, SheetState } from "../../state/useSheet";
 import { BottomSheet } from "../primitives/BottomSheet";
-import { EntityList } from "../primitives/Collection";
 import { Action, Label, ListGroup } from "../primitives/kit";
-import { toEntityRow } from "../presenters/entry";
 import { EntrySheet } from "./EntrySheet";
+import { PayeeSheet, NewPayeeSheet } from "./PayeeSheet";
+import { RecentScans } from "./RecentScans";
+
+const NEW_PAYEE_ID = "__new_payee__";
 
 export type FilterSheetConfig = FilterState & {
   groups: ReadonlyArray<string>;
@@ -42,13 +44,22 @@ function resolveSheetTitle(
     }
     return messages.sheets.titles[sheet.mode];
   }
+  if (sheet.kind === "payee") {
+    if (sheet.payeeId === NEW_PAYEE_ID) {return messages.sheets.titles.newPayee;}
+    const payee = library.payees.find((item) => item.id === sheet.payeeId);
+    return (
+      payee?.cachedName ??
+      payee?.manualName ??
+      messages.sheets.titles.payee
+    );
+  }
   return messages.sheets.titles[sheet.kind];
 }
 
 function resolveContentKey(sheet: ActiveSheet): string {
-  return sheet.kind === "entry"
-    ? `${sheet.mode}:${sheet.entry.id}`
-    : sheet.kind;
+  if (sheet.kind === "entry") {return `${sheet.mode}:${sheet.entry.id}`;}
+  if (sheet.kind === "payee") {return `${sheet.kind}:${sheet.payeeId}`;}
+  return sheet.kind;
 }
 
 export function AppSheet({
@@ -127,23 +138,17 @@ function SheetBody({
         </ListGroup>
       );
     case "recent":
-      return (
-        <>
-          {library.queue.length ? (
-            <EntityList
-              items={library.queue.map((entry) =>
-                toEntityRow(entry, (selected) => library.open(selected)),
-              )}
-            />
-          ) : (
-            <Label muted>{messages.sheets.recent.empty}</Label>
-          )}
-          <Action
-            variant="primary"
-            label={messages.sheets.recent.addQr}
-            on={() => openSheet({ kind: "add" })}
-          />
-        </>
+      return <RecentScans library={library} openSheet={openSheet} />;
+    case "payee":
+      return sheet.payeeId === NEW_PAYEE_ID ? (
+        <NewPayeeSheet library={library} openSheet={openSheet} tell={tell} />
+      ) : (
+        <PayeeSheet
+          payeeId={sheet.payeeId}
+          library={library}
+          openSheet={openSheet}
+          tell={tell}
+        />
       );
     case "sort":
       return (

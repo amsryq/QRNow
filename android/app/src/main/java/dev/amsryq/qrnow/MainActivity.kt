@@ -17,10 +17,17 @@ class MainActivity : ReactActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    ConnectedApps.capture(intent)
     supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
     super.onCreate(savedInstanceState)
     val app = applicationContext
     qrIO.execute { Gallery.expire(app) }
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    ConnectedApps.capture(intent)
   }
 
   override fun getMainComponentName() = "QRNow"

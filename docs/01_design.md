@@ -47,7 +47,8 @@ Use bundled SVG Image assets and local font files registered for each weight
 (or system fonts with the same hierarchy). Use bundled outline SVGs, a native
 TextInput, scrolling list, native bottom sheets and safe area insets. Keep dismissal,
 focus return and reduced motion behavior. All recipients, bank actions and QR
-images are examples. The appearance preference and recent scan queue persist.
+images are examples. The appearance preference, saved library and scan history
+persist locally. Each scan has its own history event and resolution status.
 
 ## Appearance and bank icons
 

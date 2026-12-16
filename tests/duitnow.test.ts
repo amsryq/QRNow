@@ -20,7 +20,12 @@ for (const fixture of [...cases, ...variations]) {
     const { raw, verdict } = fixture;
     const code = recognize(raw);
     expect<string>(code.verdict).toBe(verdict);
-    const expected = "expected" in fixture ? fixture.expected : {};
+    const expected =
+      "expected" in fixture &&
+      typeof fixture.expected === "object" &&
+      fixture.expected !== null
+        ? fixture.expected
+        : {};
     const info = inspect(raw);
     if ("relatedTo" in expected) {
       const other = inspect(

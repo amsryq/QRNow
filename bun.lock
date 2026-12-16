@@ -6,6 +6,7 @@
       "name": "qrnow",
       "dependencies": {
         "@lodev09/react-native-true-sheet": "4.2.2",
+        "@op-engineering/op-sqlite": "^19.0.8",
         "@react-navigation/bottom-tabs": "^7",
         "@react-navigation/native": "^7",
         "@react-navigation/native-stack": "^7",
@@ -357,6 +358,8 @@
     "@nodelib/fs.stat": ["@nodelib/fs.stat@2.0.5", "", {}, "sha512-RkhPPp2zrqDAQA/2jNhnztcPAlv64XdhIp7a7454A5ovI7Bukxgt7MX7udwAu3zg1DcpPU0rz3VV1SeaqvY4+A=="],
 
     "@nodelib/fs.walk": ["@nodelib/fs.walk@1.2.8", "", { "dependencies": { "@nodelib/fs.scandir": "2.1.5", "fastq": "^1.6.0" } }, "sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg=="],
+
+    "@op-engineering/op-sqlite": ["@op-engineering/op-sqlite@19.0.8", "", { "peerDependencies": { "@sqlite.org/sqlite-wasm": "*", "react": "*", "react-native": "*" }, "optionalPeers": ["@sqlite.org/sqlite-wasm"] }, "sha512-MhY35JvIZedvaZe3UnguOSn9R0qqsCYeHv16/oMkRbonMxqEKY8lbm1IDP+mZ9dOPKTxzLQg2jvAzhDjXmgu8g=="],
 
     "@oxlint/binding-android-arm-eabi": ["@oxlint/binding-android-arm-eabi@1.97.0", "", { "os": "android", "cpu": "arm" }, "sha512-5uklqjkask/3kyCF7I3rVFm2BcjaytqwDIjGRU1uuW3FrpC5/xrXcY5hsrT8fIfr4IihBU2JBUkVn3fGFDtSTg=="],
 

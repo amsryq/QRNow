@@ -90,6 +90,14 @@ export function createMessages(isMalay: boolean) {
       emptySaved: "Add your first QR to find it here.",
       noMatches: "No matches",
       clearSearch: "Clear search and filters",
+      payeesHeading: t("Payees", "Penerima"),
+      addPayee: t("New payee", "Penerima baharu"),
+      qrCount: (count: number) =>
+        isMalay ? `${count} kod QR` : `${count} QR${count === 1 ? "" : "s"}`,
+      unhandledScans: (count: number) =>
+        isMalay
+          ? `${count} imbasan perlu disemak`
+          : `${count} scan${count === 1 ? "" : "s"} need review`,
       savedToast: "Saved to library",
       updatedToast: "Changes saved",
       removedToast: "Removed from library",
@@ -110,6 +118,8 @@ export function createMessages(isMalay: boolean) {
       titles: {
         add: "Add QR",
         recent: "Recent scans",
+        payee: t("Payee", "Penerima"),
+        newPayee: t("New payee", "Penerima baharu"),
         sort: "Sort by",
         filters: "Filters",
         details: "QR details",
@@ -128,9 +138,46 @@ export function createMessages(isMalay: boolean) {
         choosePhoto: t("Choose photo", "Pilih foto"),
       },
       recent: {
-        empty:
-          "No recent scans. Choose “Keep in recent scans” to review a QR later.",
+        empty: t(
+          "No scans yet. Scanned codes and their status appear here.",
+          "Belum ada imbasan. Kod yang diimbas dan statusnya akan dipaparkan di sini.",
+        ),
         addQr: "Add QR",
+        loadMore: t("Load older scans", "Muatkan imbasan lama"),
+        save: t("Save to library", "Simpan ke pustaka"),
+        dismiss: t("Dismiss", "Tolak"),
+        status: {
+          UNHANDLED: t("Needs review", "Perlu disemak"),
+          SAVED: t("Saved", "Disimpan"),
+          DISMISSED: t("Dismissed", "Ditolak"),
+        } as const,
+        unknown: t("QR code", "Kod QR"),
+        payeePrefix: t("Payee · ", "Penerima · "),
+      },
+      payee: {
+        empty: t(
+          "This payee has no saved QR codes yet.",
+          "Penerima ini belum mempunyai kod QR tersimpan.",
+        ),
+        nameLabel: t("Private payee name", "Nama peribadi penerima"),
+        saveName: t("Save name", "Simpan nama"),
+        linkContact: t("Link phone contact", "Pautkan kenalan telefon"),
+        unlinkContact: t("Unlink contact", "Nyahpaut kenalan"),
+        linkedContact: t("Phone contact", "Kenalan telefon"),
+        connectedApps: t(
+          "Connected Apps can open this payee and its QR codes.",
+          "Aplikasi Bersambung boleh membuka penerima ini dan kod QRnya.",
+        ),
+        openedFromConnectedApp: t(
+          "Opened from Connected Apps",
+          "Dibuka daripada Aplikasi Bersambung",
+        ),
+        qrCodes: t("QR codes", "Kod QR"),
+        blankName: t("Enter a payee name", "Masukkan nama penerima"),
+        contactFailed: t("Could not open contacts", "Kenalan tidak dapat dibuka"),
+        tagsPrefix: t("Categories · ", "Kategori · "),
+        keywordsPrefix: t("Keywords · ", "Kata kunci · "),
+        notePrefix: t("Private note · ", "Nota peribadi · "),
       },
       sort: {
         newest: "Newest",
@@ -168,21 +215,22 @@ export function createMessages(isMalay: boolean) {
         bankPickerTitle: "Open your bank app",
         handoffDisclaimer:
           "Choose the newest QRNow image in MAE. Verify the recipient and amount. The gallery copy may sync to the cloud. Removal is scheduled after 5 minutes and may be delayed.",
-        handoffRecentSuffix: " This QR stays in Recent scans.",
         saveToLibrary: "Save to library",
         editDetails: "Edit details",
         linkOrEditDetails: "Link contact or add details",
-        discardScan: "Discard scan",
-        keepInRecent: "Keep in recent scans",
+        managePayee: t("View payee", "Lihat penerima"),
         shareQr: "Share QR",
+        dismissScan: t("Dismiss scan", "Tolak imbasan"),
         addFavorite: "Add to favorites",
         removeFavorite: "Remove from favorites",
         privateNotePrefix: "Private note · ",
       },
       editor: {
-        linkContact: "Link phone contact",
-        unlinkContact: "Unlink contact",
-        contactsFailed: "Could not open contacts",
+        payeeHeading: t("Save under payee", "Simpan di bawah penerima"),
+        newPayee: t("Create a new payee", "Cipta penerima baharu"),
+        newPayeePlaceholder: t("Private payee name", "Nama peribadi penerima"),
+        createPayee: t("Create and assign", "Cipta dan tetapkan"),
+        noPayees: t("No saved payees yet", "Belum ada penerima tersimpan"),
         fields: {
           name: "Private nickname",
           tags: "Categories, comma separated",
@@ -208,6 +256,8 @@ export function createMessages(isMalay: boolean) {
     format: {
       currencyAmount: (amount: string) => `RM ${amount}`,
       amountFromSen: (sen: number) => `RM${(sen / 100).toFixed(2)}`,
+      timestamp: (timestamp: number) =>
+        new Date(timestamp).toLocaleString(isMalay ? "ms-MY" : "en-MY"),
     },
   };
 }

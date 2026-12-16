@@ -26,6 +26,10 @@ export type LibraryScreenProps = {
     title: string;
     subtitle: string;
   };
+  attention?: {
+    title: string;
+    onPress: () => void;
+  };
   search: {
     placeholder: string;
     onQueryChange: (text: string) => void;
@@ -45,6 +49,10 @@ export type LibraryScreenProps = {
     items: Array<EntityRowData>;
     showHeadingWhenEmpty?: boolean;
     sort?: {
+      label: string;
+      onPress: () => void;
+    };
+    add?: {
       label: string;
       onPress: () => void;
     };
@@ -182,6 +190,7 @@ export function LibraryScreen({
   bottomPadding,
   headerActions,
   banner,
+  attention,
   search,
   favorites,
   list,
@@ -197,7 +206,9 @@ export function LibraryScreen({
   );
   const hasFavorites = Boolean(favorites && favorites.items.length > 0);
   const showListHeading =
-    list.items.length > 0 || (!hasFavorites && list.showHeadingWhenEmpty);
+    list.items.length > 0 ||
+    Boolean(list.add) ||
+    (!hasFavorites && list.showHeadingWhenEmpty);
 
   return (
     <View
@@ -223,6 +234,14 @@ export function LibraryScreen({
         renderItem={renderItem}
         ListHeaderComponent={
           <>
+            {attention && (
+              <Action
+                variant="primary"
+                icon="History"
+                label={attention.title}
+                on={attention.onPress}
+              />
+            )}
             <SearchSection banner={banner} search={search} />
             {favorites && hasFavorites && (
               <TileShelf title={favorites.title} items={favorites.items} />
@@ -237,6 +256,17 @@ export function LibraryScreen({
                     <Glyph name="ArrowDownUp" size={16} />
                     <Label muted font="meta">
                       {list.sort.label}
+                    </Label>
+                  </Tap>
+                )}
+                {list.add && (
+                  <Tap
+                    on={list.add.onPress}
+                    style={{ ...row, minHeight: 44, gap: 4 }}
+                  >
+                    <Glyph name="Plus" size={16} color={c.blue} />
+                    <Label color={c.blue} font="meta">
+                      {list.add.label}
                     </Label>
                   </Tap>
                 )}

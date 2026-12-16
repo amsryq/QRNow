@@ -5,7 +5,7 @@ import type { ScanHistoryEvent } from "../../storage/libraryDatabase";
 import { useMessages } from "../../theme/Localization";
 import type { LibraryController } from "../../state/useLibrary";
 import type { ActiveSheet } from "../../state/useSheet";
-import { Action, Label, ListGroup, Tap, useColors } from "../primitives/kit";
+import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
 
 const PAGE_SIZE = 100;
 
@@ -32,14 +32,16 @@ function HistoryRow({
   return (
     <View
       style={{
-        paddingHorizontal: 16,
+        flexDirection: stashed ? "row" : "column",
+        alignItems: stashed ? "center" : undefined,
+        paddingHorizontal: stashed ? 12 : 16,
         backgroundColor:
           !stashed && event.status === "UNHANDLED" ? colors.selected : colors.surface,
       }}
     >
       <Tap
         on={() => library.openHistoryEvent(event)}
-        style={{ gap: 4, paddingVertical: 14 }}
+        style={{ gap: 4, paddingVertical: 14, flex: stashed ? 1 : undefined }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Label grow font="item">
@@ -64,7 +66,40 @@ function HistoryRow({
             .join(" · ")}
         </Label>
       </Tap>
-      {event.status === "UNHANDLED" && (
+      {stashed && event.status === "UNHANDLED" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8 }}>
+          {code.verdict === "eligible" && (
+            <Tap
+              accessibilityLabel={messages.sheets.recent.save}
+              on={() => library.saveScan(event)}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: colors.fill,
+              }}
+            >
+              <Glyph name="Bookmark" color={colors.onFill} size={19} />
+            </Tap>
+          )}
+          <Tap
+            accessibilityLabel={messages.sheets.recent.dismiss}
+            on={() => library.dismissScan(event.id, false)}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.selected,
+            }}
+          >
+            <Glyph name="X" color={colors.secondary} size={19} />
+          </Tap>
+        </View>
+      ) : event.status === "UNHANDLED" && (
         <View
           style={{
             flexDirection: "row",
@@ -131,7 +166,11 @@ export function Stashes({
 }) {
   const messages = useMessages();
   const copy = messages.sheets.stashes;
-  const pending = library.history.filter((event) => event.status === "UNHANDLED");
+  const pending = [...new Map(
+    library.history
+      .filter((event) => event.status === "UNHANDLED")
+      .map((event) => [event.payload, event]),
+  ).values()];
   const { loading, loadMore } = useScanPages(library);
 
   return (

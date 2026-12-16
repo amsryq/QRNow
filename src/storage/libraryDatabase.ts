@@ -217,7 +217,7 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
     countUnhandledScans: () =>
       transaction(async (tx) => {
         const { rows } = await tx.execute(
-          "SELECT COUNT(*) AS count FROM scan_history WHERE status = 'UNHANDLED'",
+          "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
         );
         return numberValue(rows[0]?.count);
       }),
@@ -250,10 +250,10 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
         await upsertPayee(tx, payee);
         const saved = await upsertQrEntry(tx, entry, payee);
         const changed = await tx.execute(
-          "UPDATE scan_history SET status = 'SAVED', payee_id = ? WHERE id = ? AND status = 'UNHANDLED'",
-          [payee.id, scanId],
+          "UPDATE scan_history SET status = 'SAVED', payee_id = ? WHERE payload = ? AND status = 'UNHANDLED'",
+          [payee.id, event.payload],
         );
-        if (changed.rowsAffected !== 1)
+        if (changed.rowsAffected < 1)
           {throw new Error("scan_already_resolved");}
         return saved;
       }),
@@ -320,9 +320,11 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
 
     dismissScan: (scanId) =>
       transaction(async (tx) => {
+        const event = await selectScan(tx, scanId);
+        if (!event || event.status !== "UNHANDLED") {return false;}
         const result = await tx.execute(
-          "UPDATE scan_history SET status = 'DISMISSED' WHERE id = ? AND status = 'UNHANDLED'",
-          [scanId],
+          "UPDATE scan_history SET status = 'DISMISSED' WHERE payload = ? AND status = 'UNHANDLED'",
+          [event.payload],
         );
         return result.rowsAffected === 1;
       }),

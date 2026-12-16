@@ -136,7 +136,7 @@ function SavedTabScreen({
               title: messages.library.unhandledScans(
                 library.unhandledScanCount,
               ),
-              onPress: () => sheets.openSheet({ kind: "stashes" }),
+              onPress: sheets.resumeStashes,
             }
           : undefined
       }

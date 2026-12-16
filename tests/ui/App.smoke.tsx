@@ -45,7 +45,7 @@ jest.mock("../../src/storage/libraryDatabase", () => ({
     readPayees: jest.fn(async () => mockSaved.slice(0, 1).map((entry) => entry.payee)),
     readScanHistory: jest.fn(async () => mockPending ? [
       ...Array.from({ length: mockPending }, (_, id) => ({
-        id, payload: mockCases[0].raw, timestamp: 1000, payeeId: null, status: "UNHANDLED",
+        id, payload: mockCases[id % mockCases.length].raw, timestamp: 1000, payeeId: null, status: "UNHANDLED",
       })),
       ...["SAVED", "DISMISSED"].map((status, i) => ({
         id: i + 10, payload: mockCases[0].raw, timestamp: 500, payeeId: null, status,
@@ -103,7 +103,11 @@ test.each([0, 1])("resumes only pending QRs with %i pending at startup", async (
     });
     const stashes = screen.root.findByType(Stashes);
     const labels = stashes.findAllByType(Label).map((node) => propsOf(node, Label).children);
-    expect(labels.filter((label) => label === "Save to library")).toHaveLength(2);
+    expect(
+      stashes.findAllByType(Tap).filter(
+        (node) => node.props.accessibilityLabel === "Save to library",
+      ),
+    ).toHaveLength(2);
     expect(labels).not.toContain("Saved");
     expect(labels).not.toContain("Dismissed");
     expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);

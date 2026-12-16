@@ -1,3 +1,4 @@
+import { details } from "./domain/library";
 import { useEffect, useMemo, useState } from "react";
 import {
   BottomTabBar,
@@ -82,10 +83,9 @@ function SavedTabScreen({
     group.push(entry);
     entriesByPayee.set(payeeId, group);
   }
-  if (!saved.query && !saved.filtered) {
-    for (const payee of library.payees) {
-      if (!entriesByPayee.has(payee.id)) {entriesByPayee.set(payee.id, []);}
-    }
+  const nameCounts = new Map<string, number>();
+  for (const entry of library.saved) {
+    nameCounts.set(entry.name, (nameCounts.get(entry.name) ?? 0) + 1);
   }
   const payeeRows = [...entriesByPayee].map(([payeeId, entries]) => {
     const payee = library.payees.find((item) => item.id === payeeId);
@@ -95,6 +95,23 @@ function SavedTabScreen({
       entries[0]?.contact ??
       entries[0]?.name ??
       messages.library.payeesHeading;
+    const single = entries.length === 1 ? entries[0] : undefined;
+    if (single) {
+      const row = toEntityRow(single, library.open);
+      const { code, subtitle } = details(single);
+      const duplicate = (nameCounts.get(single.name) ?? 0) > 1;
+      return {
+        ...row,
+        title,
+        subtitle: [
+          single.name !== title && single.name,
+          subtitle,
+          duplicate && code && `QR #${code.raw.slice(-4)}`,
+        ].filter(Boolean).join(" · "),
+        avatarText: entryInitials(title),
+        avatarIcon: payee?.lookupKey ? ("Contact" as const) : row.avatarIcon,
+      };
+    }
     return {
       key: payeeId,
       title,
@@ -141,12 +158,6 @@ function SavedTabScreen({
             ? messages.library.resultsHeading
             : messages.library.payeesHeading,
         items: payeeRows,
-        showHeadingWhenEmpty: true,
-        add: {
-          label: messages.library.addPayee,
-          onPress: () =>
-            sheets.openSheet({ kind: "payee", payeeId: "__new_payee__" }),
-        },
         sort: {
           label: saved.recent
             ? messages.library.sortRecentlyUsed

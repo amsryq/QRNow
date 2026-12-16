@@ -14,63 +14,24 @@ export function Editor({
   saved,
   library,
   save,
-  tell,
 }: {
   item: Entry;
   saved: boolean;
   library: LibraryController;
   save: (item: Entry, payeeId?: string) => void;
-  tell: (s: string) => void;
 }) {
   const [editedEntry, setEditedEntry] = useState(item);
   const [payeeId, setPayeeId] = useState(item.payeeId ?? "");
-  const [newPayeeName, setNewPayeeName] = useState("");
+  const [choosing, setChoosing] = useState(false);
+  const selected = library.payees.find((p) => p.id === payeeId);
   const messages = useMessages();
   const { code, subtitle } = details(item);
 
-  async function createPayee() {
-    const name = newPayeeName.trim();
-    if (!name) {
-      tell(messages.sheets.payee.blankName);
-      return;
-    }
-    const payee = await library.createPayee(name);
-    if (payee) {
-      setPayeeId(payee.id);
-      setEditedEntry((current) => ({ ...current, payeeId: payee.id }));
-      setNewPayeeName("");
-    }
-  }
-
   return (
     <>
-      <Label muted>{(code?.qrName ?? item.name) + " / " + subtitle}</Label>
-      <Label font="name">{messages.sheets.editor.payeeHeading}</Label>
-      {library.payees.length ? (
-        <ListGroup>
-          {library.payees.map((payee) => (
-            <Action
-              key={payee.id}
-              label={payee.cachedName ?? payee.manualName}
-              selected={payeeId === payee.id}
-              on={() => setPayeeId(payee.id)}
-            />
-          ))}
-        </ListGroup>
-      ) : (
-        <Label muted>{messages.sheets.editor.noPayees}</Label>
-      )}
-      <Label muted>{messages.sheets.editor.newPayee}</Label>
-      <TextField
-        placeholder={messages.sheets.editor.newPayeePlaceholder}
-        onChangeText={setNewPayeeName}
-      />
-      <Action
-        label={messages.sheets.editor.createPayee}
-        on={() => void createPayee()}
-      />
+      <Label muted>{(code?.qrName ?? item.name) + " · " + subtitle}</Label>
       {EDITABLE_KEYS.map((key) => (
-        <View key={key} style={{ gap: 5, marginTop: 12 }}>
+        <View key={key} style={{ gap: 5, marginTop: 4 }}>
           <Label>{messages.sheets.editor.fields[key]}</Label>
           <TextField
             defaultValue={editedEntry[key]}
@@ -80,6 +41,33 @@ export function Editor({
           />
         </View>
       ))}
+      {library.payees.some((p) => p.id !== item.payeeId) && (
+        <>
+          <Action
+            icon="Contact"
+            label={
+              selected && selected.id !== item.payeeId
+                ? (selected.cachedName ?? selected.manualName)
+                : messages.sheets.editor.payeeHeading
+            }
+            on={() => setChoosing(!choosing)}
+          />
+          {choosing && (
+            <ListGroup>
+              {library.payees.map((p) => (
+                <Action
+                  key={p.id}
+                  label={p.cachedName ?? p.manualName}
+                  selected={payeeId === p.id}
+                  on={() =>
+                    setPayeeId(payeeId === p.id ? (item.payeeId ?? "") : p.id)
+                  }
+                />
+              ))}
+            </ListGroup>
+          )}
+        </>
+      )}
       <Action
         variant="primary"
         label={
@@ -101,4 +89,3 @@ export function Editor({
     </>
   );
 }
-

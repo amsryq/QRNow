@@ -91,7 +91,6 @@ export function createMessages(isMalay: boolean) {
       noMatches: "No matches",
       clearSearch: "Clear search and filters",
       payeesHeading: t("Payees", "Penerima"),
-      addPayee: t("New payee", "Penerima baharu"),
       qrCount: (count: number) =>
         isMalay ? `${count} kod QR` : `${count} QR${count === 1 ? "" : "s"}`,
       unhandledScans: (count: number) =>
@@ -119,7 +118,6 @@ export function createMessages(isMalay: boolean) {
         add: "Add QR",
         recent: "Recent scans",
         payee: t("Payee", "Penerima"),
-        newPayee: t("New payee", "Penerima baharu"),
         sort: "Sort by",
         filters: "Filters",
         details: "QR details",
@@ -152,22 +150,17 @@ export function createMessages(isMalay: boolean) {
           DISMISSED: t("Dismissed", "Ditolak"),
         } as const,
         unknown: t("QR code", "Kod QR"),
-        payeePrefix: t("Payee · ", "Penerima · "),
       },
       payee: {
         empty: t(
           "This payee has no saved QR codes yet.",
           "Penerima ini belum mempunyai kod QR tersimpan.",
         ),
-        nameLabel: t("Private payee name", "Nama peribadi penerima"),
+        nameLabel: t("Rename payee", "Namakan semula penerima"),
         saveName: t("Save name", "Simpan nama"),
         linkContact: t("Link phone contact", "Pautkan kenalan telefon"),
         unlinkContact: t("Unlink contact", "Nyahpaut kenalan"),
         linkedContact: t("Phone contact", "Kenalan telefon"),
-        connectedApps: t(
-          "Connected Apps can open this payee and its QR codes.",
-          "Aplikasi Bersambung boleh membuka penerima ini dan kod QRnya.",
-        ),
         openedFromConnectedApp: t(
           "Opened from Connected Apps",
           "Dibuka daripada Aplikasi Bersambung",
@@ -226,11 +219,7 @@ export function createMessages(isMalay: boolean) {
         privateNotePrefix: "Private note · ",
       },
       editor: {
-        payeeHeading: t("Save under payee", "Simpan di bawah penerima"),
-        newPayee: t("Create a new payee", "Cipta penerima baharu"),
-        newPayeePlaceholder: t("Private payee name", "Nama peribadi penerima"),
-        createPayee: t("Create and assign", "Cipta dan tetapkan"),
-        noPayees: t("No saved payees yet", "Belum ada penerima tersimpan"),
+        payeeHeading: t("Group with a saved payee", "Simpan di bawah penerima"),
         fields: {
           name: "Private nickname",
           tags: "Categories, comma separated",

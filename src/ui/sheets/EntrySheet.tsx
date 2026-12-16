@@ -186,7 +186,7 @@ function EligibleCodeView({
 
   return (
     <>
-      {item.contact && (
+      {item.contactId && item.contact && (
         <Label muted>{messages.sheets.entry.linkedPrefix + item.contact}</Label>
       )}
       {linked.length > 1 && (
@@ -328,7 +328,6 @@ export function EntrySheet({
         saved={isSaved}
         library={library}
         save={library.save}
-        tell={tell}
       />
     );
   }

@@ -36,11 +36,6 @@ export type LibraryDatabase = {
   readPayees: () => Promise<Array<Payee>>;
   readPayee: (payeeId: string) => Promise<Payee | null>;
   readPayeeByLookupKey: (lookupKey: string) => Promise<Payee | null>;
-  createPayee: (
-    manualName: string,
-    lookupKey?: string | null,
-    cachedName?: string | null,
-  ) => Promise<Payee>;
   savePayee: (payee: Payee) => Promise<Payee>;
   updatePayeeContactCache: (
     payeeId: string,
@@ -126,6 +121,14 @@ const SCHEMA = [
 ] as const;
 
 /** Opens one SQLCipher connection for the process; native Keystore code supplies the key. */
+export function draftPayee(
+  manualName: string,
+  lookupKey: string | null = null,
+  cachedName: string | null = null,
+): Payee {
+  return { id: createId("payee"), manualName, lookupKey, cachedName };
+}
+
 export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
   if (!encryptionKey) {throw new Error("storage_key_missing");}
   if (!isSQLCipher()) {throw new Error("sqlcipher_unavailable");}
@@ -172,21 +175,9 @@ export function createLibraryDatabase(encryptionKey: string): LibraryDatabase {
     readPayeeByLookupKey: (lookupKey) =>
       transaction((tx) => selectPayeeByLookupKey(tx, lookupKey)),
 
-    createPayee: (manualName, lookupKey = null, cachedName = null) => {
-      const payee: Payee = {
-        id: createId("payee"),
-        manualName,
-        lookupKey: normalizeLookupKey(lookupKey),
-        cachedName,
-      };
-      return transaction(async (tx) => {
-        await upsertPayee(tx, payee);
-        return payee;
-      });
-    },
-
     savePayee: (payee) =>
       transaction(async (tx) => {
+        if (!(await selectPayee(tx, payee.id))) {throw new Error("payee_not_found");}
         await upsertPayee(tx, payee);
         return { ...payee, lookupKey: normalizeLookupKey(payee.lookupKey) };
       }),
@@ -366,6 +357,9 @@ async function initialize(db: DB): Promise<void> {
   }
   await db.transaction(async (tx) => {
     for (const sql of SCHEMA) {await tx.execute(sql);}
+    await tx.execute(
+      "DELETE FROM payees WHERE NOT EXISTS (SELECT 1 FROM qr_entries WHERE payee_id = payees.id)",
+    );
     await tx.execute(
       "INSERT OR IGNORE INTO library_settings (key, value) VALUES ('theme', 'System')",
     );

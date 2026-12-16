@@ -52,10 +52,6 @@ export type LibraryScreenProps = {
       label: string;
       onPress: () => void;
     };
-    add?: {
-      label: string;
-      onPress: () => void;
-    };
   };
   emptyState?: {
     message: string;
@@ -126,7 +122,7 @@ function SearchSection({
       <TextField
         placeholder={search.placeholder}
         onChangeText={search.onQueryChange}
-        marginBottom={24}
+        marginBottom={12}
         leading={<Glyph name="Search" />}
         trailing={
           <Tap
@@ -207,7 +203,6 @@ export function LibraryScreen({
   const hasFavorites = Boolean(favorites && favorites.items.length > 0);
   const showListHeading =
     list.items.length > 0 ||
-    Boolean(list.add) ||
     (!hasFavorites && list.showHeadingWhenEmpty);
 
   return (
@@ -256,17 +251,6 @@ export function LibraryScreen({
                     <Glyph name="ArrowDownUp" size={16} />
                     <Label muted font="meta">
                       {list.sort.label}
-                    </Label>
-                  </Tap>
-                )}
-                {list.add && (
-                  <Tap
-                    on={list.add.onPress}
-                    style={{ ...row, minHeight: 44, gap: 4 }}
-                  >
-                    <Glyph name="Plus" size={16} color={c.blue} />
-                    <Label color={c.blue} font="meta">
-                      {list.add.label}
                     </Label>
                   </Tap>
                 )}

@@ -4,7 +4,7 @@ import type { AppMessages } from "../theme/messages";
 import { eligibility, handoff } from "../domain/duitnow/eligibility";
 import { findSavedEntry, isValidListingUrl, resolveOpenMode } from "../domain/library";
 import type { Entry, ThemePreference } from "../domain/library";
-import { createLibraryDatabase } from "../storage/libraryDatabase";
+import { createLibraryDatabase, draftPayee } from "../storage/libraryDatabase";
 import type {
   LibraryDatabase,
   LibraryQrEntry,
@@ -422,13 +422,13 @@ export function useLibrary(
         }
         const linked = await store.readPayeeByLookupKey(lookupKey);
         if (linked) {return linked;}
-        return store.createPayee(
+        return draftPayee(
           item.contact?.trim() || item.name.trim() || "Payee",
           lookupKey,
           item.contact?.trim() || null,
         );
       }
-      return store.createPayee(item.contact?.trim() || item.name.trim() || "Payee");
+      return draftPayee(item.contact?.trim() || item.name.trim() || "Payee");
     },
     [platform, requireDatabase],
   );
@@ -688,26 +688,6 @@ export function useLibrary(
     });
   }
 
-  function createPayee(
-    name: string,
-    lookupKey?: string | null,
-    cachedName?: string | null,
-  ): Promise<Payee | null> {
-    return run(async () => {
-      const store = requireDatabase();
-      const normalizedKey = lookupKey?.trim() || null;
-      if (normalizedKey && !(await platform.hasContactsPermission())) {
-        if (!(await platform.requestContactsPermission())) {
-          throw new Error("contacts_permission_denied");
-        }
-      }
-      const created = await store.createPayee(name, normalizedKey, cachedName);
-      await refreshAll();
-      await syncConnectedApps(undefined, Boolean(normalizedKey));
-      return created;
-    }).then((payee) => payee ?? null);
-  }
-
   function updatePayee(payee: Payee) {
     void run(async () => {
       const store = requireDatabase();
@@ -785,7 +765,6 @@ export function useLibrary(
     remove,
     openBank,
     setTheme,
-    createPayee,
     updatePayee,
     reassignPayee,
     linkPayee,

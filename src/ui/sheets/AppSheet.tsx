@@ -7,10 +7,9 @@ import type { ActiveSheet, SheetState } from "../../state/useSheet";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { Action, Label, ListGroup } from "../primitives/kit";
 import { EntrySheet } from "./EntrySheet";
-import { PayeeSheet, NewPayeeSheet } from "./PayeeSheet";
+import { PayeeSheet } from "./PayeeSheet";
 import { RecentScans } from "./RecentScans";
 
-const NEW_PAYEE_ID = "__new_payee__";
 
 export type FilterSheetConfig = FilterState & {
   groups: ReadonlyArray<string>;
@@ -45,7 +44,6 @@ function resolveSheetTitle(
     return messages.sheets.titles[sheet.mode];
   }
   if (sheet.kind === "payee") {
-    if (sheet.payeeId === NEW_PAYEE_ID) {return messages.sheets.titles.newPayee;}
     const payee = library.payees.find((item) => item.id === sheet.payeeId);
     return (
       payee?.cachedName ??
@@ -140,13 +138,10 @@ function SheetBody({
     case "recent":
       return <RecentScans library={library} openSheet={openSheet} />;
     case "payee":
-      return sheet.payeeId === NEW_PAYEE_ID ? (
-        <NewPayeeSheet library={library} openSheet={openSheet} tell={tell} />
-      ) : (
+      return (
         <PayeeSheet
           payeeId={sheet.payeeId}
           library={library}
-          openSheet={openSheet}
           tell={tell}
         />
       );

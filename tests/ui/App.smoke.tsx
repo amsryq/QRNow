@@ -7,6 +7,9 @@ const { tools } = jest.requireMock<{
   tools: { getStorageKey: jest.Mock; pick: jest.Mock };
 }>("../../src/platform/tools");
 
+jest.mock("react-native-back-gesture", () => ({
+  BackGestureProvider: ({ children }: React.PropsWithChildren) => children,
+}));
 jest.mock("@lodev09/react-native-true-sheet", () =>
   jest.requireActual<{ TrueSheet: unknown }>(
     "@lodev09/react-native-true-sheet/mock",
@@ -46,6 +49,7 @@ test("opens the import sheet without requesting photo access", async () => {
   });
   try {
     expect(tools.getStorageKey).toHaveBeenCalledTimes(1);
+    expect(screen.root.findAllByProps({ children: "New payee" })).toHaveLength(0);
     const add = screen.root.findByType(FloatingButton);
     expect(add.props.accessibilityLabel).toBe("Add QR");
     const on: unknown = add.props.on;

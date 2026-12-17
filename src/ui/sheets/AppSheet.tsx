@@ -1,3 +1,4 @@
+import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
 import type { ActiveSheet } from "../../app/sheetState";
 import { formatQrTag } from "../../domain/duitnow";
@@ -85,6 +86,8 @@ function resolveSheetTitle(
       const payee = payees.find((item) => item.id === sheet.payeeId);
       return payee ? payeeDisplayName(payee) : messages.sheets.titles.payee;
     }
+    case "scanner":
+      return messages.sheets.add.scanCamera;
     case "add":
     case "recent":
     case "stashes":
@@ -104,6 +107,7 @@ function resolveContentKey(sheet: ActiveSheet): string {
       return `listing:${sheet.listing.id}`;
     case "payee":
       return `${sheet.kind}:${sheet.payeeId}:${Boolean(sheet.editing)}`;
+    case "scanner":
     case "add":
     case "recent":
     case "stashes":
@@ -166,19 +170,15 @@ function SheetBody({
   const { engine, sheets } = useApp();
 
   switch (sheet.kind) {
+    case "scanner":
+      return sheets.closing ? null : <ScannerSheet />;
     case "add":
       return (
         <ListGroup>
           <Action
             icon="Camera"
             label={messages.sheets.add.scanCamera}
-            on={() => {
-              void engine.scan("camera").then((nextSheet) => {
-                if (nextSheet) {
-                  sheets.openSheet(nextSheet);
-                }
-              });
-            }}
+            on={() => sheets.openSheet({ kind: "scanner" })}
           />
           <Action
             icon="Image"

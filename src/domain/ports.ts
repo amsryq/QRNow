@@ -34,17 +34,17 @@ export type LibraryRepository = {
   readonly recordScan: (
     payload: string,
     timestamp?: number,
-  ) => Promise<{ readonly event: ScanEvent; readonly existingQr: SavedQr | null }>;
+  ) => Promise<{
+    readonly event: ScanEvent;
+    readonly existingQr: SavedQr | null;
+  }>;
   readonly dismissScan: (scanId: number) => Promise<number>;
   readonly resolveSavedScans: () => Promise<void>;
   readonly listScans: (
     limit?: number,
     offset?: number,
   ) => Promise<Array<ScanEvent>>;
-  readonly renamePayee: (
-    payeeId: string,
-    manualName: string,
-  ) => Promise<Payee>;
+  readonly renamePayee: (payeeId: string, manualName: string) => Promise<Payee>;
   readonly linkPayeeContact: (
     payeeId: string,
     lookupKey: string,
@@ -58,8 +58,20 @@ export type LibraryRepository = {
 export type CaptureResult =
   | { readonly kind: "captured"; readonly payload: string }
   | { readonly kind: "cancelled" }
+  | { readonly kind: "permission" }
   | { readonly kind: "multiple" }
   | { readonly kind: "failed" };
+
+export type PhotoAsset = {
+  readonly id: string;
+  readonly uri: string;
+};
+
+export type PhotoPage = {
+  readonly items: ReadonlyArray<PhotoAsset>;
+  readonly hasMore: boolean;
+  readonly nextCursor?: string;
+};
 
 export type RenderedQr = {
   readonly uri: string;
@@ -68,7 +80,11 @@ export type RenderedQr = {
 };
 
 export type QrMediaPort = {
-  readonly captureQr: (source: "camera" | "photo") => Promise<CaptureResult>;
+  readonly captureQr: () => Promise<CaptureResult>;
+  readonly ensurePhotoAccess?: () => Promise<boolean>;
+  readonly isPartialPhotoAccess?: () => Promise<boolean>;
+  readonly listPhotos?: (cursor?: string) => Promise<PhotoPage>;
+  readonly decodePhoto?: (uri: string) => Promise<CaptureResult>;
   readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr>;
   readonly openBankApp: (
     bankId: BankId,
@@ -84,6 +100,9 @@ export type ContactRecord = {
 
 export type ContactsPort = {
   readonly pickContact: () => Promise<ContactRecord | null>;
+  readonly searchContacts?: (
+    query: string,
+  ) => Promise<ReadonlyArray<ContactRecord>>;
   readonly resolveContact: (lookupKey: string) => Promise<ContactRecord | null>;
   readonly hasReadAccess: () => Promise<boolean>;
   readonly ensureReadAccess: () => Promise<boolean>;

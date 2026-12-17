@@ -19,6 +19,73 @@ type Props = {
   overlay?: ReactNode;
 };
 
+export function SheetHeader({
+  title,
+  closeLabel,
+  onClose,
+  backLabel,
+  onBack,
+}: {
+  readonly title: string;
+  readonly closeLabel: string;
+  readonly onClose: () => void;
+  readonly backLabel?: string;
+  readonly onBack?: () => void;
+}) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        ...row,
+        paddingHorizontal: 20,
+        paddingTop: 18,
+        paddingBottom: 12,
+      }}
+    >
+      {onBack && backLabel && (
+        <Tap
+          testID="sheet-back"
+          accessibilityLabel={backLabel}
+          on={onBack}
+          style={{
+            width: 48,
+            height: 48,
+            alignItems: "center",
+            justifyContent: "center",
+            marginLeft: -12,
+          }}
+        >
+          <View style={{ transform: [{ rotate: "180deg" }] }}>
+            <Glyph name="ChevronRight" size={24} color={c.ink} />
+          </View>
+        </Tap>
+      )}
+      <Label
+        font="brand"
+        style={{ fontSize: 21, lineHeight: 28 }}
+        grow
+        lines={2}
+      >
+        {title}
+      </Label>
+      <Tap
+        testID="close-sheet"
+        on={onClose}
+        accessibilityLabel={closeLabel}
+        style={{
+          width: 48,
+          height: 48,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 24,
+        }}
+      >
+        <Glyph name="X" />
+      </Tap>
+    </View>
+  );
+}
+
 export function BottomSheet({
   nested,
   onBack,
@@ -66,55 +133,13 @@ export function BottomSheet({
       scrollableRef={scroll}
       onDidDismiss={onDismiss}
       header={
-        <View
-          style={{
-            ...row,
-            paddingHorizontal: 20,
-            paddingTop: 18,
-            paddingBottom: 12,
-          }}
-        >
-          {nested && (
-            <Tap
-              testID="sheet-back"
-              accessibilityLabel={backLabel}
-              on={onBack}
-              style={{
-                width: 48,
-                height: 48,
-                alignItems: "center",
-                justifyContent: "center",
-                marginLeft: -12,
-              }}
-            >
-              <View style={{ transform: [{ rotate: "180deg" }] }}>
-                <Glyph name="ChevronRight" size={24} color={c.ink} />
-              </View>
-            </Tap>
-          )}
-          <Label
-            font="brand"
-            style={{ fontSize: 21, lineHeight: 28 }}
-            grow
-            lines={2}
-          >
-            {title}
-          </Label>
-          <Tap
-            testID="close-sheet"
-            on={onClose}
-            accessibilityLabel={closeLabel}
-            style={{
-              width: 48,
-              height: 48,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 24,
-            }}
-          >
-            <Glyph name="X" />
-          </Tap>
-        </View>
+        <SheetHeader
+          title={title}
+          closeLabel={closeLabel}
+          onClose={onClose}
+          backLabel={nested ? backLabel : undefined}
+          onBack={nested ? onBack : undefined}
+        />
       }
     >
       <ScrollView

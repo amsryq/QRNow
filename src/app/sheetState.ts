@@ -11,6 +11,7 @@ export type QrSheetView =
 export type SheetState =
   | { readonly kind: "closed" }
   | { readonly kind: "add" }
+  | { readonly kind: "scanner" }
   | { readonly kind: "recent" }
   | { readonly kind: "stashes" }
   | { readonly kind: "payee"; readonly payeeId: string; readonly editing?: boolean }
@@ -99,7 +100,12 @@ export function transition(
   return {
     ...state,
     sheet: event,
-    history: state.sheet.kind === "closed" ? [] : [...history, state.sheet],
+    history:
+      state.sheet.kind === "closed"
+        ? []
+        : state.sheet.kind === "scanner"
+          ? history
+          : [...history, state.sheet],
   };
 }
 

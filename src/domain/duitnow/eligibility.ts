@@ -1,15 +1,48 @@
 import { inspect } from "./inspection";
 import type { Inspection } from "./inspection";
 
+export type InvalidReason =
+  | "input"
+  | "structure"
+  | "checksum"
+  | "missing"
+  | "amount"
+  | "field";
+
+export type UnsupportedReason =
+  | "unrelated"
+  | "format"
+  | "network"
+  | "method"
+  | "nameLength"
+  | "bill"
+  | "cashOut"
+  | "feature"
+  | "integrity";
+
+export type BankHandoffResult =
+  | "opened"
+  | "missing_app"
+  | "unavailable"
+  | "mismatch"
+  | "storage"
+  | "pending"
+  | "launch"
+  | "cleanup";
+
+export type HandoffOutcome = BankHandoffResult | "blocked";
+
 const allowed = new Set(
   "00 01 26 26.00 26.01 26.02 26.03 26.04 52 53 54 58 59 60 61 62 62.03 62.05 62.07 63 82".split(
     " ",
   ),
 );
-function invalid(reason: string) {
+
+function invalid(reason: InvalidReason) {
   return { verdict: "invalid", reason } as const;
 }
-function unsupported(reason: string) {
+
+function unsupported(reason: UnsupportedReason) {
   return { verdict: "unsupported", reason } as const;
 }
 
@@ -123,14 +156,22 @@ export function eligibility(raw: string) {
     : { ...code, verdict: "eligible" as const };
 }
 
+export type RecognitionResult = ReturnType<typeof recognize>;
+export type QrEligibility = ReturnType<typeof eligibility>;
+export type RecognizedQr = Extract<QrEligibility, { raw: string }>;
+
 // Re-read the immutable source immediately before the only native handoff.
 export async function handoff(
   raw: string,
-  open: (exact: string) => Promise<string>,
-) {
+  open: (exact: string) => Promise<BankHandoffResult>,
+): Promise<HandoffOutcome> {
   const checked = eligibility(raw);
   if (checked.verdict !== "eligible") {
     return "blocked";
   }
   return open(checked.raw);
+}
+
+export function formatQrTag(raw: string): string {
+  return "QR #" + raw.slice(-4);
 }

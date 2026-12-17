@@ -1,0 +1,705 @@
+import { parseListingUrl, payeeDisplayName } from "../domain/model";
+import type {
+  BookmarkedListing,
+  DirectoryListing,
+  LibraryItem,
+  Payee,
+  SavedQr,
+  ScanEvent,
+  ThemePreference,
+} from "../domain/model";
+import type { LibraryRepository, SaveQrCommand } from "../domain/ports";
+import type { SqlConnection, SqlExecutor, SqlRow, SqlScalar } from "./sqlExecutor";
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS payees (
+    id TEXT PRIMARY KEY NOT NULL,
+    manual_name TEXT NOT NULL CHECK (length(trim(manual_name)) > 0),
+    lookup_key TEXT UNIQUE,
+    cached_name TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS qr_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    payee_id TEXT NOT NULL REFERENCES payees(id) ON DELETE RESTRICT,
+    payload TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    tags TEXT NOT NULL,
+    note TEXT,
+    keywords TEXT,
+    fav INTEGER CHECK (fav IS NULL OR fav IN (0, 1)),
+    used REAL,
+    kind TEXT,
+    url TEXT,
+    city TEXT,
+    position INTEGER NOT NULL DEFAULT 0
+  )`,
+  "CREATE INDEX IF NOT EXISTS qr_entries_payee_id ON qr_entries(payee_id)",
+  "CREATE INDEX IF NOT EXISTS qr_entries_position ON qr_entries(position, id)",
+  `CREATE TABLE IF NOT EXISTS scan_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payload TEXT NOT NULL,
+    timestamp INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('UNHANDLED', 'SAVED', 'DISMISSED')),
+    payee_id TEXT REFERENCES payees(id) ON DELETE SET NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS scan_history_status_timestamp ON scan_history(status, timestamp DESC, id DESC)",
+  "CREATE INDEX IF NOT EXISTS scan_history_timestamp ON scan_history(timestamp DESC, id DESC)",
+  `CREATE TABLE IF NOT EXISTS library_settings (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+  )`,
+] as const;
+
+export function createSqliteLibraryRepository(
+  connection: SqlConnection,
+): LibraryRepository {
+  const ready = initialize(connection);
+  let queue: Promise<void> = Promise.resolve();
+
+  function transaction<T>(run: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+    const next = queue.then(async () => {
+      await ready;
+      let result!: T;
+      await connection.transaction(async (tx) => {
+        result = await run(tx);
+      });
+      return result;
+    });
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  return {
+    loadSnapshot: () =>
+      transaction(async (tx) => {
+        const [theme, payees, items] = await Promise.all([
+          readTheme(tx),
+          readPrivatePayees(tx),
+          readLibraryItems(tx),
+        ]);
+        return { theme, payees, items };
+      }),
+
+    readPayees: () => transaction(readPrivatePayees),
+
+    readPayee: (payeeId) => transaction((tx) => selectPayee(tx, payeeId)),
+
+    readPayeeByLookupKey: (lookupKey) =>
+      transaction((tx) => selectPayeeByLookupKey(tx, lookupKey)),
+
+    readQrById: (qrId) => transaction((tx) => selectQrById(tx, qrId)),
+
+    readQrByPayload: (payload) =>
+      transaction((tx) => selectQrByPayload(tx, payload)),
+
+    saveQr: (command) =>
+      transaction(async (tx) => {
+        if (command.fromScanId !== undefined) {
+          const event = await selectScan(tx, command.fromScanId);
+          if (!event || event.status !== "UNHANDLED") {
+            throw new Error("scan_already_resolved");
+          }
+          if (event.payload !== command.payload) {
+            throw new Error("scan_payload_mismatch");
+          }
+        }
+        await upsertPayee(tx, command.payee);
+        if (
+          command.previousPayeeId &&
+          command.previousPayeeId !== command.payee.id
+        ) {
+          const changed = await tx.execute(
+            "UPDATE qr_entries SET payee_id = ? WHERE id = ? AND payee_id = ? AND payload = ?",
+            [
+              command.payee.id,
+              command.id,
+              command.previousPayeeId,
+              command.payload,
+            ],
+          );
+          if ((changed.rowsAffected ?? 0) !== 1) {
+            throw new Error("qr_payee_conflict");
+          }
+          await tx.execute(
+            "UPDATE scan_history SET payee_id = ? WHERE payload = ? AND status = 'SAVED'",
+            [command.payee.id, command.payload],
+          );
+          await deleteOrphanPayee(tx, command.previousPayeeId);
+        }
+        const saved = await upsertQrEntry(tx, command);
+        if (command.fromScanId !== undefined) {
+          const updated = await tx.execute(
+            "UPDATE scan_history SET status = 'SAVED', payee_id = ? WHERE payload = ? AND status = 'UNHANDLED'",
+            [command.payee.id, command.payload],
+          );
+          if ((updated.rowsAffected ?? 0) < 1) {
+            throw new Error("scan_already_resolved");
+          }
+        }
+        return saved;
+      }),
+
+    saveBookmark: (listing) =>
+      transaction((tx) => upsertBookmark(tx, listing)),
+
+    setFavorite: (itemId, favorite) =>
+      transaction(async (tx) => {
+        const result = await tx.execute(
+          "UPDATE qr_entries SET fav = ? WHERE id = ?",
+          [favorite ? 1 : 0, itemId],
+        );
+        return (result.rowsAffected ?? 0) === 1;
+      }),
+
+    markQrUsed: (qrId, usedAt) =>
+      transaction(async (tx) => {
+        if (!Number.isFinite(usedAt)) {
+          throw new Error("qr_entry_invalid");
+        }
+        const result = await tx.execute(
+          "UPDATE qr_entries SET used = ? WHERE id = ? AND url IS NULL",
+          [usedAt, qrId],
+        );
+        return (result.rowsAffected ?? 0) === 1;
+      }),
+
+    removeItem: (itemId) =>
+      transaction(async (tx) => {
+        const { rows } = await tx.execute(
+          "SELECT payee_id, position FROM qr_entries WHERE id = ? LIMIT 1",
+          [itemId],
+        );
+        const existing = rows[0];
+        if (!existing) {
+          return false;
+        }
+        const payeeId = stringValue(existing.payee_id);
+        const position = numberValue(existing.position);
+        const result = await tx.execute("DELETE FROM qr_entries WHERE id = ?", [
+          itemId,
+        ]);
+        await tx.execute(
+          "UPDATE qr_entries SET position = position - 1 WHERE position > ?",
+          [position],
+        );
+        await deleteOrphanPayee(tx, payeeId);
+        return (result.rowsAffected ?? 0) === 1;
+      }),
+
+    recordScan: (payload, timestamp = Date.now()) =>
+      transaction(async (tx) => {
+        if (!payload) {
+          throw new Error("scan_payload_empty");
+        }
+        const result = await tx.execute(
+          `INSERT INTO scan_history (payload, timestamp, status, payee_id)
+           VALUES (?, ?,
+             CASE WHEN EXISTS (SELECT 1 FROM qr_entries WHERE payload = ? AND url IS NULL)
+               THEN 'SAVED' ELSE 'UNHANDLED' END,
+             (SELECT payee_id FROM qr_entries WHERE payload = ? AND url IS NULL LIMIT 1))`,
+          [payload, timestamp, payload, payload],
+        );
+        if (result.insertId === undefined) {
+          throw new Error("scan_insert_failed");
+        }
+        const event = await selectScan(tx, result.insertId);
+        if (!event) {
+          throw new Error("scan_insert_failed");
+        }
+        const existingQr = await selectQrByPayload(tx, payload);
+        return { event, existingQr };
+      }),
+
+    dismissScan: (scanId) =>
+      transaction(async (tx) => {
+        const event = await selectScan(tx, scanId);
+        if (!event || event.status !== "UNHANDLED") {
+          return 0;
+        }
+        const result = await tx.execute(
+          "UPDATE scan_history SET status = 'DISMISSED' WHERE payload = ? AND status = 'UNHANDLED'",
+          [event.payload],
+        );
+        return result.rowsAffected ?? 0;
+      }),
+
+    resolveSavedScans: () =>
+      transaction(async (tx) => {
+        await tx.execute(
+          `UPDATE scan_history SET status = 'SAVED',
+             payee_id = (SELECT payee_id FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL LIMIT 1)
+           WHERE status = 'UNHANDLED'
+             AND EXISTS (SELECT 1 FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL)`,
+        );
+      }),
+
+    countUnhandledScans: () =>
+      transaction(async (tx) => {
+        const { rows } = await tx.execute(
+          "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
+        );
+        return numberValue(rows[0]?.count);
+      }),
+
+    listScans: (limit = 100, offset = 0) =>
+      transaction(async (tx) => {
+        validatePage(limit, offset);
+        const { rows } = await tx.execute(
+          `SELECT id, payload, timestamp, payee_id, status FROM scan_history
+           ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT ? OFFSET ?`,
+          [limit, offset],
+        );
+        return rows.map(mapScanEvent);
+      }),
+
+    renamePayee: (payeeId, manualName) =>
+      transaction(async (tx) => {
+        const trimmed = manualName.trim();
+        if (!trimmed) {
+          throw new Error("payee_name_required");
+        }
+        const existing = await selectPayee(tx, payeeId);
+        if (!existing) {
+          throw new Error("payee_not_found");
+        }
+        if (existing.lookupKey) {
+          throw new Error("payee_linked");
+        }
+        const updated: Payee = { ...existing, manualName: trimmed };
+        await upsertPayee(tx, updated);
+        await tx.execute(
+          "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
+          [trimmed, payeeId],
+        );
+        return updated;
+      }),
+
+    linkPayeeContact: (payeeId, lookupKey, cachedName, expectedKey) =>
+      transaction(async (tx) => {
+        const payee = await selectPayee(tx, payeeId);
+        if (!payee || (expectedKey && payee.lookupKey !== expectedKey)) {
+          return null;
+        }
+        const key = normalizeLookupKey(lookupKey);
+        if (!key) {
+          throw new Error("lookup_key_required");
+        }
+        const target = await selectPayeeByLookupKey(tx, key);
+        if (target && target.id !== payeeId) {
+          await tx.execute(
+            "UPDATE qr_entries SET payee_id = ? WHERE payee_id = ?",
+            [target.id, payeeId],
+          );
+          await tx.execute(
+            "UPDATE scan_history SET payee_id = ? WHERE payee_id = ?",
+            [target.id, payeeId],
+          );
+          await deleteOrphanPayee(tx, payeeId);
+        }
+        const owner = target ?? payee;
+        await upsertPayee(tx, { ...owner, lookupKey: key, cachedName });
+        await tx.execute(
+          "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
+          [cachedName ?? owner.manualName, owner.id],
+        );
+        return owner.id;
+      }),
+
+    unlinkPayeeContact: (payeeId) =>
+      transaction(async (tx) => {
+        const payee = await selectPayee(tx, payeeId);
+        if (!payee) {
+          return false;
+        }
+        await upsertPayee(tx, {
+          ...payee,
+          lookupKey: null,
+          cachedName: null,
+        });
+        await tx.execute(
+          "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
+          [payee.manualName, payeeId],
+        );
+        return true;
+      }),
+
+    setTheme: (theme) =>
+      transaction(async (tx) => {
+        await tx.execute(
+          "INSERT INTO library_settings (key, value) VALUES ('theme', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+          [theme],
+        );
+      }),
+  };
+}
+
+async function initialize(connection: SqlConnection): Promise<void> {
+  await connection.execute("PRAGMA foreign_keys = ON");
+  const foreignKeys = await connection.execute("PRAGMA foreign_keys");
+  if (Number(foreignKeys.rows[0]?.foreign_keys) !== 1) {
+    connection.close?.();
+    throw new Error("foreign_keys_unavailable");
+  }
+  await connection.transaction(async (tx) => {
+    for (const sql of SCHEMA) {
+      await tx.execute(sql);
+    }
+    await tx.execute(
+      "DELETE FROM payees WHERE NOT EXISTS (SELECT 1 FROM qr_entries WHERE payee_id = payees.id)",
+    );
+    await tx.execute(
+      "INSERT OR IGNORE INTO library_settings (key, value) VALUES ('theme', 'System')",
+    );
+  });
+}
+
+async function readPrivatePayees(executor: SqlExecutor): Promise<Array<Payee>> {
+  const { rows } = await executor.execute(
+    `SELECT id, manual_name, lookup_key, cached_name
+     FROM payees
+     WHERE EXISTS (SELECT 1 FROM qr_entries q WHERE q.payee_id = payees.id AND q.url IS NULL)
+     ORDER BY manual_name COLLATE NOCASE, id`,
+  );
+  return rows.map(mapPayee);
+}
+
+async function selectPayee(
+  executor: SqlExecutor,
+  id: string,
+): Promise<Payee | null> {
+  const { rows } = await executor.execute(
+    "SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE id = ? LIMIT 1",
+    [id],
+  );
+  return rows[0] ? mapPayee(rows[0]) : null;
+}
+
+async function selectPayeeByLookupKey(
+  executor: SqlExecutor,
+  lookupKey: string,
+): Promise<Payee | null> {
+  const { rows } = await executor.execute(
+    "SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE lookup_key = ? LIMIT 1",
+    [lookupKey],
+  );
+  return rows[0] ? mapPayee(rows[0]) : null;
+}
+
+async function upsertPayee(executor: SqlExecutor, payee: Payee): Promise<void> {
+  if (!payee.manualName.trim()) {
+    throw new Error("payee_name_required");
+  }
+  const lookupKey = normalizeLookupKey(payee.lookupKey);
+  if (lookupKey) {
+    const linked = await selectPayeeByLookupKey(executor, lookupKey);
+    if (linked && linked.id !== payee.id) {
+      throw new Error("lookup_key_conflict");
+    }
+  }
+  await executor.execute(
+    `INSERT INTO payees (id, manual_name, lookup_key, cached_name) VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET manual_name = excluded.manual_name,
+       lookup_key = excluded.lookup_key, cached_name = excluded.cached_name`,
+    [payee.id, payee.manualName, lookupKey, payee.cachedName],
+  );
+}
+
+const ITEM_SELECT = `SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position
+  FROM qr_entries`;
+
+async function readLibraryItems(
+  executor: SqlExecutor,
+): Promise<Array<LibraryItem>> {
+  const { rows } = await executor.execute(
+    `${ITEM_SELECT} ORDER BY position, id`,
+  );
+  return rows.map(mapLibraryItem);
+}
+
+async function selectQrById(
+  executor: SqlExecutor,
+  qrId: string,
+): Promise<SavedQr | null> {
+  const { rows } = await executor.execute(
+    `${ITEM_SELECT} WHERE id = ? AND url IS NULL LIMIT 1`,
+    [qrId],
+  );
+  if (!rows[0]) {
+    return null;
+  }
+  const item = mapLibraryItem(rows[0]);
+  return item.kind === "qr" ? item : null;
+}
+
+async function selectQrByPayload(
+  executor: SqlExecutor,
+  payload: string,
+): Promise<SavedQr | null> {
+  const { rows } = await executor.execute(
+    `${ITEM_SELECT} WHERE payload = ? AND url IS NULL LIMIT 1`,
+    [payload],
+  );
+  if (!rows[0]) {
+    return null;
+  }
+  const item = mapLibraryItem(rows[0]);
+  return item.kind === "qr" ? item : null;
+}
+
+async function upsertQrEntry(
+  executor: SqlExecutor,
+  command: SaveQrCommand,
+): Promise<SavedQr> {
+  if (!command.id || !command.payload) {
+    throw new Error("qr_entry_invalid");
+  }
+  const { rows: idRows } = await executor.execute(
+    "SELECT id, payee_id, fav, used, position FROM qr_entries WHERE id = ? LIMIT 1",
+    [command.id],
+  );
+  const existing = idRows[0];
+  if (existing && stringValue(existing.payee_id) !== command.payee.id) {
+    throw new Error("qr_payee_conflict");
+  }
+  const { rows: payloadRows } = await executor.execute(
+    "SELECT id, payee_id FROM qr_entries WHERE payload = ? LIMIT 1",
+    [command.payload],
+  );
+  const payloadMatch = payloadRows[0];
+  if (payloadMatch && stringValue(payloadMatch.id) !== command.id) {
+    throw new Error("qr_payload_conflict");
+  }
+  if (payloadMatch && stringValue(payloadMatch.payee_id) !== command.payee.id) {
+    throw new Error("qr_payee_conflict");
+  }
+
+  const position = existing ? numberValue(existing.position) : 0;
+  const fav = existing?.fav ?? null;
+  const used = existing?.used ?? null;
+  if (!existing) {
+    await executor.execute("UPDATE qr_entries SET position = position + 1");
+  }
+
+  const displayName = payeeDisplayName(command.payee);
+  await executor.execute(
+    `INSERT INTO qr_entries (
+      id, payee_id, payload, name, tags, note, keywords, fav, used, kind, url, city, position
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, name = excluded.name,
+      tags = excluded.tags, note = excluded.note, keywords = excluded.keywords,
+      fav = excluded.fav, used = excluded.used, kind = excluded.kind,
+      url = excluded.url, city = excluded.city, position = excluded.position`,
+    [
+      command.id,
+      command.payee.id,
+      command.payload,
+      displayName,
+      "",
+      null,
+      null,
+      fav,
+      used,
+      command.qrType,
+      null,
+      null,
+      position,
+    ],
+  );
+  return {
+    kind: "qr",
+    id: command.id,
+    payload: command.payload,
+    payeeId: command.payee.id,
+    qrType: command.qrType,
+    favorite: fav !== null && numberValue(fav) === 1,
+    lastUsedAt: used === null ? null : numberValue(used),
+    position,
+  };
+}
+
+async function upsertBookmark(
+  executor: SqlExecutor,
+  listing: DirectoryListing,
+): Promise<BookmarkedListing> {
+  if (!listing.id || !listing.name.trim()) {
+    throw new Error("qr_entry_invalid");
+  }
+  if (!parseListingUrl(listing.url)) {
+    throw new Error("qr_url_invalid");
+  }
+  const { rows: existingRows } = await executor.execute(
+    "SELECT payee_id, fav, position FROM qr_entries WHERE id = ? LIMIT 1",
+    [listing.id],
+  );
+  const existing = existingRows[0];
+  const payeeId = existing
+    ? stringValue(existing.payee_id)
+    : `listing-payee:${listing.id}`;
+  const position = existing ? numberValue(existing.position) : 0;
+  const fav = existing?.fav ?? null;
+
+  await upsertPayee(executor, {
+    id: payeeId,
+    manualName: listing.name,
+    lookupKey: null,
+    cachedName: null,
+  });
+
+  if (!existing) {
+    await executor.execute("UPDATE qr_entries SET position = position + 1");
+  }
+
+  await executor.execute(
+    `INSERT INTO qr_entries (
+      id, payee_id, payload, name, tags, note, keywords, fav, used, kind, url, city, position
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+      tags = excluded.tags, kind = excluded.kind, url = excluded.url,
+      city = excluded.city, position = excluded.position`,
+    [
+      listing.id,
+      payeeId,
+      `listing:${listing.id}`,
+      listing.name,
+      listing.state,
+      null,
+      null,
+      fav,
+      null,
+      listing.institutionType,
+      listing.url,
+      listing.city,
+      position,
+    ],
+  );
+
+  return {
+    ...listing,
+    favorite: fav !== null && numberValue(fav) === 1,
+    position,
+  };
+}
+
+async function selectScan(
+  executor: SqlExecutor,
+  id: number,
+): Promise<ScanEvent | null> {
+  const { rows } = await executor.execute(
+    "SELECT id, payload, timestamp, payee_id, status FROM scan_history WHERE id = ? LIMIT 1",
+    [id],
+  );
+  return rows[0] ? mapScanEvent(rows[0]) : null;
+}
+
+async function readTheme(executor: SqlExecutor): Promise<ThemePreference> {
+  const { rows } = await executor.execute(
+    "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1",
+  );
+  const value = rows[0]?.value;
+  if (value === "System" || value === "Light" || value === "Dark") {
+    return value;
+  }
+  return "System";
+}
+
+function mapPayee(row: SqlRow): Payee {
+  return {
+    id: stringValue(row.id),
+    manualName: stringValue(row.manual_name),
+    lookupKey: nullableStringValue(row.lookup_key),
+    cachedName: nullableStringValue(row.cached_name),
+  };
+}
+
+function mapLibraryItem(row: SqlRow): LibraryItem {
+  const favorite = row.fav !== null && numberValue(row.fav) === 1;
+  const position = numberValue(row.position);
+  const rawUrl = nullableStringValue(row.url);
+  if (rawUrl) {
+    const url = parseListingUrl(rawUrl);
+    if (!url) {
+      throw new Error("qr_url_invalid");
+    }
+    return {
+      kind: "listing",
+      id: stringValue(row.id),
+      name: stringValue(row.name),
+      institutionType: row.kind === "Surau" ? "Surau" : "Masjid",
+      state: stringValue(row.tags),
+      city: nullableStringValue(row.city) ?? "",
+      url,
+      favorite,
+      position,
+    };
+  }
+  const lastUsedAt = row.used === null ? null : numberValue(row.used);
+  return {
+    kind: "qr",
+    id: stringValue(row.id),
+    payload: stringValue(row.payload),
+    payeeId: stringValue(row.payee_id),
+    qrType: row.kind === "Business" ? "Business" : "Personal",
+    favorite,
+    lastUsedAt,
+    position,
+  };
+}
+
+function mapScanEvent(row: SqlRow): ScanEvent {
+  const status = stringValue(row.status);
+  if (status !== "UNHANDLED" && status !== "SAVED" && status !== "DISMISSED") {
+    throw new Error("scan_status_invalid");
+  }
+  return {
+    id: numberValue(row.id),
+    payload: stringValue(row.payload),
+    timestamp: numberValue(row.timestamp),
+    payeeId: nullableStringValue(row.payee_id),
+    status,
+  };
+}
+
+function stringValue(value: SqlScalar | undefined): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  throw new Error("storage_value_invalid");
+}
+
+function nullableStringValue(value: SqlScalar | undefined): string | null {
+  return value === null || value === undefined ? null : stringValue(value);
+}
+
+function numberValue(value: SqlScalar | undefined): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  throw new Error("storage_value_invalid");
+}
+
+function normalizeLookupKey(value: string | null | undefined): string | null {
+  return value && value.length > 0 ? value : null;
+}
+
+async function deleteOrphanPayee(
+  executor: SqlExecutor,
+  payeeId: string,
+): Promise<void> {
+  await executor.execute(
+    `DELETE FROM payees WHERE id = ?
+     AND NOT EXISTS (SELECT 1 FROM qr_entries WHERE payee_id = ?)`,
+    [payeeId, payeeId],
+  );
+}
+
+function validatePage(limit: number, offset: number): void {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    throw new Error("page_limit_invalid");
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new Error("page_offset_invalid");
+  }
+}

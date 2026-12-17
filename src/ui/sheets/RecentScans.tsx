@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { eligibility } from "../../domain/duitnow/eligibility";
-import type { ScanHistoryEvent } from "../../storage/libraryDatabase";
+import { useLibraryState, useScanHistory } from "../../app/AppProvider";
+import type { ActiveSheet } from "../../app/sheetState";
+import { eligibility, formatQrTag } from "../../domain/duitnow";
+import { findSavedQrByPayload } from "../../domain/library";
+import { payeeDisplayName } from "../../domain/model";
+import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import type { LibraryController } from "../../state/useLibrary";
-import type { ActiveSheet } from "../../state/useSheet";
 import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
 
 const PAGE_SIZE = 100;
@@ -12,21 +14,27 @@ const PAGE_SIZE = 100;
 function HistoryRow({
   stashed = false,
   event,
-  library,
+  payees,
+  onOpen,
+  onSave,
+  onDismiss,
 }: {
-  stashed?: boolean;
-  event: ScanHistoryEvent;
-  library: LibraryController;
+  readonly stashed?: boolean;
+  readonly event: ScanEvent;
+  readonly payees: ReadonlyArray<Payee>;
+  readonly onOpen: () => void;
+  readonly onSave: () => void;
+  readonly onDismiss: () => void;
 }) {
   const messages = useMessages();
   const colors = useColors();
   const code = eligibility(event.payload);
   const payee = event.payeeId
-    ? library.payees.find((item) => item.id === event.payeeId)
+    ? payees.find((item) => item.id === event.payeeId)
     : undefined;
   const name =
     ("qrName" in code && code.qrName.trim()) || messages.sheets.recent.unknown;
-  const contact = payee?.cachedName ?? payee?.manualName;
+  const contact = payee ? payeeDisplayName(payee) : undefined;
   const status = messages.sheets.recent.status[event.status];
 
   return (
@@ -36,30 +44,34 @@ function HistoryRow({
         alignItems: stashed ? "center" : undefined,
         paddingHorizontal: stashed ? 12 : 16,
         backgroundColor:
-          !stashed && event.status === "UNHANDLED" ? colors.selected : colors.surface,
+          !stashed && event.status === "UNHANDLED"
+            ? colors.selected
+            : colors.surface,
       }}
     >
       <Tap
-        on={() => library.openHistoryEvent(event)}
+        on={onOpen}
         style={{ gap: 4, paddingVertical: 14, flex: stashed ? 1 : undefined }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Label grow font="item">
             {name}
           </Label>
-          {!stashed && <Label
-            font="meta"
-            color={
-              event.status === "UNHANDLED" ? colors.blue : colors.secondary
-            }
-          >
-            {status}
-          </Label>}
+          {!stashed && (
+            <Label
+              font="meta"
+              color={
+                event.status === "UNHANDLED" ? colors.blue : colors.secondary
+              }
+            >
+              {status}
+            </Label>
+          )}
         </View>
         <Label muted font="meta">
           {[
             contact !== name && contact,
-            code.verdict === "eligible" && "QR #" + event.payload.slice(-4),
+            code.verdict === "eligible" && formatQrTag(event.payload),
             messages.format.timestamp(event.timestamp),
           ]
             .filter(Boolean)
@@ -67,11 +79,18 @@ function HistoryRow({
         </Label>
       </Tap>
       {stashed && event.status === "UNHANDLED" ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            paddingLeft: 8,
+          }}
+        >
           {code.verdict === "eligible" && (
             <Tap
               accessibilityLabel={messages.sheets.recent.save}
-              on={() => library.saveScan(event)}
+              on={onSave}
               style={{
                 width: 44,
                 height: 44,
@@ -86,7 +105,7 @@ function HistoryRow({
           )}
           <Tap
             accessibilityLabel={messages.sheets.recent.dismiss}
-            on={() => library.dismissScan(event.id, false)}
+            on={onDismiss}
             style={{
               width: 44,
               height: 44,
@@ -99,45 +118,49 @@ function HistoryRow({
             <Glyph name="X" color={colors.secondary} size={19} />
           </Tap>
         </View>
-      ) : event.status === "UNHANDLED" && (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            flexWrap: "wrap",
-            justifyContent: "flex-start",
-            gap: 16,
-            paddingBottom: 14,
-          }}
-        >
-          {code.verdict === "eligible" && (
-            <Tap
-              style={{
-                paddingVertical: 12,
-                paddingHorizontal: 16,
-                borderRadius: 12,
-                backgroundColor: colors.fill,
-              }}
-              on={() => library.saveScan(event)}
-            >
-              <Label color={colors.onFill}>{messages.sheets.recent.save}</Label>
-            </Tap>
-          )}
-          <Tap
-            style={{ paddingVertical: 12 }}
-            on={() => library.dismissScan(event.id, false)}
+      ) : (
+        event.status === "UNHANDLED" && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              flexWrap: "wrap",
+              justifyContent: "flex-start",
+              gap: 16,
+              paddingBottom: 14,
+            }}
           >
-            <Label muted>{messages.sheets.recent.dismiss}</Label>
-          </Tap>
-        </View>
+            {code.verdict === "eligible" && (
+              <Tap
+                style={{
+                  paddingVertical: 12,
+                  paddingHorizontal: 16,
+                  borderRadius: 12,
+                  backgroundColor: colors.fill,
+                }}
+                on={onSave}
+              >
+                <Label color={colors.onFill}>
+                  {messages.sheets.recent.save}
+                </Label>
+              </Tap>
+            )}
+            <Tap style={{ paddingVertical: 12 }} on={onDismiss}>
+              <Label muted>{messages.sheets.recent.dismiss}</Label>
+            </Tap>
+          </View>
+        )
       )}
     </View>
   );
 }
 
-function useScanPages(library: LibraryController) {
+function useScanPages(
+  historyLength: number,
+  loadHistoryPage: (limit: number, offset: number) => Promise<Array<ScanEvent>>,
+) {
   const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(library.history.length >= PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(historyLength >= PAGE_SIZE);
 
   async function loadMore() {
     if (loading) {
@@ -145,7 +168,7 @@ function useScanPages(library: LibraryController) {
     }
     setLoading(true);
     try {
-      const page = await library.loadHistory(PAGE_SIZE, library.history.length);
+      const page = await loadHistoryPage(PAGE_SIZE, historyLength);
       setHasMore(page.length === PAGE_SIZE);
     } catch {
       // The sheet remains usable if loading an older page fails.
@@ -158,20 +181,34 @@ function useScanPages(library: LibraryController) {
 }
 
 export function Stashes({
-  library,
+  openSheet,
+  onReviewQr,
   close,
 }: {
-  library: LibraryController;
-  close: () => void;
+  readonly openSheet: (next: ActiveSheet) => void;
+  readonly onReviewQr: (qrId: string) => void;
+  readonly close: () => void;
 }) {
   const messages = useMessages();
   const copy = messages.sheets.stashes;
-  const pending = [...new Map(
-    library.history
-      .filter((event) => event.status === "UNHANDLED")
-      .map((event) => [event.payload, event]),
-  ).values()];
-  const { loading, loadMore } = useScanPages(library);
+  const { items } = useLibraryState();
+  const {
+    history,
+    payees,
+    unhandledScanCount,
+    loadHistoryPage,
+    saveScan,
+    dismissScan,
+  } = useScanHistory();
+
+  const pending = [
+    ...new Map(
+      history
+        .filter((event) => event.status === "UNHANDLED")
+        .map((event) => [event.payload, event]),
+    ).values(),
+  ];
+  const { loading, loadMore } = useScanPages(history.length, loadHistoryPage);
 
   return (
     <>
@@ -179,13 +216,40 @@ export function Stashes({
       {pending.length > 0 && (
         <ListGroup>
           {pending.map((event) => (
-            <HistoryRow key={event.id} event={event} library={library} stashed />
+            <HistoryRow
+              key={event.id}
+              event={event}
+              payees={payees}
+              stashed
+              onOpen={() => {
+                if (event.status === "SAVED") {
+                  const saved = findSavedQrByPayload(items, event.payload);
+                  if (saved) {
+                    openSheet({ kind: "qr", qrId: saved.id, view: "details" });
+                    return;
+                  }
+                }
+                openSheet({ kind: "scan", scanId: event.id });
+              }}
+              onSave={() => {
+                void saveScan(event.id).then((saved) => {
+                  if (saved) {
+                    onReviewQr(saved.qr.id);
+                  }
+                });
+              }}
+              onDismiss={() => {
+                void dismissScan(event.id);
+              }}
+            />
           ))}
         </ListGroup>
       )}
-      {pending.length < library.unhandledScanCount && (
+      {pending.length < unhandledScanCount && (
         <Action
-          label={loading ? messages.app.working : messages.sheets.recent.loadMore}
+          label={
+            loading ? messages.app.working : messages.sheets.recent.loadMore
+          }
           on={() => void loadMore()}
         />
       )}
@@ -195,21 +259,51 @@ export function Stashes({
 }
 
 export function RecentScans({
-  library,
   openSheet,
+  onReviewQr,
 }: {
-  library: LibraryController;
-  openSheet: (next: ActiveSheet) => void;
+  readonly openSheet: (next: ActiveSheet) => void;
+  readonly onReviewQr: (qrId: string) => void;
 }) {
   const messages = useMessages();
-  const { loading, hasMore, loadMore } = useScanPages(library);
+  const { items } = useLibraryState();
+  const { history, payees, loadHistoryPage, saveScan, dismissScan } =
+    useScanHistory();
+  const { loading, hasMore, loadMore } = useScanPages(
+    history.length,
+    loadHistoryPage,
+  );
 
   return (
     <>
-      {library.history.length ? (
+      {history.length ? (
         <ListGroup>
-          {library.history.map((event) => (
-            <HistoryRow key={event.id} event={event} library={library} />
+          {history.map((event) => (
+            <HistoryRow
+              key={event.id}
+              event={event}
+              payees={payees}
+              onOpen={() => {
+                if (event.status === "SAVED") {
+                  const saved = findSavedQrByPayload(items, event.payload);
+                  if (saved) {
+                    openSheet({ kind: "qr", qrId: saved.id, view: "details" });
+                    return;
+                  }
+                }
+                openSheet({ kind: "scan", scanId: event.id });
+              }}
+              onSave={() => {
+                void saveScan(event.id).then((saved) => {
+                  if (saved) {
+                    onReviewQr(saved.qr.id);
+                  }
+                });
+              }}
+              onDismiss={() => {
+                void dismissScan(event.id);
+              }}
+            />
           ))}
         </ListGroup>
       ) : (

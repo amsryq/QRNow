@@ -1,14 +1,10 @@
+import { TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
-import { TextInput } from "react-native";
-import { Editor } from "../../src/ui/sheets/Editor";
-import { Tap } from "../../src/ui/primitives/kit";
 import cases from "../../docs/qr-cases.json";
-
-const mockPick = jest.fn(async () => ["lookup", "Contact name"]);
-jest.mock("../../src/platform/qrPlatform", () => ({
-  usePlatform: () => ({ pick: mockPick }),
-}));
+import type { Payee, SavedQr } from "../../src/domain/model";
+import { Tap } from "../../src/ui/primitives/kit";
+import { Editor } from "../../src/ui/sheets/Editor";
 
 function isHandler(value: unknown): value is (name?: string) => void {
   return typeof value === "function";
@@ -22,24 +18,38 @@ function press(handler: unknown) {
 }
 
 test("only an explicit choice links an existing name, and typing clears the choice", async () => {
-  const item = {
+  const qr: SavedQr = {
+    kind: "qr",
     id: "fresh",
-    name: "Test",
     payload: cases[0].raw,
-    tags: "",
     payeeId: "draft",
+    qrType: "Personal",
+    favorite: false,
+    lastUsedAt: null,
+    position: 0,
   };
-  const save = jest.fn();
-  const library = {
-    saved: [],
-    save,
-    payees: [
-      { id: "existing", manualName: "Ali", cachedName: null, lookupKey: null },
-    ],
-  };
+  const payees: Array<Payee> = [
+    { id: "draft", manualName: "Test", cachedName: null, lookupKey: null },
+    { id: "existing", manualName: "Ali", cachedName: null, lookupKey: null },
+  ];
+  const onSave = jest.fn();
+  const onPickContact = jest.fn(async () => ({
+    lookupKey: "lookup",
+    displayName: "Contact name",
+  }));
+
   let screen!: ReactTestRenderer;
   await act(async () => {
-    screen = create(<Editor item={item} library={library} tell={jest.fn()} />);
+    screen = create(
+      <Editor
+        qr={qr}
+        payees={payees}
+        savedQrs={[]}
+        onSave={onSave}
+        onPickContact={onPickContact}
+        tell={jest.fn()}
+      />,
+    );
   });
   try {
     const input = screen.root.findByType(TextInput);
@@ -50,16 +60,17 @@ test("only an explicit choice links an existing name, and typing clears the choi
     const commit = () =>
       press(screen.root.findByProps({ label: "Save changes" }).props.on);
     expect(input.props.value).toBe("Test");
+
     await act(async () => {
       typeName("Ali");
     });
     await act(async () => {
       commit();
     });
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Ali" }),
-      undefined,
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "Ali", payeeId: undefined }),
     );
+
     const suggestion = screen.root
       .findAllByType(Tap)
       .find((t) => t.findAllByProps({ children: "Ali" }).length > 0);
@@ -69,20 +80,20 @@ test("only an explicit choice links an existing name, and typing clears the choi
     await act(async () => {
       commit();
     });
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Ali" }),
-      "existing",
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "Ali", payeeId: "existing" }),
     );
+
     await act(async () => {
       typeName("Ali B");
     });
     await act(async () => {
       commit();
     });
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Ali B" }),
-      undefined,
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "Ali B", payeeId: undefined }),
     );
+
     await act(async () => {
       press(
         screen.root.findByProps({ accessibilityLabel: "Link phone contact" })
@@ -92,9 +103,12 @@ test("only an explicit choice links an existing name, and typing clears the choi
     await act(async () => {
       commit();
     });
-    expect(save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Contact name", contactId: "lookup" }),
-      undefined,
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        name: "Contact name",
+        payeeId: undefined,
+        contact: { lookupKey: "lookup", displayName: "Contact name" },
+      }),
     );
   } finally {
     await act(async () => screen.unmount());
@@ -102,23 +116,37 @@ test("only an explicit choice links an existing name, and typing clears the choi
 });
 
 test("the name becomes editable only after unlinking the payee", async () => {
-  const item = {
+  const qr: SavedQr = {
+    kind: "qr",
     id: "qr",
-    name: "Ali",
     payload: cases[0].raw,
-    tags: "",
     payeeId: "p",
+    qrType: "Personal",
+    favorite: false,
+    lastUsedAt: null,
+    position: 0,
   };
-  const payee = {
+  const payee: Payee = {
     id: "p",
     manualName: "Saved",
     lookupKey: "key",
     cachedName: "Ali",
   };
-  const library = { saved: [item], save: jest.fn(), payees: [payee] };
+  const onSave = jest.fn();
+  const onPickContact = jest.fn(async () => null);
+
   let screen!: ReactTestRenderer;
   await act(async () => {
-    screen = create(<Editor item={item} library={library} tell={jest.fn()} />);
+    screen = create(
+      <Editor
+        qr={qr}
+        payees={[payee]}
+        savedQrs={[qr]}
+        onSave={onSave}
+        onPickContact={onPickContact}
+        tell={jest.fn()}
+      />,
+    );
   });
   try {
     expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
@@ -128,16 +156,18 @@ test("the name becomes editable only after unlinking the payee", async () => {
     await act(async () => {
       press(screen.root.findByProps({ label: "Save changes" }).props.on);
     });
-    expect(library.save).toHaveBeenCalledWith(
+    expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ payeeId: "p" }),
-      "p",
     );
-    const unlinked = { ...payee, lookupKey: null, cachedName: null };
+    const unlinked: Payee = { ...payee, lookupKey: null, cachedName: null };
     await act(async () => {
       screen.update(
         <Editor
-          item={item}
-          library={{ ...library, payees: [unlinked] }}
+          qr={qr}
+          payees={[unlinked]}
+          savedQrs={[qr]}
+          onSave={onSave}
+          onPickContact={onPickContact}
           tell={jest.fn()}
         />,
       );

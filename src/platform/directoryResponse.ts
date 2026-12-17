@@ -1,4 +1,5 @@
-import type { Entry } from "../domain/library";
+import { parseListingUrl } from "../domain/model";
+import type { DirectoryListing } from "../domain/model";
 
 type ExternalDirectoryObject = {
   institutions?: unknown;
@@ -14,7 +15,9 @@ function isRecord(value: unknown): value is ExternalDirectoryObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function parseInstitutionsResponse(payload: unknown): Array<Entry> {
+export function parseInstitutionsResponse(
+  payload: unknown,
+): Array<DirectoryListing> {
   if (!isRecord(payload) || !Array.isArray(payload.institutions)) {
     throw Error("directory_response");
   }
@@ -37,15 +40,19 @@ export function parseInstitutionsResponse(payload: unknown): Array<Entry> {
     ) {
       return [];
     }
+    const url = parseListingUrl(`https://sedekah.je/${category}/${slug}`);
+    if (!url) {
+      return [];
+    }
     return [
       {
-        id: "listing-" + id,
+        kind: "listing",
+        id: `listing-${id}`,
         name,
-        kind: category === "masjid" ? "Masjid" : "Surau",
-        tags: typeof state === "string" ? state : "",
+        institutionType: category === "masjid" ? "Masjid" : "Surau",
+        state: typeof state === "string" ? state : "",
         city: typeof city === "string" ? city : "",
-        payload: "",
-        url: "https://sedekah.je/" + category + "/" + slug,
+        url,
       },
     ];
   });

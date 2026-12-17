@@ -12,3 +12,4 @@ export const BANK_OPTIONS = [
 ] as const;
 
 export type BankOption = (typeof BANK_OPTIONS)[number];
+export type BankId = BankOption["id"];

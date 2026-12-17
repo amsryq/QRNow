@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
 import cases from "../docs/qr-cases.json";
 import variations from "../docs/qr-variations.json";
-import { inspect, related } from "../src/domain/duitnow/inspection";
 import {
-  recognize,
+  crc16,
   eligibility,
   handoff,
-} from "../src/domain/duitnow/eligibility";
-import { crc16, read } from "../src/domain/duitnow/reader";
+  inspect,
+  read,
+  recognize,
+  related,
+} from "../src/domain/duitnow";
 
 const personal = cases[0].raw;
 const append = (extra: string) => {
@@ -31,7 +33,10 @@ for (const fixture of [...cases, ...variations]) {
       const other = inspect(
         cases.find((c) => c.id === expected.relatedTo)!.raw,
       );
-      expect(info.fields && other.fields && related(info, other)).toBe(true);
+      if (!info.fields || !other.fields) {
+        throw new Error("Expected inspected QR fields");
+      }
+      expect(related(info, other)).toBe(true);
       expect(raw === other.raw).toBe(
         "exactDuplicate" in expected && expected.exactDuplicate === true,
       );

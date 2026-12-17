@@ -1,28 +1,66 @@
+import type {
+  HandoffOutcome,
+  InvalidReason,
+  UnsupportedReason,
+} from "../domain/duitnow";
+
 export function createMessages(isMalay: boolean) {
   const t = (en: string, bm: string) => (isMalay ? bm : en);
 
-  const notices: Record<string, string> = {
+  const decodeMessage = t(
+    "Couldn’t read a complete QR. Try a clearer photo.",
+    "Kod QR tidak dapat dibaca. Cuba foto yang lebih jelas.",
+  );
+  const checksumMessage = t(
+    "The checksum failed. Ask for the original QR.",
+    "Semakan kod gagal. Minta kod QR asal.",
+  );
+  const unsupportedMessage = t(
+    "This QR isn’t supported. Choose a domestic DuitNow QR.",
+    "Kod ini tidak disokong. Pilih kod QR DuitNow tempatan.",
+  );
+  const billMessage = t(
+    "Bill payments aren’t supported. Use the original in your bank app.",
+    "Bayaran bil tidak disokong. Gunakan kod asal dalam aplikasi bank.",
+  );
+  const cleanupFailureMessage = t(
+    "Removal couldn’t be confirmed. Check Pictures/QRNow and remove only the temporary copy.",
+    "Pemadaman tidak dapat disahkan. Semak Pictures/QRNow dan padam salinan sementara sahaja.",
+  );
+
+  const captureNotices: Record<"multiple" | "decode_failed", string> = {
     multiple: t(
       "Several codes found. Crop the photo to one QR and try again.",
       "Beberapa kod ditemui. Pangkas foto kepada satu kod QR dan cuba lagi.",
     ),
-    decode: t(
-      "Couldn’t read a complete QR. Try a clearer photo.",
-      "Kod QR tidak dapat dibaca. Cuba foto yang lebih jelas.",
+    decode_failed: decodeMessage,
+  };
+
+  const qrRejections: Record<InvalidReason | UnsupportedReason, string> = {
+    input: decodeMessage,
+    structure: decodeMessage,
+    checksum: checksumMessage,
+    missing: decodeMessage,
+    amount: decodeMessage,
+    field: decodeMessage,
+    unrelated: unsupportedMessage,
+    format: unsupportedMessage,
+    network: unsupportedMessage,
+    method: unsupportedMessage,
+    nameLength: unsupportedMessage,
+    bill: billMessage,
+    cashOut: unsupportedMessage,
+    feature: unsupportedMessage,
+    integrity: unsupportedMessage,
+  };
+
+  const handoffNotices: Record<HandoffOutcome, string> = {
+    opened: t(
+      "In MAE, choose the newest QRNow image in the scanner. Check the recipient and amount.",
+      "Dalam pengimbas MAE, pilih imej QRNow terkini. Semak penerima dan jumlah.",
     ),
-    checksum: t(
-      "The checksum failed. Ask for the original QR.",
-      "Semakan kod gagal. Minta kod QR asal.",
-    ),
-    bill: t(
-      "Bill payments aren’t supported. Use the original in your bank app.",
-      "Bayaran bil tidak disokong. Gunakan kod asal dalam aplikasi bank.",
-    ),
-    unsupported: t(
-      "This QR isn’t supported. Choose a domestic DuitNow QR.",
-      "Kod ini tidak disokong. Pilih kod QR DuitNow tempatan.",
-    ),
-    missing: t(
+    blocked: unsupportedMessage,
+    missing_app: t(
       "MAE isn’t available. No copy was created.",
       "MAE tidak tersedia. Tiada salinan dibuat.",
     ),
@@ -46,23 +84,23 @@ export function createMessages(isMalay: boolean) {
       "MAE didn’t open. The copy was removed. Try again.",
       "MAE tidak dibuka. Salinan telah dipadam. Cuba lagi.",
     ),
-    cleanup: t(
-      "Removal couldn’t be confirmed. Check Pictures/QRNow and remove only the temporary copy.",
-      "Pemadaman tidak dapat disahkan. Semak Pictures/QRNow dan padam salinan sementara sahaja.",
-    ),
-    opened: t(
-      "In MAE, choose the newest QRNow image in the scanner. Check the recipient and amount.",
-      "Dalam pengimbas MAE, pilih imej QRNow terkini. Semak penerima dan jumlah.",
-    ),
+    cleanup: cleanupFailureMessage,
+  };
+
+  const cleanupNotices: Record<"removed" | "cleanup", string> = {
     removed: t(
       "No temporary copy remains tracked.",
       "Tiada lagi salinan sementara dalam rekod.",
     ),
+    cleanup: cleanupFailureMessage,
   };
 
   return {
     t,
-    notices,
+    captureNotices,
+    qrRejections,
+    handoffNotices,
+    cleanupNotices,
     app: {
       brand: "QRNow",
       working: t("Working…", "Memproses…"),
@@ -91,6 +129,8 @@ export function createMessages(isMalay: boolean) {
       noMatches: "No matches",
       clearSearch: "Clear search and filters",
       payeesHeading: t("Payees", "Penerima"),
+      unknownProvider: t("Unknown", "Tidak diketahui"),
+      unavailableQr: t("Unavailable", "Tidak tersedia"),
       qrCount: (count: number) =>
         isMalay ? `${count} kod QR` : `${count} QR${count === 1 ? "" : "s"}`,
       unhandledScans: (count: number) =>
@@ -142,7 +182,10 @@ export function createMessages(isMalay: boolean) {
         choosePhoto: t("Choose photo", "Pilih foto"),
       },
       stashes: {
-        subtitle: t("Continue where you left off", "Sambung dari tempat terakhir"),
+        subtitle: t(
+          "Continue where you left off",
+          "Sambung dari tempat terakhir",
+        ),
         later: t("Maybe later", "Nanti dulu"),
         done: t("All caught up", "Semua sudah disemak"),
         close: t("Done", "Selesai"),
@@ -279,3 +322,46 @@ export const messagesByLanguage = {
   en: createMessages(false),
   ms: createMessages(true),
 };
+
+export type AppNotice =
+  | { readonly kind: "capture"; readonly reason: "multiple" | "decode_failed" }
+  | {
+      readonly kind: "qr_rejected";
+      readonly reason: InvalidReason | UnsupportedReason;
+    }
+  | { readonly kind: "handoff"; readonly outcome: HandoffOutcome }
+  | { readonly kind: "cleanup"; readonly outcome: "removed" | "cleanup" }
+  | { readonly kind: "action_failed" }
+  | { readonly kind: "storage_open_failed" }
+  | { readonly kind: "saved" }
+  | { readonly kind: "updated" }
+  | { readonly kind: "removed" }
+  | { readonly kind: "listing_open_failed" };
+
+export function resolveNoticeMessage(
+  notice: AppNotice,
+  messages: AppMessages,
+): string {
+  switch (notice.kind) {
+    case "capture":
+      return messages.captureNotices[notice.reason];
+    case "qr_rejected":
+      return messages.qrRejections[notice.reason];
+    case "handoff":
+      return messages.handoffNotices[notice.outcome];
+    case "cleanup":
+      return messages.cleanupNotices[notice.outcome];
+    case "action_failed":
+      return messages.app.actionFailed;
+    case "storage_open_failed":
+      return messages.app.storageOpenFailed;
+    case "saved":
+      return messages.library.savedToast;
+    case "updated":
+      return messages.library.updatedToast;
+    case "removed":
+      return messages.library.removedToast;
+    case "listing_open_failed":
+      return messages.sheets.entry.openListingFailed;
+  }
+}

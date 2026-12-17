@@ -1,126 +1,143 @@
-import { eligibility } from "./duitnow/eligibility";
+import { eligibility } from "./duitnow";
+import type { RecognizedQr } from "./duitnow";
+import { payeeDisplayName } from "./model";
+import type {
+  DirectoryListing,
+  InstitutionKind,
+  LibraryItem,
+  Payee,
+  SavedQr,
+} from "./model";
 
-export type Entry = {
-  id: string;
-  payload: string;
-  name: string;
-  tags: string;
-  qrType?: "Personal" | "Business";
-  contact?: string;
-  contactId?: string;
-  fav?: boolean;
-  used?: number;
-  kind?: string;
-  url?: string;
-  city?: string;
-  payeeId?: string;
-  scanEventId?: number;
-  scanStatus?: "UNHANDLED" | "SAVED" | "DISMISSED";
+export type SavedFilterGroup =
+  | "All"
+  | "Personal"
+  | "Business"
+  | "Bookmarks"
+  | "Favorites";
+
+export type DiscoverFilterGroup = "All" | InstitutionKind;
+
+export type QrMetadata = {
+  readonly code: RecognizedQr | null;
+  readonly provider: string | null;
+  readonly cityHint: string | null;
 };
 
-export type ThemePreference = "System" | "Light" | "Dark";
-export type EntryOpenMode =
-  | "details"
-  | "duplicate"
-  | "listing"
-  | "scan"
-  | "scanned";
-
-export function findSavedEntry<T extends Pick<Entry, "id" | "payload">>(
-  entries: ReadonlyArray<T>,
-  candidate: Pick<Entry, "id" | "payload">,
-): T | undefined {
-  return entries.find((entry) => entry.id === candidate.id) ??
-    (candidate.payload
-      ? entries.find((entry) => entry.payload === candidate.payload)
-      : undefined);
-}
-
-const LISTING_URL_PATTERN = /^https:\/\/sedekah\.je\/(masjid|surau)\/[a-z0-9-]+$/;
-
-export function isValidListingUrl(url: string): boolean {
-  return !url || LISTING_URL_PATTERN.test(url);
-}
-
-export function resolveOpenMode(
-  saved: ReadonlyArray<Entry>,
-  item: Entry,
-  fromScan: boolean,
-): EntryOpenMode {
-  const inLibrary = Boolean(findSavedEntry(saved, item));
-  if (inLibrary) {return fromScan ? "duplicate" : "details";}
-  if (item.kind) {return "listing";}
-  return item.scanStatus === "UNHANDLED" ? "scan" : "scanned";
-}
-
-function computeDetails(r: Entry) {
-  const code = eligibility(r.payload);
-  const recognized =
-    code.verdict === "eligible" ||
-    code.verdict === "fixed" ||
-    code.verdict === "dynamic"
-      ? code
+export function inspectQrPayload(payload: string): QrMetadata {
+  const result = eligibility(payload);
+  const code =
+    result.verdict === "eligible" ||
+    result.verdict === "fixed" ||
+    result.verdict === "dynamic"
+      ? result
       : null;
   return {
-    code: recognized,
-    subtitle:
-      r.city ??
-      (recognized
-        ? recognized.provider === "Unknown"
-          ? (recognized.cityHint ?? "Unknown")
-          : recognized.provider
-        : "Unavailable"),
+    code,
+    provider: code?.provider ?? null,
+    cityHint: code?.cityHint ?? null,
   };
 }
 
-export type EntryDetails = ReturnType<typeof computeDetails>;
-
-const detailsCache = new WeakMap<Entry, EntryDetails>();
-
-export function details(r: Entry): EntryDetails {
-  const cached = detailsCache.get(r);
-  if (cached) {
-    return cached;
+export function findSavedQrByPayload(
+  items: ReadonlyArray<LibraryItem>,
+  payload: string,
+): SavedQr | undefined {
+  if (!payload) {
+    return undefined;
   }
-  const resolved = computeDetails(r);
-  detailsCache.set(r, resolved);
-  return resolved;
-}
-
-export function matches(r: Entry, q: string, group: string, tag: string) {
-  const { code, subtitle } = details(r);
-  const text = [
-    r.name,
-    subtitle,
-    code?.qrName,
-    code?.cityHint,
-    r.kind ? r.tags : r.qrType ?? "Personal",
-    r.contact,
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return (
-    q
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .every((w) => text.includes(w)) &&
-    (!tag || r.tags.split(",").some((t) => t.trim() === tag)) &&
-    (group === "All" ||
-      group === r.kind ||
-      (!r.kind && group === (r.qrType ?? "Personal")) ||
-      (group === "Bookmarks" && Boolean(r.kind)) ||
-      (group === "Favorites" && Boolean(r.fav)))
+  return items.find(
+    (item): item is SavedQr => item.kind === "qr" && item.payload === payload,
   );
 }
 
-export function extractCategories(entries: ReadonlyArray<Entry>): Array<string> {
-  return [
-    ...new Set(
-      entries
-        .flatMap((entry) => entry.tags.split(",").map((s) => s.trim()))
-        .filter(Boolean),
-    ),
-  ];
+export function findSavedItemById(
+  items: ReadonlyArray<LibraryItem>,
+  id: string,
+): LibraryItem | undefined {
+  return items.find((item) => item.id === id);
+}
+
+export function isListingBookmarked(
+  items: ReadonlyArray<LibraryItem>,
+  listingId: string,
+): boolean {
+  return items.some(
+    (item) => item.kind === "listing" && item.id === listingId,
+  );
+}
+
+export function matchesSavedItem(
+  item: LibraryItem,
+  payeesById: ReadonlyMap<string, Payee>,
+  query: string,
+  group: SavedFilterGroup,
+): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  switch (item.kind) {
+    case "qr": {
+      const groupMatch =
+        group === "All" ||
+        group === item.qrType ||
+        (group === "Favorites" && item.favorite);
+      if (!groupMatch) {
+        return false;
+      }
+      if (!words.length) {
+        return true;
+      }
+      const payee = payeesById.get(item.payeeId);
+      const { code, provider, cityHint } = inspectQrPayload(item.payload);
+      const text = [
+        payee ? payeeDisplayName(payee) : undefined,
+        provider,
+        code?.qrName,
+        cityHint,
+        item.qrType,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return words.every((word) => text.includes(word));
+    }
+    case "listing": {
+      const groupMatch =
+        group === "All" ||
+        group === "Bookmarks" ||
+        (group === "Favorites" && item.favorite);
+      if (!groupMatch) {
+        return false;
+      }
+      if (!words.length) {
+        return true;
+      }
+      const text = [item.name, item.city, item.state, item.institutionType]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return words.every((word) => text.includes(word));
+    }
+  }
+}
+
+export function matchesDirectoryListing(
+  listing: DirectoryListing,
+  group: DiscoverFilterGroup,
+  state: string,
+): boolean {
+  const groupMatch = group === "All" || group === listing.institutionType;
+  const stateMatch = !state || listing.state === state;
+  return groupMatch && stateMatch;
+}
+
+export function extractListingStates(
+  listings: ReadonlyArray<DirectoryListing>,
+): Array<string> {
+  const states = new Set<string>();
+  for (const listing of listings) {
+    if (listing.state) {
+      states.add(listing.state);
+    }
+  }
+  return [...states];
 }

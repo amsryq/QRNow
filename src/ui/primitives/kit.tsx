@@ -1,13 +1,18 @@
 import { createContext, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { icons } from "../../theme/icons";
+import { useColors } from "../../theme/ThemeProvider";
 import { radii, space, type } from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
-import { icons } from "../../theme/icons";
-import { ThemeContext, row } from "./kitSupport";
 
-export const useTheme = () => useContext(ThemeContext);
-export const useColors = () => useContext(ThemeContext).colors;
+export { useColors, useTheme } from "../../theme/ThemeProvider";
+
+export const row = {
+  flexDirection: "row" as const,
+  alignItems: "center" as const,
+  gap: 10,
+};
 
 export type IconName = keyof typeof icons;
 
@@ -168,7 +173,8 @@ function resolveActionAppearance(
     borderRadius: grouped ? space.inner : space.corner,
     font: "item" as const,
     grow: true,
-    labelColor: variant === "destructive" ? c.error : selected ? c.blue : c.ink,
+    labelColor:
+      variant === "destructive" ? c.error : selected ? c.blue : c.ink,
   };
 }
 

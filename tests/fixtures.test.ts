@@ -1,7 +1,7 @@
 import { it, expect } from "bun:test";
 import cases from "../docs/qr-cases.json";
 import variations from "../docs/qr-variations.json";
-import { eligibility, recognize } from "../src/domain/duitnow/eligibility";
+import { eligibility, recognize } from "../src/domain/duitnow";
 
 it("checks all recognition and MVP verdicts across all fixtures", () => {
   let eligible = 0;

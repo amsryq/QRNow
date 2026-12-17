@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { parseListingUrl } from "../src/domain/model";
 import { parseInstitutionsResponse } from "../src/platform/directoryResponse";
 
 test("parses valid masjid and surau listings and drops invalid records", () => {
@@ -43,22 +44,22 @@ test("parses valid masjid and surau listings and drops invalid records", () => {
 
   expect(entries).toEqual([
     {
+      kind: "listing",
       id: "listing-12",
       name: "Masjid Al-Falah",
-      kind: "Masjid",
-      tags: "Selangor",
+      institutionType: "Masjid",
+      state: "Selangor",
       city: "Subang Jaya",
-      payload: "",
-      url: "https://sedekah.je/masjid/masjid-al-falah",
+      url: parseListingUrl("https://sedekah.je/masjid/masjid-al-falah")!,
     },
     {
+      kind: "listing",
       id: "listing-13",
       name: "Surau Harmoni",
-      kind: "Surau",
-      tags: "",
+      institutionType: "Surau",
+      state: "",
       city: "",
-      payload: "",
-      url: "https://sedekah.je/surau/surau-harmoni",
+      url: parseListingUrl("https://sedekah.je/surau/surau-harmoni")!,
     },
   ]);
 });

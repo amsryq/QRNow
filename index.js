@@ -1,4 +1,4 @@
 import { AppRegistry } from "react-native";
-import { App } from "./src/App";
+import { AndroidApp } from "./src/AndroidApp";
 
-AppRegistry.registerComponent("QRNow", () => App);
+AppRegistry.registerComponent("QRNow", () => AndroidApp);

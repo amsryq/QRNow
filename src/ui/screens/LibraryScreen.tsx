@@ -1,89 +1,79 @@
+import { useCallback } from "react";
 import { FlatList, View } from "react-native";
 import type { ListRenderItemInfo } from "react-native";
-import { useCallback } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Mark from "../../assets/ui/Mark.svg";
 import { space } from "../../theme/tokens";
-import { useMessages } from "../../theme/Localization";
-import { Action, Glyph, Label, Tap, useColors } from "../primitives/kit";
-import { row } from "../primitives/kitSupport";
-import { TextField } from "../primitives/TextField";
 import { EntityRow, TileShelf } from "../primitives/Collection";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
-import Mark from "../../assets/ui/Mark.svg";
+import { Action, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
+import { TextField } from "../primitives/TextField";
 
 export type LibraryScreenProps = {
-  brandTitle: string;
-  scrollKey: number;
-  bottomPadding: number;
-  headerActions: {
-    addLabel?: string;
-    onAdd?: () => void;
-    onOpenRecent: () => void;
-    onOpenSettings: () => void;
+  readonly brandTitle: string;
+  readonly scrollKey: number;
+  readonly bottomPadding: number;
+  readonly headerActions: {
+    readonly recentLabel: string;
+    readonly settingsLabel: string;
+    readonly onOpenRecent: () => void;
+    readonly onOpenSettings: () => void;
   };
-  banner?: {
-    title: string;
-    subtitle: string;
+  readonly banner?: {
+    readonly title: string;
+    readonly subtitle: string;
   };
-  attention?: {
-    title: string;
-    onPress: () => void;
+  readonly attention?: {
+    readonly title: string;
+    readonly onPress: () => void;
   };
-  search: {
-    placeholder: string;
-    onQueryChange: (text: string) => void;
-    filtered: boolean;
-    activeFilterLabel?: string;
-    onOpenFilters: () => void;
-    onClearFilters: () => void;
-    submitLabel?: string;
-    onSubmit?: () => void;
+  readonly search: {
+    readonly placeholder: string;
+    readonly filtersLabel: string;
+    readonly onQueryChange: (text: string) => void;
+    readonly filtered: boolean;
+    readonly activeFilterLabel?: string;
+    readonly onOpenFilters: () => void;
+    readonly onClearFilters: () => void;
+    readonly submitLabel?: string;
+    readonly onSubmit?: () => void;
   };
-  favorites?: {
-    title: string;
-    items: Array<TileItemData>;
+  readonly favorites?: {
+    readonly title: string;
+    readonly items: Array<TileItemData>;
   };
-  list: {
-    heading: string;
-    items: Array<EntityRowData>;
-    showHeadingWhenEmpty?: boolean;
-    sort?: {
-      label: string;
-      onPress: () => void;
+  readonly list: {
+    readonly heading: string;
+    readonly items: Array<EntityRowData>;
+    readonly showHeadingWhenEmpty?: boolean;
+    readonly sort?: {
+      readonly label: string;
+      readonly onPress: () => void;
     };
   };
-  emptyState?: {
-    message: string;
-    clearLabel?: string;
-    onClear?: () => void;
+  readonly emptyState?: {
+    readonly message: string;
+    readonly clearLabel?: string;
+    readonly onClear?: () => void;
   };
 };
 
 function Header({
   brandTitle,
-
-  addLabel,
-  onAdd,
+  recentLabel,
+  settingsLabel,
   onOpenRecent,
   onOpenSettings,
-}: LibraryScreenProps["headerActions"] & { brandTitle: string }) {
+}: LibraryScreenProps["headerActions"] & { readonly brandTitle: string }) {
   const c = useColors();
-  const messages = useMessages();
   return (
     <View style={{ ...row, gap: 9, marginBottom: 14 }}>
       <Mark width={28} height={28} />
       <Label grow font="brand">
         {brandTitle}
       </Label>
-      {addLabel && onAdd && (
-        <Tap on={onAdd} style={{ ...row, minHeight: 44 }}>
-          <Label color={c.blue} font="item">
-            {addLabel}
-          </Label>
-        </Tap>
-      )}
       <Tap
-        accessibilityLabel={messages.sheets.titles.recent}
+        accessibilityLabel={recentLabel}
         testID="open-recent"
         on={onOpenRecent}
         style={{ ...row, padding: 11 }}
@@ -91,7 +81,7 @@ function Header({
         <Glyph name="History" color={c.ink} />
       </Tap>
       <Tap
-        accessibilityLabel={messages.settings.title}
+        accessibilityLabel={settingsLabel}
         testID="open-settings"
         on={onOpenSettings}
         style={{ padding: 11, marginRight: -10 }}
@@ -106,11 +96,10 @@ function SearchSection({
   banner,
   search,
 }: {
-  banner?: LibraryScreenProps["banner"];
-  search: LibraryScreenProps["search"];
+  readonly banner?: LibraryScreenProps["banner"];
+  readonly search: LibraryScreenProps["search"];
 }) {
   const c = useColors();
-  const messages = useMessages();
   return (
     <>
       {banner && (
@@ -126,7 +115,7 @@ function SearchSection({
         leading={<Glyph name="Search" />}
         trailing={
           <Tap
-            accessibilityLabel={messages.sheets.titles.filters}
+            accessibilityLabel={search.filtersLabel}
             testID="open-filters"
             on={search.onOpenFilters}
             style={{ padding: 14 }}
@@ -161,9 +150,9 @@ function LibraryRow({
   index,
   count,
 }: {
-  item: EntityRowData;
-  index: number;
-  count: number;
+  readonly item: EntityRowData;
+  readonly index: number;
+  readonly count: number;
 }) {
   return (
     <View

@@ -1,47 +1,56 @@
 import { useCallback, useReducer } from "react";
-import type { Entry } from "../domain/library";
-export type EntrySheetMode =
+import type { BookmarkedListing, DirectoryListing } from "../domain/model";
+
+export type QrSheetView =
   | "details"
   | "duplicate"
-  | "listing"
-  | "scan"
-  | "scanned"
-  | "fixed"
-  | "temporary"
-  | "delete"
   | "edit"
-  | "preview";
+  | "preview"
+  | "delete";
 
 export type SheetState =
-  | { kind: "closed" }
-  | { kind: "add" }
-  | { kind: "recent" }
-  | { kind: "stashes" }
-  | { kind: "payee"; payeeId: string; editing?: boolean }
-  | { kind: "sort" }
-  | { kind: "filters"; scope: "saved" | "discover" }
-  | { kind: "entry"; entry: Entry; mode: EntrySheetMode };
+  | { readonly kind: "closed" }
+  | { readonly kind: "add" }
+  | { readonly kind: "recent" }
+  | { readonly kind: "stashes" }
+  | { readonly kind: "payee"; readonly payeeId: string; readonly editing?: boolean }
+  | { readonly kind: "sort" }
+  | { readonly kind: "filters"; readonly scope: "saved" | "discover" }
+  | { readonly kind: "qr"; readonly qrId: string; readonly view: QrSheetView }
+  | {
+      readonly kind: "scan";
+      readonly scanId: number;
+      readonly view?: "review" | "preview";
+    }
+  | {
+      readonly kind: "listing";
+      readonly listing: DirectoryListing | BookmarkedListing;
+    };
 
-export type ActiveSheet = Exclude<SheetState, { kind: "closed" }>;
+export type ActiveSheet = Exclude<SheetState, { readonly kind: "closed" }>;
 
 const CLOSED: SheetState = { kind: "closed" };
 
-type State = {
-  presentation: number;
-  sheet: SheetState;
-  closing: boolean;
-  pending?: ActiveSheet;
-  history?: Array<ActiveSheet>;
+export type SheetMachineState = {
+  readonly presentation: number;
+  readonly sheet: SheetState;
+  readonly closing: boolean;
+  readonly pending?: ActiveSheet;
+  readonly history?: Array<ActiveSheet>;
 };
-type Event =
+
+export type SheetEvent =
   | ActiveSheet
   | "resume"
   | "close"
   | "dismissed"
   | "back"
-  | { kind: "review"; entry: Entry };
+  | { readonly kind: "reviewQr"; readonly qrId: string };
 
-export function transition(state: State, event: Event): State {
+export function transition(
+  state: SheetMachineState,
+  event: SheetEvent,
+): SheetMachineState {
   if (event === "resume") {
     return state.sheet.kind === "closed" && !state.closing
       ? transition(state, { kind: "stashes" })
@@ -67,19 +76,20 @@ export function transition(state: State, event: Event): State {
       ? { ...state, sheet: previous, history: history.slice(0, -1) }
       : transition(state, "close");
   }
-  if (event.kind === "review") {
+  if (event.kind === "reviewQr") {
     if (state.closing || state.sheet.kind === "closed") {
       return state;
     }
     const parents =
       state.sheet.kind === "recent" || state.sheet.kind === "stashes"
-        ? [...history, state.sheet] : history;
+        ? [...history, state.sheet]
+        : history;
     return {
       ...state,
-      sheet: { kind: "entry", entry: event.entry, mode: "edit" },
+      sheet: { kind: "qr", qrId: event.qrId, view: "edit" },
       history: [
         ...parents,
-        { kind: "entry", entry: event.entry, mode: "details" },
+        { kind: "qr", qrId: event.qrId, view: "details" },
       ],
     };
   }
@@ -107,14 +117,15 @@ export function useSheet(initial: SheetState = CLOSED) {
   const close = useCallback(() => dispatch("close"), []);
   const onDismiss = useCallback(() => dispatch("dismissed"), []);
   const back = useCallback(() => dispatch("back"), []);
-  const review = useCallback(
-    (entry: Entry) => dispatch({ kind: "review", entry }),
+  const reviewQr = useCallback(
+    (qrId: string) => dispatch({ kind: "reviewQr", qrId }),
     [],
   );
+
   return {
     resumeStashes,
     back,
-    review,
+    reviewQr,
     nested: Boolean(history?.length),
     presentation,
     sheet,
@@ -124,3 +135,5 @@ export function useSheet(initial: SheetState = CLOSED) {
     onDismiss,
   };
 }
+
+export type SheetController = ReturnType<typeof useSheet>;

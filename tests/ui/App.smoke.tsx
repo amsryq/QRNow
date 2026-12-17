@@ -11,6 +11,15 @@ import { QrSheet } from "../../src/ui/sheets/QrSheet";
 import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
 import { makePayee, makeQr } from "../factories";
 
+jest.mock("react-native-vision-camera", () => ({
+  Camera: () => null,
+  useCameraPermission: () => ({ hasPermission: true }),
+  useCameraDevice: () => ({}),
+}));
+jest.mock("react-native-vision-camera-barcode-scanner", () => ({
+  useBarcodeScannerOutput: (options: unknown) => options,
+}));
+
 jest.mock("react-native-back-gesture", () => ({
   BackGestureProvider: ({ children }: React.PropsWithChildren) => children,
 }));

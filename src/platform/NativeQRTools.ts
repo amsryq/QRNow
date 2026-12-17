@@ -2,10 +2,12 @@ import type { TurboModule } from "react-native";
 import { TurboModuleRegistry } from "react-native";
 
 export type RenderedImage = { id: string; uri: string };
+export type ContactEntry = { lookupKey: string; displayName: string };
 
 export interface Spec extends TurboModule {
   isMalay(): boolean;
-  pick(source: string): Promise<Array<string>>;
+  importPhoto(uri: string): Promise<Array<string>>;
+  searchContacts(query: string): Promise<Array<ContactEntry>>;
   getStorageKey(): Promise<string>;
   resolveContact(lookupKey: string): Promise<Array<string> | null>;
   syncConnectedApps(linksJson: string): Promise<boolean>;

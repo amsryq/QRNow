@@ -139,9 +139,7 @@ test("engine separates invalid QR missing-field notice from missing MAE app noti
 
 test("engine resumes stashes on startup/foreground and manages scan -> save -> link lifecycle", async () => {
   const { repository, adapters, triggerForeground, syncedLinks } =
-    createTestAdapters({
-      captureQueue: [{ kind: "captured", payload: cases[0].raw }],
-    });
+    createTestAdapters({});
   await repository.recordScan(cases[1].raw, 1000);
 
   const events: Array<EngineEvent> = [];
@@ -153,7 +151,7 @@ test("engine resumes stashes on startup/foreground and manages scan -> save -> l
     expect(events).toContainEqual({ type: "resumeStashes" });
     expect(engine.getState().unhandledScanCount).toBe(1);
 
-    const scanSheet = await engine.scan("camera");
+    const scanSheet = await engine.scan({ payload: cases[0].raw });
     expect(scanSheet?.kind).toBe("scan");
     expect(engine.getState().unhandledScanCount).toBe(2);
 

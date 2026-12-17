@@ -2,11 +2,7 @@ import type { BankId } from "../domain/banks";
 import { eligibility, handoff } from "../domain/duitnow";
 import type { HandoffOutcome } from "../domain/duitnow";
 import { findSavedItemById, findSavedQrByPayload } from "../domain/library";
-import {
-  buildConnectedAppLinks,
-  createId,
-  createPayee,
-} from "../domain/model";
+import { buildConnectedAppLinks, createId, createPayee } from "../domain/model";
 import type {
   BookmarkedListing,
   DirectoryListing,
@@ -342,11 +338,20 @@ export function createLibraryEngine(
       };
     },
 
-    scan: (source: "camera" | "photo"): Promise<ActiveSheet | null> =>
+    scan: (
+      source: { payload: string } | "photo",
+    ): Promise<ActiveSheet | null> =>
       runExclusive(async (repo) => {
         pickerInProgress = true;
         try {
-          const capture = await adapters.qrMedia.captureQr(source);
+          const capture =
+            source === "photo"
+              ? await adapters.qrMedia.captureQr()
+              : { kind: "captured" as const, payload: source.payload };
+          if (capture.kind === "permission") {
+            emitNotice({ kind: "capture", reason: "permission" });
+            return null;
+          }
           if (capture.kind === "cancelled") {
             return null;
           }
@@ -359,7 +364,10 @@ export function createLibraryEngine(
             return null;
           }
           const parsed = eligibility(capture.payload);
-          if (parsed.verdict === "invalid" || parsed.verdict === "unsupported") {
+          if (
+            parsed.verdict === "invalid" ||
+            parsed.verdict === "unsupported"
+          ) {
             emitNotice({ kind: "qr_rejected", reason: parsed.reason });
             return null;
           }
@@ -526,6 +534,9 @@ export function createLibraryEngine(
       }),
 
     pickContact: async (): Promise<ContactRecord | null> => {
+      if (pickerInProgress) {
+        return null;
+      }
       pickerInProgress = true;
       try {
         return await adapters.contacts.pickContact();
@@ -544,7 +555,10 @@ export function createLibraryEngine(
       }
     },
 
-    renderQr: async (raw: string, label?: string): Promise<RenderedQr | null> => {
+    renderQr: async (
+      raw: string,
+      label?: string,
+    ): Promise<RenderedQr | null> => {
       if (eligibility(raw).verdict !== "eligible") {
         return null;
       }

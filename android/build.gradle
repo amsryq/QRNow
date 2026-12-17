@@ -19,3 +19,12 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Keep Ninja's prefab inputs under the Windows path limit in nested worktrees.
+if (System.getProperty("os.name").startsWith("Windows")) {
+    project(":react-native-vision-camera-barcode-scanner") {
+        plugins.withId("com.android.library") {
+            android.externalNativeBuild.cmake.buildStagingDirectory = rootProject.file(".cxx/scanner")
+        }
+    }
+}

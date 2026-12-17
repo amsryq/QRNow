@@ -6,12 +6,14 @@ export function useRenderedQr({
   raw,
   name,
   full,
+  enabled = true,
   renderQr,
   onRenderError,
 }: {
   readonly raw: string;
   readonly name?: string;
   readonly full: boolean;
+  readonly enabled?: boolean;
   readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr | null>;
   readonly onRenderError: () => void;
 }) {
@@ -20,13 +22,19 @@ export function useRenderedQr({
     onErrorRef.current = onRenderError;
   }, [onRenderError]);
 
-  const request = useMemo(() => ({ raw, name, full }), [raw, name, full]);
+  const request = useMemo(
+    () => ({ raw, name, full, enabled }),
+    [raw, name, full, enabled],
+  );
   const [rendered, setRendered] = useState<{
     readonly request: typeof request;
     readonly image: RenderedQr;
   }>();
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let active = true;
     let current: RenderedQr | undefined;
     const code = eligibility(raw);
@@ -60,7 +68,7 @@ export function useRenderedQr({
         current.release();
       }
     };
-  }, [request, raw, name, full, renderQr]);
+  }, [request, raw, name, full, enabled, renderQr]);
 
   return rendered?.request === request ? rendered.image : null;
 }

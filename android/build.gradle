@@ -15,7 +15,54 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+        classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion")
     }
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Keep Ninja/CMake paths under the Windows path limit in nested worktrees.
+if (System.getProperty("os.name").startsWith("Windows")) {
+    subprojects { proj ->
+        if (proj.name != "app" && proj.projectDir.absolutePath.length() > 90) {
+            proj.plugins.withId("com.android.library") {
+                def cmake = proj.android.externalNativeBuild.cmake
+                if (cmake.path != null) {
+                    def shortKey = Integer.toHexString(proj.path.hashCode())
+                    cmake.buildStagingDirectory = rootProject.file(".cxx/${shortKey}")
+                }
+            }
+        }
+    }
+}
+
+// Fast Kotlin-only debug rebuilds: when -Pqrnow.skipNative=true is passed AND
+// existing .so outputs for every active ABI are already built, skip redundant CMake/Ninja tasks.
+def skipNativeRequested = providers.gradleProperty("qrnow.skipNative")
+    .map { it.toBoolean() }
+    .getOrElse(false)
+if (skipNativeRequested) {
+    def archList = (project.findProperty("reactNativeArchitectures")?.toString() ?: "")
+        .split(",")
+        .collect { it.trim() }
+        .findAll { !it.isEmpty() }
+    def mergedLibRoot = rootProject.layout.projectDirectory
+        .dir("app/build/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out/lib")
+        .asFile
+    def sentinelFiles = archList.collect { abi -> new File(mergedLibRoot, "${abi}/libappmodules.so") }
+    if (!sentinelFiles.isEmpty()) {
+        allprojects {
+            tasks.configureEach { task ->
+                def n = task.name
+                if (n.startsWith("configureCMakeDebug") ||
+                    n.startsWith("buildCMakeDebug") ||
+                    n == "externalNativeBuildDebug" ||
+                    n == "generateJsonModelDebug") {
+                    task.onlyIf("Skipping debug CMake because native libs already exist for ${archList.join(',')}") {
+                        !sentinelFiles.every { it.isFile() }
+                    }
+                }
+            }
+        }
+    }
+}

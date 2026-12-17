@@ -5,6 +5,7 @@ export type RenderedImage = { id: string; uri: string };
 
 export interface Spec extends TurboModule {
   isMalay(): boolean;
+  setMalay(enabled: boolean): void;
   pick(source: string): Promise<Array<string>>;
   getStorageKey(): Promise<string>;
   resolveContact(lookupKey: string): Promise<Array<string> | null>;

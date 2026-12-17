@@ -59,6 +59,9 @@ export function presentSavedLibrary({
   onOpenQr,
   onOpenPayee,
   onOpenListing,
+  qrActions,
+  payeeActions,
+  listingActions,
 }: {
   readonly items: ReadonlyArray<LibraryItem>;
   readonly payees: ReadonlyArray<Payee>;
@@ -68,6 +71,11 @@ export function presentSavedLibrary({
   readonly messages: AppMessages;
   readonly onOpenQr: (qrId: string) => void;
   readonly onOpenPayee: (payeeId: string) => void;
+  readonly qrActions?: (qr: SavedQr) => EntityRowData["actions"];
+  readonly payeeActions?: (id: string) => EntityRowData["actions"];
+  readonly listingActions?: (
+    item: BookmarkedListing,
+  ) => EntityRowData["actions"];
   readonly onOpenListing: (listing: DirectoryListing) => void;
 }): {
   readonly favorites: Array<TileItemData>;
@@ -148,7 +156,9 @@ export function presentSavedLibrary({
             return {
               key: qr.id,
               title,
-              badge: amount ? messages.format.currencyAmount(amount) : undefined,
+              badge: amount
+                ? messages.format.currencyAmount(amount)
+                : undefined,
               avatarText: entryInitials(title),
               trailingIcon: amount ? undefined : "Star",
               onPress: () => onOpenQr(qr.id),
@@ -166,7 +176,10 @@ export function presentSavedLibrary({
 
   const rows = mapGrouped<EntityRowData>(
     visibleItems,
-    (item) => presentDirectoryListingRow(item, onOpenListing, item.favorite),
+    (item) => ({
+      ...presentDirectoryListingRow(item, onOpenListing, item.favorite),
+      actions: listingActions?.(item),
+    }),
     (qr, title) => {
       const { code } = inspectQrPayload(qr.payload);
       const duplicate = (nameCounts.get(title) ?? 0) > 1;
@@ -182,12 +195,14 @@ export function presentSavedLibrary({
         avatarText: entryInitials(title),
         trailingIcon: qr.favorite ? "Star" : "ChevronRight",
         trailingAccent: qr.favorite,
+        actions: qrActions?.(qr),
         onPress: () => onOpenQr(qr.id),
       };
     },
     (payeeId, count, title) => ({
       key: payeeId,
       testID: "multi-qr-payee",
+      actions: payeeActions?.(payeeId),
       title,
       subtitle: messages.library.qrCount(count),
       avatarText: entryInitials(title),

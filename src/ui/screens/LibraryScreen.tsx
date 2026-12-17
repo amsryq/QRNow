@@ -1,10 +1,7 @@
-import { useCallback } from "react";
-import { FlatList, View } from "react-native";
-import type { ListRenderItemInfo } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Mark from "../../assets/ui/Mark.svg";
-import { space } from "../../theme/tokens";
-import { EntityRow, TileShelf } from "../primitives/Collection";
+import { MaterialControl } from "../primitives/MaterialControl";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import { Action, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
@@ -145,31 +142,6 @@ function SearchSection({
   );
 }
 
-function LibraryRow({
-  item,
-  index,
-  count,
-}: {
-  readonly item: EntityRowData;
-  readonly index: number;
-  readonly count: number;
-}) {
-  return (
-    <View
-      style={{
-        marginTop: index === 0 ? 8 : space.seam,
-        overflow: "hidden",
-        borderTopLeftRadius: index === 0 ? space.corner : 0,
-        borderTopRightRadius: index === 0 ? space.corner : 0,
-        borderBottomLeftRadius: index === count - 1 ? space.corner : 0,
-        borderBottomRightRadius: index === count - 1 ? space.corner : 0,
-      }}
-    >
-      <EntityRow item={item} />
-    </View>
-  );
-}
-
 export function LibraryScreen({
   brandTitle,
   scrollKey,
@@ -184,16 +156,6 @@ export function LibraryScreen({
 }: LibraryScreenProps) {
   const safe = useSafeAreaInsets();
   const c = useColors();
-  const renderItem = useCallback(
-    ({ item, index }: ListRenderItemInfo<EntityRowData>) => (
-      <LibraryRow item={item} index={index} count={list.items.length} />
-    ),
-    [list.items.length],
-  );
-  const hasFavorites = Boolean(favorites && favorites.items.length > 0);
-  const showListHeading =
-    list.items.length > 0 || (!hasFavorites && list.showHeadingWhenEmpty);
-
   return (
     <View
       style={{
@@ -206,65 +168,78 @@ export function LibraryScreen({
     >
       <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
         <Header brandTitle={brandTitle} {...headerActions} />
+        <SearchSection key={scrollKey} banner={banner} search={search} />
+        {attention && (
+          <Tap
+            on={attention.onPress}
+            style={{
+              ...row,
+              backgroundColor: c.selected,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              minHeight: 48,
+              borderRadius: 14,
+              marginBottom: 12,
+            }}
+          >
+            <Glyph name="ScanLine" color={c.blue} />
+            <Label grow color={c.blue} style={{ fontWeight: "600" }}>
+              {attention.title}
+            </Label>
+            <Glyph name="ChevronRight" size={18} color={c.blue} />
+          </Tap>
+        )}
       </View>
-      <FlatList
-        key={scrollKey}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingBottom: bottomPadding + safe.bottom,
-        }}
-        data={list.items}
-        renderItem={renderItem}
-        ListHeaderComponent={
-          <>
-            <SearchSection banner={banner} search={search} />
-            {attention && (
-              <Tap
-                on={attention.onPress}
-                style={{
-                  ...row,
-                  backgroundColor: c.selected,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  minHeight: 48,
-                  borderRadius: 14,
-                  marginBottom: 12,
-                }}
-              >
-                <Glyph name="ScanLine" color={c.blue} />
-                <Label grow color={c.blue} style={{ fontWeight: "600" }}>
-                  {attention.title}
-                </Label>
-                <Glyph name="ChevronRight" size={18} color={c.blue} />
-              </Tap>
-            )}
-            {favorites && hasFavorites && (
-              <TileShelf title={favorites.title} items={favorites.items} />
-            )}
-            {showListHeading && (
-              <View style={{ ...row, minHeight: 44 }}>
-                <Label grow font="heading">
-                  {list.heading}
-                </Label>
-                {list.sort && (
-                  <Tap
-                    testID="open-sort"
-                    on={list.sort.onPress}
-                    style={{ ...row, minHeight: 44 }}
-                  >
-                    <Glyph name="ArrowDownUp" size={16} />
-                    <Label muted font="meta">
-                      {list.sort.label}
-                    </Label>
-                  </Tap>
-                )}
-              </View>
-            )}
-          </>
-        }
-        ListEmptyComponent={
-          emptyState ? (
+      {list.items.length ? (
+        <MaterialControl
+          key={scrollKey}
+          style={{ flex: 1, marginHorizontal: 20 }}
+          model={{
+            kind: "list",
+            bottom: bottomPadding + safe.bottom,
+            heading: list.heading,
+            sort: list.sort?.label,
+            favoritesTitle: favorites?.title,
+            favorites:
+              favorites?.items.map(({ key, title, badge, avatarText }) => ({
+                key,
+                title,
+                badge,
+                initials: avatarText,
+              })) ?? [],
+            rows: list.items.map((item) => ({
+              key: item.key,
+              title: item.title,
+              subtitle: item.subtitle,
+              testID: item.testID,
+              initials: item.avatarText,
+              star: item.trailingAccent ?? false,
+              actions: item.actions?.map((action) => action.label) ?? [],
+            })),
+          }}
+          onAction={({ nativeEvent: { action, key } }) => {
+            if (action === "sort") {
+              return list.sort?.onPress();
+            }
+            if (action === "favorite") {
+              return favorites?.items
+                .find((item) => item.key === key)
+                ?.onPress();
+            }
+            const item = list.items.find((row) => row.key === key);
+            if (action === "open") {
+              item?.onPress();
+            } else if (action.startsWith("action:")) {
+              item?.actions?.[Number(action.slice(7))]?.onPress();
+            }
+          }}
+        />
+      ) : (
+        <View style={{ paddingHorizontal: 20 }}>
+          {list.showHeadingWhenEmpty && (
+            <Label font="heading">{list.heading}</Label>
+          )}
+          {emptyState ? (
             <View style={{ padding: 24, alignItems: "center" }}>
               <Label muted>{emptyState.message}</Label>
               {emptyState.clearLabel && emptyState.onClear && (
@@ -275,9 +250,9 @@ export function LibraryScreen({
                 />
               )}
             </View>
-          ) : undefined
-        }
-      />
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }

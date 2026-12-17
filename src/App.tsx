@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Keyboard, StatusBar, View, useColorScheme } from "react-native";
 import {
-  BottomTabBar,
-  createBottomTabNavigator,
-} from "@react-navigation/bottom-tabs";
+  BackHandler,
+  Keyboard,
+  StatusBar,
+  View,
+  useColorScheme,
+} from "react-native";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import {
   DarkTheme,
   DefaultTheme,
@@ -20,14 +24,13 @@ import type { DirectorySearchState, SavedSearchState } from "./app/search";
 import { useSheet } from "./app/sheetState";
 import type { AppAdapters } from "./domain/ports";
 import { LocalizationProvider, useMessages } from "./theme/Localization";
-import { ThemeProvider, useColors } from "./theme/ThemeProvider";
+import { ThemeProvider } from "./theme/ThemeProvider";
 import { darkTheme, lightTheme } from "./theme/tokens";
 import {
   presentDirectoryListingRow,
   presentSavedLibrary,
 } from "./ui/presenters/libraryView";
-import { FloatingButton, Glyph } from "./ui/primitives/kit";
-import type { IconName } from "./ui/primitives/kit";
+import { MaterialControl } from "./ui/primitives/MaterialControl";
 import { StatusNotice, useNotice } from "./ui/primitives/StatusNotice";
 import { LibraryScreen } from "./ui/screens/LibraryScreen";
 import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
@@ -53,6 +56,7 @@ function SavedTabScreen({
   const messages = useMessages();
   const {
     state: library,
+    engine,
     sheets: { openSheet, resumeStashes },
   } = useApp();
   const presented = useMemo(
@@ -64,6 +68,52 @@ function SavedTabScreen({
         group: saved.group,
         recent: saved.recent,
         messages,
+        qrActions: (qr) => [
+          {
+            label: messages.sheets.entry.editDetails,
+            onPress: () => openSheet({ kind: "qr", qrId: qr.id, view: "edit" }),
+          },
+          {
+            label: messages.sheets.entry.shareQr,
+            onPress: () =>
+              openSheet({ kind: "qr", qrId: qr.id, view: "preview" }),
+          },
+          {
+            label: qr.favorite
+              ? messages.sheets.entry.removeFavorite
+              : messages.sheets.entry.addFavorite,
+            onPress: () => {
+              void engine.toggleFavorite(qr.id);
+            },
+          },
+          {
+            label: messages.sheets.entry.deleteConfirm,
+            onPress: () =>
+              openSheet({ kind: "qr", qrId: qr.id, view: "delete" }),
+          },
+        ],
+        payeeActions: (payeeId) => [
+          {
+            label: messages.sheets.entry.managePayee,
+            onPress: () => openSheet({ kind: "payee", payeeId }),
+          },
+          {
+            label: messages.sheets.payee.edit,
+            onPress: () => openSheet({ kind: "payee", payeeId, editing: true }),
+          },
+        ],
+        listingActions: (listing) => [
+          {
+            label: messages.sheets.titles.listing,
+            onPress: () => openSheet({ kind: "listing", listing }),
+          },
+          {
+            label: messages.sheets.entry.openListing,
+            onPress: () => {
+              void engine.openListingUrl(listing.url);
+            },
+          },
+        ],
         onOpenQr: (qrId) => openSheet({ kind: "qr", qrId, view: "details" }),
         onOpenPayee: (payeeId) => openSheet({ kind: "payee", payeeId }),
         onOpenListing: (listing) => openSheet({ kind: "listing", listing }),
@@ -71,6 +121,7 @@ function SavedTabScreen({
     [
       library.items,
       library.payees,
+      engine,
       saved.query,
       saved.group,
       saved.recent,
@@ -100,7 +151,7 @@ function SavedTabScreen({
         filtersLabel: messages.sheets.titles.filters,
         onQueryChange: saved.setQuery,
         filtered: saved.filtered,
-        activeFilterLabel: saved.group,
+        activeFilterLabel: messages.sheets.filters.groupLabel(saved.group),
         onOpenFilters: () => openSheet({ kind: "filters", scope: "saved" }),
         onClearFilters: saved.clearFilters,
       }}
@@ -149,17 +200,30 @@ function DiscoverTabScreen({
 }) {
   const messages = useMessages();
   const {
+    engine,
     sheets: { openSheet },
   } = useApp();
   const discoverEmpty = !discover.items.length && discover.searched;
   const rows = useMemo(
     () =>
-      discover.items.map((listing) =>
-        presentDirectoryListingRow(listing, (selected) =>
+      discover.items.map((listing) => ({
+        ...presentDirectoryListingRow(listing, (selected) =>
           openSheet({ kind: "listing", listing: selected }),
         ),
-      ),
-    [discover.items, openSheet],
+        actions: [
+          {
+            label: messages.sheets.titles.listing,
+            onPress: () => openSheet({ kind: "listing", listing }),
+          },
+          {
+            label: messages.sheets.entry.openListing,
+            onPress: () => {
+              void engine.openListingUrl(listing.url);
+            },
+          },
+        ],
+      })),
+    [discover.items, openSheet, engine, messages],
   );
 
   return (
@@ -177,7 +241,10 @@ function DiscoverTabScreen({
         filtersLabel: messages.sheets.titles.filters,
         onQueryChange: discover.setQuery,
         filtered: discover.filtered,
-        activeFilterLabel: [discover.group, discover.stateFilter]
+        activeFilterLabel: [
+          messages.sheets.filters.groupLabel(discover.group),
+          discover.stateFilter,
+        ]
           .filter(Boolean)
           .join(", "),
         onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
@@ -214,29 +281,70 @@ function DiscoverTabScreen({
   );
 }
 
-function TabPill({
-  name,
-  color,
-  focused,
-}: {
-  readonly name: IconName;
-  readonly color: string;
-  readonly focused: boolean;
-}) {
-  const c = useColors();
+function LibraryDock({ navigation, state, insets }: BottomTabBarProps) {
+  const messages = useMessages();
+  const { engine, sheets } = useApp();
+  const [menu, setMenu] = useState<"closed" | "open" | "closing">("closed");
+  const expanded = menu === "open";
+  useEffect(() => {
+    if (!expanded) {
+      return;
+    }
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      setMenu("closing");
+      return true;
+    });
+    return () => listener.remove();
+  }, [expanded]);
   return (
-    <View
+    <MaterialControl
       style={{
-        width: 60,
-        height: 32,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 16,
-        backgroundColor: focused ? c.selected : "transparent",
+        position: "absolute",
+        bottom: 0,
+        left: insets.left,
+        right: insets.right,
+        ...(menu === "closed" ? { height: 92 + insets.bottom } : { top: 0 }),
       }}
-    >
-      <Glyph name={name} color={color} size={22} />
-    </View>
+      model={{
+        kind: "dock",
+        bottom: insets.bottom + 12,
+        expanded,
+        closing: menu === "closing",
+        index: state.index,
+        saved: messages.tabs.saved,
+        discover: messages.tabs.discover,
+        add: messages.library.addQr,
+        close: messages.t("Close menu", "Tutup menu"),
+        camera: messages.sheets.add.scanCamera,
+        photo: messages.sheets.add.choosePhoto,
+      }}
+      onAction={({ nativeEvent: { action } }) => {
+        if (action === "collapsed") {
+          setMenu((current) => (current === "closing" ? "closed" : current));
+        } else if (action === "expand") {
+          setMenu("open");
+        } else if (expanded) {
+          setMenu("closing");
+        }
+        if (action === "camera" || action === "photo") {
+          void engine.scan(action).then((next) => {
+            if (next) {
+              sheets.openSheet(next);
+            }
+          });
+        } else if (action === "saved" || action === "discover") {
+          const route = state.routes[action === "saved" ? 0 : 1];
+          const event = navigation.emit({
+            type: "tabPress",
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!event.defaultPrevented) {
+            navigation.navigate(route.name);
+          }
+        }
+      }}
+    />
   );
 }
 
@@ -283,9 +391,7 @@ function AppWorkspace({
   return (
     <ThemeProvider theme={theme}>
       <SafeAreaProvider>
-        <StatusBar
-          barStyle={theme.dark ? "light-content" : "dark-content"}
-        />
+        <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
         <View style={{ backgroundColor: theme.colors.paper, flex: 1 }}>
           <BackGestureProvider stackAnimation="scale">
             <NavigationContainer ref={navigation} theme={navigationTheme}>
@@ -301,88 +407,13 @@ function AppWorkspace({
                     <Tabs.Navigator
                       initialRouteName="Saved"
                       tabBar={(props) =>
-                        keyboardVisible ? null : (
-                          <View
-                            pointerEvents="box-none"
-                            style={{
-                              position: "absolute",
-                              bottom: props.insets.bottom + 12,
-                              left: props.insets.left + 16,
-                              right: props.insets.right + 16,
-                              height: 72,
-                              alignItems: "center",
-                            }}
-                          >
-                            <View
-                              pointerEvents="box-none"
-                              style={{
-                                width: "100%",
-                                maxWidth: 480,
-                                backgroundColor: theme.colors.surface,
-                                borderRadius: 22,
-                                elevation: 6,
-                                height: 72,
-                              }}
-                            >
-                              <View style={{ marginRight: 112 }}>
-                                <BottomTabBar
-                                  {...props}
-                                  insets={{
-                                    top: 0,
-                                    right: 0,
-                                    bottom: 0,
-                                    left: 0,
-                                  }}
-                                />
-                              </View>
-                              <FloatingButton
-                                accessibilityLabel={messages.library.addQr}
-                                testID="add-qr"
-                                icon="Plus"
-                                on={() => sheets.openSheet({ kind: "add" })}
-                                right={10}
-                                bottom={10}
-                                size={52}
-                              />
-                            </View>
-                          </View>
-                        )
+                        keyboardVisible ? null : <LibraryDock {...props} />
                       }
-                      screenOptions={{
-                        headerShown: false,
-                        tabBarLabelPosition: "below-icon",
-                        tabBarIconStyle: { width: 60, height: 32 },
-                        tabBarItemStyle: { paddingVertical: 4 },
-                        tabBarLabelStyle: {
-                          fontWeight: "600",
-                          fontSize: 12,
-                          marginTop: 2,
-                        },
-                        tabBarStyle: {
-                          backgroundColor: theme.colors.surface,
-                          height: 72,
-                          paddingHorizontal: 8,
-                          paddingVertical: 4,
-                          borderTopWidth: 0,
-                          borderRadius: 22,
-                          elevation: 0,
-                        },
-                        tabBarActiveTintColor: theme.colors.blue,
-                        tabBarInactiveTintColor: theme.colors.secondary,
-                      }}
+                      screenOptions={{ headerShown: false }}
                     >
                       <Tabs.Screen
                         name="Saved"
-                        options={{
-                          title: messages.tabs.saved,
-                          tabBarIcon: ({ color, focused }) => (
-                            <TabPill
-                              name="Bookmark"
-                              color={color}
-                              focused={focused}
-                            />
-                          ),
-                        }}
+                        options={{ title: messages.tabs.saved }}
                       >
                         {() => (
                           <SavedTabScreen
@@ -393,16 +424,7 @@ function AppWorkspace({
                       </Tabs.Screen>
                       <Tabs.Screen
                         name="Discover"
-                        options={{
-                          title: messages.tabs.discover,
-                          tabBarIcon: ({ color, focused }) => (
-                            <TabPill
-                              name="Compass"
-                              color={color}
-                              focused={focused}
-                            />
-                          ),
-                        }}
+                        options={{ title: messages.tabs.discover }}
                       >
                         {() => (
                           <DiscoverTabScreen
@@ -436,7 +458,6 @@ function AppWorkspace({
               </RootStack.Navigator>
             </NavigationContainer>
             <AppSheet
-              key={sheets.presentation}
               message={status}
               sort={{ recent: saved.recent, setRecent: saved.setRecent }}
               filters={{
@@ -500,8 +521,15 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
 }
 
 export function App({ adapters }: { readonly adapters: AppAdapters }) {
+  const [isMalay, setMalay] = useState(adapters.system.isMalay);
   return (
-    <LocalizationProvider isMalay={adapters.system.isMalay()}>
+    <LocalizationProvider
+      isMalay={isMalay}
+      onChange={(enabled) => {
+        adapters.system.setMalay(enabled);
+        setMalay(enabled);
+      }}
+    >
       <AppWithEngine adapters={adapters} />
     </LocalizationProvider>
   );

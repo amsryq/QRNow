@@ -2,11 +2,12 @@ import { createContext, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { icons } from "../../theme/icons";
-import { useColors } from "../../theme/ThemeProvider";
-import { radii, space, type } from "../../theme/tokens";
+import { useColors, useTheme } from "../../theme/ThemeProvider";
+import { MaterialControl } from "./MaterialControl";
+import { space, type } from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
 
-export { useColors, useTheme } from "../../theme/ThemeProvider";
+export { useColors, useTheme };
 
 export const row = {
   flexDirection: "row" as const,
@@ -147,7 +148,38 @@ export function ListGroup({ children }: { children: ReactNode }) {
   );
 }
 
-export type ActionVariant = "row" | "primary" | "danger" | "destructive";
+export type ActionVariant =
+  | "row"
+  | "primary"
+  | "danger"
+  | "destructive"
+  | "accent";
+
+function ToggleSwitch({ value }: { value: boolean }) {
+  const { dark, colors: c } = useTheme();
+  return (
+    <View
+      style={{
+        width: 40,
+        height: 22,
+        borderRadius: 11,
+        padding: 2,
+        backgroundColor: value ? c.fill : dark ? c.line : "#D5D8E1",
+        justifyContent: "center",
+        alignItems: value ? "flex-end" : "flex-start",
+      }}
+    >
+      <View
+        style={{
+          width: 18,
+          height: 18,
+          borderRadius: 9,
+          backgroundColor: c.onFill,
+        }}
+      />
+    </View>
+  );
+}
 
 function resolveActionAppearance(
   variant: ActionVariant,
@@ -155,17 +187,6 @@ function resolveActionAppearance(
   grouped: boolean,
   c: PaletteColors,
 ) {
-  if (variant === "primary" || variant === "danger") {
-    return {
-      minHeight: 52,
-      justifyContent: "center" as const,
-      backgroundColor: variant === "danger" ? c.danger : c.fill,
-      borderRadius: radii.pill,
-      font: "name" as const,
-      grow: false,
-      labelColor: c.onFill,
-    };
-  }
   return {
     minHeight: 52,
     justifyContent: "flex-start" as const,
@@ -174,7 +195,11 @@ function resolveActionAppearance(
     font: "item" as const,
     grow: true,
     labelColor:
-      variant === "destructive" ? c.error : selected ? c.blue : c.ink,
+      variant === "destructive"
+        ? c.error
+        : selected || variant === "accent"
+          ? c.blue
+          : c.ink,
   };
 }
 
@@ -184,20 +209,40 @@ export function Action({
   on,
   variant = "row",
   selected = false,
+  chevron = false,
+  checked,
+  testID,
 }: {
   icon?: IconName;
   label: string;
   on: () => void;
   variant?: ActionVariant;
   selected?: boolean;
+  chevron?: boolean;
+  checked?: boolean;
+  testID?: string;
 }) {
   const c = useColors();
   const grouped = useContext(Grouped);
+  if (variant === "primary" || variant === "danger") {
+    return (
+      <MaterialControl
+        model={{ kind: "button", label, icon, danger: variant === "danger" }}
+        onAction={on}
+        style={{ height: 56, marginVertical: grouped ? 0 : 4 }}
+      />
+    );
+  }
   const appearance = resolveActionAppearance(variant, selected, grouped, c);
+  const isSwitch = checked !== undefined;
   return (
     <Tap
+      testID={testID}
       on={on}
-      accessibilityState={selected ? { selected: true } : undefined}
+      accessibilityRole={isSwitch ? "switch" : "button"}
+      accessibilityState={
+        isSwitch ? { checked } : selected ? { selected: true } : undefined
+      }
       style={{
         ...row,
         minHeight: appearance.minHeight,
@@ -214,58 +259,17 @@ export function Action({
         font={appearance.font}
         grow={appearance.grow}
         color={appearance.labelColor}
+        style={variant === "accent" ? { fontWeight: "600" } : undefined}
       >
         {label}
       </Label>
-      {selected && <Glyph name="Check" color={c.blue} />}
-    </Tap>
-  );
-}
-
-export function FloatingButton({
-  icon,
-  on,
-  right,
-  bottom,
-  size = 76,
-  accessibilityLabel,
-  testID,
-}: {
-  icon: IconName;
-  on: () => void;
-  right: number;
-  bottom: number;
-  size?: number;
-  accessibilityLabel?: string;
-  testID?: string;
-}) {
-  const c = useColors();
-  return (
-    <Tap
-      on={on}
-      accessibilityLabel={accessibilityLabel}
-      testID={testID}
-      style={{
-        position: "absolute",
-        right,
-        bottom,
-        width: 102,
-        minHeight: size,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-        paddingHorizontal: 8,
-        backgroundColor: c.fill,
-        borderRadius: 14,
-      }}
-    >
-      <Glyph name={icon} color={c.onFill} size={20} />
-      {accessibilityLabel && (
-        <Label color={c.onFill} style={{ fontWeight: "600" }}>
-          {accessibilityLabel}
-        </Label>
-      )}
+      {isSwitch ? (
+        <ToggleSwitch value={checked} />
+      ) : selected ? (
+        <Glyph name="Check" color={c.blue} />
+      ) : chevron ? (
+        <Glyph name="ChevronRight" size={18} color={c.secondary} />
+      ) : null}
     </Tap>
   );
 }

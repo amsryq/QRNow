@@ -7,17 +7,9 @@ import { findSavedQrByPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
+import { Action, Label, ListGroup, Tap, useColors } from "../primitives/kit";
 
 const PAGE_SIZE = 100;
-
-const circleButton = {
-  width: 44,
-  height: 44,
-  borderRadius: 22,
-  alignItems: "center",
-  justifyContent: "center",
-} as const;
 
 function HistoryRow({
   stashed = false,
@@ -48,21 +40,16 @@ function HistoryRow({
   return (
     <View
       style={{
-        flexDirection: stashed ? "row" : "column",
-        alignItems: stashed ? "center" : undefined,
-        paddingHorizontal: stashed ? 12 : 16,
+        paddingHorizontal: 16,
         backgroundColor:
           !stashed && event.status === "UNHANDLED"
             ? colors.selected
             : colors.surface,
       }}
     >
-      <Tap
-        on={onOpen}
-        style={{ gap: 4, paddingVertical: 14, flex: stashed ? 1 : undefined }}
-      >
+      <Tap on={onOpen} style={{ gap: 6, paddingVertical: 16, minWidth: 0 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Label grow font="item">
+          <Label grow font={stashed ? "name" : "item"}>
             {name}
           </Label>
           {!stashed && (
@@ -86,64 +73,39 @@ function HistoryRow({
             .join(" · ")}
         </Label>
       </Tap>
-      {stashed && event.status === "UNHANDLED" ? (
+      {event.status === "UNHANDLED" && (
         <View
           style={{
             flexDirection: "row",
             alignItems: "center",
-            gap: 8,
-            paddingLeft: 8,
+            flexWrap: "wrap",
+            justifyContent: "flex-start",
+            gap: 12,
+            paddingBottom: 12,
           }}
         >
           {code.verdict === "eligible" && (
-            <Tap
-              accessibilityLabel={messages.sheets.recent.save}
-              on={onSave}
-              style={{ ...circleButton, backgroundColor: colors.fill }}
-            >
-              <Glyph name="Bookmark" color={colors.onFill} size={19} />
-            </Tap>
+            <View style={{ flexGrow: 1, minWidth: 160 }}>
+              <Action
+                variant="primary"
+                icon="Bookmark"
+                label={messages.sheets.recent.save}
+                on={onSave}
+              />
+            </View>
           )}
           <Tap
-            accessibilityLabel={messages.sheets.recent.dismiss}
+            style={{
+              paddingHorizontal: 16,
+              minHeight: 48,
+              justifyContent: "center",
+              alignItems: "center",
+            }}
             on={onDismiss}
-            style={{ ...circleButton, backgroundColor: colors.selected }}
           >
-            <Glyph name="X" color={colors.secondary} size={19} />
+            <Label muted>{messages.sheets.recent.dismiss}</Label>
           </Tap>
         </View>
-      ) : (
-        event.status === "UNHANDLED" && (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              flexWrap: "wrap",
-              justifyContent: "flex-start",
-              gap: 16,
-              paddingBottom: 14,
-            }}
-          >
-            {code.verdict === "eligible" && (
-              <Tap
-                style={{
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  borderRadius: 12,
-                  backgroundColor: colors.fill,
-                }}
-                on={onSave}
-              >
-                <Label color={colors.onFill}>
-                  {messages.sheets.recent.save}
-                </Label>
-              </Tap>
-            )}
-            <Tap style={{ paddingVertical: 12 }} on={onDismiss}>
-              <Label muted>{messages.sheets.recent.dismiss}</Label>
-            </Tap>
-          </View>
-        )
       )}
     </View>
   );
@@ -189,10 +151,11 @@ function ScanList({
 }) {
   const messages = useMessages();
   const { state, engine, sheets } = useApp();
-  const { loading, hasMore: pageHasMore, loadMore } = useScanPages(
-    state.history.length,
-    engine.loadHistoryPage,
-  );
+  const {
+    loading,
+    hasMore: pageHasMore,
+    loadMore,
+  } = useScanPages(state.history.length, engine.loadHistoryPage);
 
   return (
     <>
@@ -268,10 +231,18 @@ export function Stashes() {
       lead={pending.length ? copy.subtitle : copy.done}
       hasMore={pending.length < state.unhandledScanCount}
       footer={
-        <Action
-          label={pending.length ? copy.later : copy.close}
+        <Tap
           on={sheets.close}
-        />
+          style={{
+            minHeight: 48,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+          }}
+        >
+          <Label muted>{pending.length ? copy.later : copy.close}</Label>
+        </Tap>
       }
     />
   );

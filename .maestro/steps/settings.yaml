@@ -5,3 +5,9 @@ name: settings
     id: open-settings
 - assertVisible: Appearance
 - takeScreenshot: settings
+- tapOn: Bahasa Melayu
+- assertVisible: Tetapan
+- assertVisible: Penampilan
+- takeScreenshot: settings-malay
+- tapOn: English
+- assertVisible: Settings

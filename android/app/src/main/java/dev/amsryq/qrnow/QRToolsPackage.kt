@@ -6,6 +6,8 @@ import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 
 class QRToolsPackage : BaseReactPackage() {
+  override fun createViewManagers(reactContext: ReactApplicationContext) = listOf(MaterialControlManager())
+
   override fun getModule(name: String, reactContext: ReactApplicationContext) =
     if (name == NativeQRToolsSpec.NAME) QRToolsModule(reactContext) else null
 

@@ -1,6 +1,14 @@
 appId: dev.amsryq.qrnow
 name: open-payee
 ---
+- longPressOn:
+    id: multi-qr-payee
+    index: 0
+- assertVisible: "Edit payee"
+- assertVisible: "View payee"
+- takeScreenshot: payee-actions
+- back
+- assertNotVisible: "Edit payee"
 - tapOn:
     id: multi-qr-payee
     index: 0

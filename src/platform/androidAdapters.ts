@@ -132,6 +132,7 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
 
     system: {
       isMalay: () => tools.isMalay(),
+      setMalay: (enabled) => tools.setMalay(enabled),
       openListingUrl: async (url) => {
         await Linking.openURL(url);
       },

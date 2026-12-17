@@ -3,11 +3,11 @@ package dev.amsryq.qrnow
 import android.Manifest
 import android.accounts.Account
 import android.accounts.AccountManager
+import android.content.ContentResolver
 import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
@@ -15,7 +15,7 @@ import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.Settings
-import androidx.core.content.ContextCompat
+import androidx.core.content.contentValuesOf
 import org.json.JSONArray
 
 internal object ConnectedApps {
@@ -39,18 +39,16 @@ internal object ConnectedApps {
 
   fun sync(context: Context, linksJson: String): Boolean {
     val app = context.applicationContext
-    if (!hasContactPermissions(app)) return false
+    if (!app.hasPermission(Manifest.permission.READ_CONTACTS) ||
+      !app.hasPermission(Manifest.permission.WRITE_CONTACTS)
+    ) return false
     return try {
       val links = parseLinks(linksJson) ?: return false
       val targets = HashMap<String, Target>()
       var allLinked = true
       for (link in links) {
         val target = try { findTarget(app, link.lookupKey) } catch (_: Exception) { null }
-        if (target == null) {
-          allLinked = false
-        } else {
-          targets[link.payeeId] = target
-        }
+        if (target == null) allLinked = false else targets[link.payeeId] = target
       }
       if (targets.isNotEmpty()) ensureAccount(app)
       for (link in links) {
@@ -70,16 +68,13 @@ internal object ConnectedApps {
 
   fun capture(intent: Intent?) {
     val data = intent?.data ?: return
-    if (intent.action != Intent.ACTION_VIEW) return
-    if (!isDataUri(data)) return
+    if (intent.action != Intent.ACTION_VIEW || !isDataUri(data)) return
     pendingUri = data.toString()
   }
 
   fun consume(context: Context): String? {
     val app = context.applicationContext
-    if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-      return null
-    }
+    if (!app.hasPermission(Manifest.permission.READ_CONTACTS)) return null
     val rawUri = pendingUri ?: return null
     val uri = try { Uri.parse(rawUri) } catch (_: Exception) { null }
     if (uri == null || !isDataUri(uri)) {
@@ -106,8 +101,7 @@ internal object ConnectedApps {
           arrayOf(id.toString(), ACCOUNT_TYPE, ACCOUNT_NAME),
           null,
         ) ?: return null
-        val owned = ownerCursor.use { rows -> rows.moveToFirst() }
-        if (owned) value else null
+        if (ownerCursor.use { rows -> rows.moveToFirst() }) value else null
       }
       clearPending(rawUri)
       payeeId
@@ -137,10 +131,6 @@ internal object ConnectedApps {
     return result
   }
 
-  private fun hasContactPermissions(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
-      ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
-
   private fun ensureAccount(context: Context) {
     val manager = AccountManager.get(context)
     val account = Account(ACCOUNT_NAME, ACCOUNT_TYPE)
@@ -151,28 +141,24 @@ internal object ConnectedApps {
     val resolver = context.contentResolver
     val selection = "${Settings.ACCOUNT_NAME}=? AND ${Settings.ACCOUNT_TYPE}=?"
     val args = arrayOf(ACCOUNT_NAME, ACCOUNT_TYPE)
-    val settingsCursor = resolver.query(
+    val setting = resolver.queryOne(
       syncUri(Settings.CONTENT_URI),
       arrayOf(Settings.UNGROUPED_VISIBLE),
       selection,
       args,
-      null,
-    ) ?: throw IllegalStateException("contacts_settings")
-    val setting = settingsCursor.use { cursor ->
-      if (cursor.moveToFirst()) cursor.getInt(0) else null
-    }
+      error = "contacts_settings",
+    ) { it.getInt(0) }
     if (setting == null) {
-      val values = ContentValues().apply {
-        put(Settings.ACCOUNT_NAME, ACCOUNT_NAME)
-        put(Settings.ACCOUNT_TYPE, ACCOUNT_TYPE)
-        put(Settings.UNGROUPED_VISIBLE, 1)
-      }
+      val values = contentValuesOf(
+        Settings.ACCOUNT_NAME to ACCOUNT_NAME,
+        Settings.ACCOUNT_TYPE to ACCOUNT_TYPE,
+        Settings.UNGROUPED_VISIBLE to 1,
+      )
       if (resolver.insert(syncUri(Settings.CONTENT_URI), values) == null) {
         throw IllegalStateException("contacts_settings")
       }
     } else if (setting != 1) {
-      val visible = ContentValues().apply { put(Settings.UNGROUPED_VISIBLE, 1) }
-      if (resolver.update(syncUri(Settings.CONTENT_URI), visible, selection, args) == 0) {
+      if (resolver.update(syncUri(Settings.CONTENT_URI), contentValuesOf(Settings.UNGROUPED_VISIBLE to 1), selection, args) == 0) {
         throw IllegalStateException("contacts_settings")
       }
     }
@@ -182,35 +168,28 @@ internal object ConnectedApps {
     val lookupUri = Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey)
     val contactUri = Contacts.lookupContact(context.contentResolver, lookupUri) ?: return null
     val contactId = ContentUris.parseId(contactUri)
-    val rawContactId = context.contentResolver.query(
+    val rawContactId = context.contentResolver.queryOne(
       RawContacts.CONTENT_URI,
       arrayOf(RawContacts._ID),
       "${RawContacts.CONTACT_ID}=? AND ${RawContacts.DELETED}=0 AND (${RawContacts.ACCOUNT_TYPE} IS NULL OR ${RawContacts.ACCOUNT_TYPE}!=?)",
       arrayOf(contactId.toString(), ACCOUNT_TYPE),
       "${RawContacts._ID} ASC",
-    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null } ?: return null
+    ) { it.getLong(0) } ?: return null
     return Target(contactId, rawContactId)
   }
 
   private fun upsert(context: Context, link: Link, target: Target) {
     val resolver = context.contentResolver
-    val rawCursor = resolver.query(
+    val raw = resolver.queryOne(
       RawContacts.CONTENT_URI,
       arrayOf(RawContacts._ID, RawContacts.CONTACT_ID, RawContacts.AGGREGATION_MODE),
       "${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.SOURCE_ID}=? AND ${RawContacts.DELETED}=0",
       arrayOf(ACCOUNT_TYPE, ACCOUNT_NAME, link.payeeId),
-      null,
-    ) ?: throw IllegalStateException("contacts_query")
-    val raw = rawCursor.use { cursor ->
-      if (cursor.moveToFirst()) OwnedRaw(
-        cursor.getLong(0),
-        if (cursor.isNull(1)) null else cursor.getLong(1),
-        cursor.getInt(2),
-      ) else null
-    }
+      error = "contacts_query",
+    ) { OwnedRaw(it.getLong(0), if (it.isNull(1)) null else it.getLong(1), it.getInt(2)) }
 
-    val rawId = raw?.id ?: createRaw(context, link)
-    val oldData = findPayeeData(context, rawId)
+    val rawId = raw?.id ?: createRaw(resolver, link.payeeId)
+    val oldData = raw?.let { findPayeeData(resolver, it.id) }
     if (raw != null && oldData != null && raw.contactId == target.contactId &&
       raw.aggregationMode == RawContacts.AGGREGATION_MODE_DEFAULT &&
       oldData.payeeId == link.payeeId &&
@@ -219,95 +198,97 @@ internal object ConnectedApps {
       oldData.lookupKey == link.lookupKey
     ) return
 
-    if (resolver.update(rawUri(rawId), ContentValues().apply {
-      put(RawContacts.AGGREGATION_MODE, RawContacts.AGGREGATION_MODE_SUSPENDED)
-    }, null, null) == 0) throw IllegalStateException("contacts_raw_contact")
+    if (raw != null && resolver.update(
+        rawUri(rawId),
+        contentValuesOf(RawContacts.AGGREGATION_MODE to RawContacts.AGGREGATION_MODE_SUSPENDED),
+        null,
+        null,
+      ) == 0
+    ) throw IllegalStateException("contacts_raw_contact")
 
     val previousLookupKey = oldData?.lookupKey
     val dataId = oldData?.id
     val values = payeeValues(link)
-    if (dataId == null) {
-      resolver.insert(syncUri(Data.CONTENT_URI), values.apply { put(Data.RAW_CONTACT_ID, rawId) })
-        ?: throw IllegalStateException("contacts_payee_data")
+    val refreshId = if (dataId == null) {
+      try {
+        val inserted = resolver.insert(
+          syncUri(Data.CONTENT_URI),
+          values.apply { put(Data.RAW_CONTACT_ID, rawId) },
+        ) ?: throw IllegalStateException("contacts_payee_data")
+        ContentUris.parseId(inserted)
+      } catch (error: Exception) {
+        if (raw == null) resolver.delete(rawUri(rawId), null, null)
+        throw error
+      }
     } else {
       if (resolver.update(syncUri(ContentUris.withAppendedId(Data.CONTENT_URI, dataId)), values, null, null) == 0) {
         throw IllegalStateException("contacts_payee_data")
       }
+      dataId
     }
 
     if (raw != null && !previousLookupKey.isNullOrBlank() && previousLookupKey != link.lookupKey) {
       val previousTarget = findTarget(context, previousLookupKey)
       if (previousTarget != null && previousTarget.contactId != target.contactId) {
-        setAggregationException(context, AggregationExceptions.TYPE_KEEP_SEPARATE, rawId, previousTarget.rawContactId)
+        setAggregationException(resolver, AggregationExceptions.TYPE_KEEP_SEPARATE, rawId, previousTarget.rawContactId)
       }
     }
-    setAggregationException(context, AggregationExceptions.TYPE_KEEP_TOGETHER, rawId, target.rawContactId)
-    if (resolver.update(rawUri(rawId), ContentValues().apply {
-      put(RawContacts.AGGREGATION_MODE, RawContacts.AGGREGATION_MODE_DEFAULT)
-    }, null, null) == 0) throw IllegalStateException("contacts_raw_contact")
-    val refreshId = findPayeeData(context, rawId)?.id
-      ?: throw IllegalStateException("contacts_payee_data")
+    setAggregationException(resolver, AggregationExceptions.TYPE_KEEP_TOGETHER, rawId, target.rawContactId)
+    if (resolver.update(
+        rawUri(rawId),
+        contentValuesOf(RawContacts.AGGREGATION_MODE to RawContacts.AGGREGATION_MODE_DEFAULT),
+        null,
+        null,
+      ) == 0
+    ) throw IllegalStateException("contacts_raw_contact")
     val refreshUri = syncUri(ContentUris.withAppendedId(Data.CONTENT_URI, refreshId))
     // Switching a raw contact back to default aggregation does not itself run aggregation.
     // Change then restore this private lookup-key field so the provider processes the exception.
-    if (resolver.update(refreshUri, ContentValues().apply { putNull(Data.DATA4) }, null, null) == 0 ||
-      resolver.update(refreshUri, ContentValues().apply { put(Data.DATA4, link.lookupKey) }, null, null) == 0
+    if (resolver.update(refreshUri, contentValuesOf(Data.DATA4 to null), null, null) == 0 ||
+      resolver.update(refreshUri, contentValuesOf(Data.DATA4 to link.lookupKey), null, null) == 0
     ) throw IllegalStateException("contacts_payee_data")
   }
 
-  private fun createRaw(context: Context, link: Link): Long {
-    val values = ContentValues().apply {
-      put(RawContacts.ACCOUNT_TYPE, ACCOUNT_TYPE)
-      put(RawContacts.ACCOUNT_NAME, ACCOUNT_NAME)
-      put(RawContacts.SOURCE_ID, link.payeeId)
-      put(RawContacts.AGGREGATION_MODE, RawContacts.AGGREGATION_MODE_SUSPENDED)
-    }
-    val uri = context.contentResolver.insert(syncUri(RawContacts.CONTENT_URI), values)
+  private fun createRaw(resolver: ContentResolver, payeeId: String): Long {
+    val values = contentValuesOf(
+      RawContacts.ACCOUNT_TYPE to ACCOUNT_TYPE,
+      RawContacts.ACCOUNT_NAME to ACCOUNT_NAME,
+      RawContacts.SOURCE_ID to payeeId,
+      RawContacts.AGGREGATION_MODE to RawContacts.AGGREGATION_MODE_SUSPENDED,
+    )
+    val uri = resolver.insert(syncUri(RawContacts.CONTENT_URI), values)
       ?: throw IllegalStateException("contacts_raw_contact")
-    val rawId = ContentUris.parseId(uri)
-    try {
-      context.contentResolver.insert(
-        syncUri(Data.CONTENT_URI),
-        payeeValues(link).apply { put(Data.RAW_CONTACT_ID, rawId) },
-      ) ?: throw IllegalStateException("contacts_payee_data")
-      return rawId
-    } catch (error: Exception) {
-      context.contentResolver.delete(rawUri(rawId), null, null)
-      throw error
-    }
+    return ContentUris.parseId(uri)
   }
 
-  private fun findPayeeData(context: Context, rawId: Long): PayeeData? {
-    val cursor = context.contentResolver.query(
+  private fun findPayeeData(resolver: ContentResolver, rawId: Long): PayeeData? =
+    resolver.queryOne(
       Data.CONTENT_URI,
       arrayOf(Data._ID, Data.DATA1, Data.DATA2, Data.DATA3, Data.DATA4),
       "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
       arrayOf(rawId.toString(), PAYEE_MIME),
       "${Data._ID} ASC",
-    ) ?: throw IllegalStateException("contacts_query")
-    return cursor.use {
-      if (!cursor.moveToFirst()) null else PayeeData(
-        cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4),
-      )
+      error = "contacts_query",
+    ) {
+      PayeeData(it.getLong(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4))
     }
-  }
 
-  private fun payeeValues(link: Link) = ContentValues().apply {
-    put(Data.MIMETYPE, PAYEE_MIME)
-    put(Data.DATA1, link.payeeId)
-    put(Data.DATA2, link.displayName)
-    put(Data.DATA3, ACTION_LABEL)
-    put(Data.DATA4, link.lookupKey)
-  }
+  private fun payeeValues(link: Link) = contentValuesOf(
+    Data.MIMETYPE to PAYEE_MIME,
+    Data.DATA1 to link.payeeId,
+    Data.DATA2 to link.displayName,
+    Data.DATA3 to ACTION_LABEL,
+    Data.DATA4 to link.lookupKey,
+  )
 
-  private fun setAggregationException(context: Context, type: Int, rawId: Long, targetRawId: Long) {
+  private fun setAggregationException(resolver: ContentResolver, type: Int, rawId: Long, targetRawId: Long) {
     if (rawId == targetRawId) return
-    val values = ContentValues().apply {
-      put(AggregationExceptions.TYPE, type)
-      put(AggregationExceptions.RAW_CONTACT_ID1, rawId)
-      put(AggregationExceptions.RAW_CONTACT_ID2, targetRawId)
-    }
-    if (context.contentResolver.update(syncUri(AggregationExceptions.CONTENT_URI), values, null, null) != 1) {
+    val values = contentValuesOf(
+      AggregationExceptions.TYPE to type,
+      AggregationExceptions.RAW_CONTACT_ID1 to rawId,
+      AggregationExceptions.RAW_CONTACT_ID2 to targetRawId,
+    )
+    if (resolver.update(syncUri(AggregationExceptions.CONTENT_URI), values, null, null) != 1) {
       throw IllegalStateException("contacts_aggregation")
     }
   }
@@ -333,6 +314,20 @@ internal object ConnectedApps {
         throw IllegalStateException("contacts_unlink")
       }
     }
+  }
+
+  private fun <T> ContentResolver.queryOne(
+    uri: Uri,
+    projection: Array<String>,
+    selection: String? = null,
+    args: Array<String>? = null,
+    sort: String? = null,
+    error: String? = null,
+    read: (Cursor) -> T,
+  ): T? {
+    val cursor = query(uri, projection, selection, args, sort)
+      ?: if (error != null) throw IllegalStateException(error) else return null
+    return cursor.use { if (it.moveToFirst()) read(it) else null }
   }
 
   private fun isDataUri(uri: Uri): Boolean =

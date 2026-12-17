@@ -14,18 +14,12 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { BackGestureProvider } from "react-native-back-gesture";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AppProvider, useLibraryState } from "./app/AppProvider";
+import { AppProvider, useApp } from "./app/AppProvider";
 import { useDirectorySearch, useSavedSearch } from "./app/search";
 import type { DirectorySearchState, SavedSearchState } from "./app/search";
 import { useSheet } from "./app/sheetState";
-import type { SheetController } from "./app/sheetState";
-import type {
-  DiscoverFilterGroup,
-  SavedFilterGroup,
-} from "./domain/library";
 import type { AppAdapters } from "./domain/ports";
 import { LocalizationProvider, useMessages } from "./theme/Localization";
-import type { AppMessages } from "./theme/messages";
 import { ThemeProvider, useColors } from "./theme/ThemeProvider";
 import { darkTheme, lightTheme } from "./theme/tokens";
 import {
@@ -39,7 +33,6 @@ import { LibraryScreen } from "./ui/screens/LibraryScreen";
 import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { AppSheet } from "./ui/sheets/AppSheet";
-import type { FilterSheetConfig } from "./ui/sheets/AppSheet";
 
 type TabRoutes = { Saved: undefined; Discover: undefined };
 type RootRoutes = {
@@ -50,33 +43,18 @@ type RootRoutes = {
 const Tabs = createBottomTabNavigator<TabRoutes>();
 const RootStack = createNativeStackNavigator<RootRoutes>();
 
-function isSavedFilterGroup(value: string): value is SavedFilterGroup {
-  return (
-    value === "All" ||
-    value === "Personal" ||
-    value === "Business" ||
-    value === "Bookmarks" ||
-    value === "Favorites"
-  );
-}
-
-function isDiscoverFilterGroup(value: string): value is DiscoverFilterGroup {
-  return value === "All" || value === "Masjid" || value === "Surau";
-}
-
 function SavedTabScreen({
-  messages,
   saved,
-  sheets,
   sharedHeader,
 }: {
-  readonly messages: AppMessages;
   readonly saved: SavedSearchState;
-  readonly sheets: SheetController;
   readonly sharedHeader: LibraryScreenProps["headerActions"];
 }) {
-  const library = useLibraryState();
-  const { openSheet, resumeStashes } = sheets;
+  const messages = useMessages();
+  const {
+    state: library,
+    sheets: { openSheet, resumeStashes },
+  } = useApp();
   const presented = useMemo(
     () =>
       presentSavedLibrary({
@@ -163,25 +141,25 @@ function SavedTabScreen({
 }
 
 function DiscoverTabScreen({
-  messages,
   discover,
-  sheets,
   sharedHeader,
 }: {
-  readonly messages: AppMessages;
   readonly discover: DirectorySearchState;
-  readonly sheets: SheetController;
   readonly sharedHeader: LibraryScreenProps["headerActions"];
 }) {
+  const messages = useMessages();
+  const {
+    sheets: { openSheet },
+  } = useApp();
   const discoverEmpty = !discover.items.length && discover.searched;
   const rows = useMemo(
     () =>
       discover.items.map((listing) =>
         presentDirectoryListingRow(listing, (selected) =>
-          sheets.openSheet({ kind: "listing", listing: selected }),
+          openSheet({ kind: "listing", listing: selected }),
         ),
       ),
-    [discover.items, sheets],
+    [discover.items, openSheet],
   );
 
   return (
@@ -202,8 +180,7 @@ function DiscoverTabScreen({
         activeFilterLabel: [discover.group, discover.stateFilter]
           .filter(Boolean)
           .join(", "),
-        onOpenFilters: () =>
-          sheets.openSheet({ kind: "filters", scope: "discover" }),
+        onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
         onClearFilters: discover.clearFilters,
         submitLabel: messages.library.searchButton,
         onSubmit: () => {
@@ -265,21 +242,17 @@ function TabPill({
 
 function AppWorkspace({
   navigation,
-  messages,
-  sheets,
   saved,
   discover,
   message,
-  tell,
 }: {
   readonly navigation: ReturnType<typeof useNavigationContainerRef<RootRoutes>>;
-  readonly messages: AppMessages;
-  readonly sheets: SheetController;
   readonly saved: SavedSearchState;
   readonly discover: DirectorySearchState;
   readonly message: string;
-  readonly tell: (message: string) => void;
 }) {
+  const messages = useMessages();
+  const { state: library, sheets } = useApp();
   const [keyboardVisible, setKeyboardVisible] = useState(() =>
     Keyboard.isVisible(),
   );
@@ -296,37 +269,9 @@ function AppWorkspace({
     };
   }, []);
 
-  const library = useLibraryState();
   const theme = useColorScheme() === "dark" ? darkTheme : lightTheme;
   const navigationTheme = theme.dark ? DarkTheme : DefaultTheme;
   const status = library.busy ? messages.app.working : message;
-
-  const activeFilterScope =
-    sheets.sheet.kind === "filters" ? sheets.sheet.scope : "saved";
-  const filterConfig: FilterSheetConfig =
-    activeFilterScope === "discover"
-      ? {
-          group: discover.group,
-          groups: messages.sheets.filters.discoverGroups,
-          setGroup: (next) => {
-            if (isDiscoverFilterGroup(next)) {
-              discover.setGroup(next);
-            }
-          },
-          category: discover.stateFilter,
-          categories: discover.states,
-          setCategory: discover.setStateFilter,
-          categoryHeading: messages.sheets.filters.stateHeading,
-        }
-      : {
-          group: saved.group,
-          groups: messages.sheets.filters.savedGroups,
-          setGroup: (next) => {
-            if (isSavedFilterGroup(next)) {
-              saved.setGroup(next);
-            }
-          },
-        };
 
   const sharedHeader: LibraryScreenProps["headerActions"] = {
     recentLabel: messages.sheets.titles.recent,
@@ -441,9 +386,7 @@ function AppWorkspace({
                       >
                         {() => (
                           <SavedTabScreen
-                            messages={messages}
                             saved={saved}
-                            sheets={sheets}
                             sharedHeader={sharedHeader}
                           />
                         )}
@@ -463,9 +406,7 @@ function AppWorkspace({
                       >
                         {() => (
                           <DiscoverTabScreen
-                            messages={messages}
                             discover={discover}
-                            sheets={sheets}
                             sharedHeader={sharedHeader}
                           />
                         )}
@@ -497,17 +438,23 @@ function AppWorkspace({
             <AppSheet
               key={sheets.presentation}
               message={status}
-              sheet={sheets.sheet}
-              nested={sheets.nested}
-              onBack={sheets.back}
-              closing={sheets.closing}
-              onDismiss={sheets.onDismiss}
-              openSheet={sheets.openSheet}
-              onReviewQr={sheets.reviewQr}
-              close={sheets.close}
               sort={{ recent: saved.recent, setRecent: saved.setRecent }}
-              filters={filterConfig}
-              tell={tell}
+              filters={{
+                saved: {
+                  group: saved.group,
+                  groups: messages.sheets.filters.savedGroups,
+                  setGroup: saved.setGroup,
+                },
+                discover: {
+                  group: discover.group,
+                  groups: messages.sheets.filters.discoverGroups,
+                  setGroup: discover.setGroup,
+                  category: discover.stateFilter,
+                  categories: discover.states,
+                  setCategory: discover.setStateFilter,
+                  categoryHeading: messages.sheets.filters.stateHeading,
+                },
+              }}
             />
             {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
           </BackGestureProvider>
@@ -529,12 +476,7 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
     messages.app.directoryUnavailable,
   );
 
-  const { openSheet, resumeStashes } = sheets;
   const { clearSearch } = saved;
-  const handleOpenPayee = useCallback(
-    (payeeId: string) => openSheet({ kind: "payee", payeeId }),
-    [openSheet],
-  );
   const handleItemAdded = useCallback(() => {
     clearSearch();
     navigation.current?.navigate("Main", { screen: "Saved" });
@@ -543,19 +485,15 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
   return (
     <AppProvider
       adapters={adapters}
+      sheets={sheets}
       tell={tell}
-      onOpenPayee={handleOpenPayee}
-      onResumeStashes={resumeStashes}
       onItemAdded={handleItemAdded}
     >
       <AppWorkspace
         navigation={navigation}
-        messages={messages}
-        sheets={sheets}
         saved={saved}
         discover={discover}
         message={message}
-        tell={tell}
       />
     </AppProvider>
   );

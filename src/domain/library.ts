@@ -73,51 +73,33 @@ export function matchesSavedItem(
   query: string,
   group: SavedFilterGroup,
 ): boolean {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  switch (item.kind) {
-    case "qr": {
-      const groupMatch =
-        group === "All" ||
-        group === item.qrType ||
-        (group === "Favorites" && item.favorite);
-      if (!groupMatch) {
-        return false;
-      }
-      if (!words.length) {
-        return true;
-      }
-      const payee = payeesById.get(item.payeeId);
-      const { code, provider, cityHint } = inspectQrPayload(item.payload);
-      const text = [
-        payee ? payeeDisplayName(payee) : undefined,
-        provider,
-        code?.qrName,
-        cityHint,
-        item.qrType,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return words.every((word) => text.includes(word));
-    }
-    case "listing": {
-      const groupMatch =
-        group === "All" ||
-        group === "Bookmarks" ||
-        (group === "Favorites" && item.favorite);
-      if (!groupMatch) {
-        return false;
-      }
-      if (!words.length) {
-        return true;
-      }
-      const text = [item.name, item.city, item.state, item.institutionType]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return words.every((word) => text.includes(word));
-    }
+  const groupMatch =
+    group === "All" ||
+    (group === "Favorites" && item.favorite) ||
+    (item.kind === "qr" ? group === item.qrType : group === "Bookmarks");
+  if (!groupMatch) {
+    return false;
   }
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) {
+    return true;
+  }
+  let parts: Array<string | null | undefined>;
+  if (item.kind === "qr") {
+    const payee = payeesById.get(item.payeeId);
+    const { code, provider, cityHint } = inspectQrPayload(item.payload);
+    parts = [
+      payee ? payeeDisplayName(payee) : undefined,
+      provider,
+      code?.qrName,
+      cityHint,
+      item.qrType,
+    ];
+  } else {
+    parts = [item.name, item.city, item.state, item.institutionType];
+  }
+  const text = parts.filter(Boolean).join(" ").toLowerCase();
+  return words.every((word) => text.includes(word));
 }
 
 export function matchesDirectoryListing(
@@ -133,11 +115,5 @@ export function matchesDirectoryListing(
 export function extractListingStates(
   listings: ReadonlyArray<DirectoryListing>,
 ): Array<string> {
-  const states = new Set<string>();
-  for (const listing of listings) {
-    if (listing.state) {
-      states.add(listing.state);
-    }
-  }
-  return [...states];
+  return [...new Set(listings.flatMap((l) => (l.state ? [l.state] : [])))];
 }

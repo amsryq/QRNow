@@ -9,6 +9,7 @@ import { FloatingButton, Label, Tap } from "../../src/ui/primitives/kit";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { QrSheet } from "../../src/ui/sheets/QrSheet";
 import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
+import { makePayee, makeQr } from "../factories";
 
 jest.mock("react-native-back-gesture", () => ({
   BackGestureProvider: ({ children }: React.PropsWithChildren) => children,
@@ -29,22 +30,38 @@ function createFakeAdapters(options?: {
   const payees = options?.payees ?? [];
   const getPendingCount = options?.getPendingCount ?? (() => 0);
 
+  const buildScans = (): Array<ScanEvent> => {
+    const pending = getPendingCount();
+    if (!pending) {
+      return [];
+    }
+    return [
+      ...Array.from({ length: pending }, (_, id) => ({
+        id,
+        payload: cases[id % cases.length].raw,
+        timestamp: 1000,
+        payeeId: null,
+        status: "UNHANDLED" as const,
+      })),
+      ...(["SAVED", "DISMISSED"] as const).map((status, i) => ({
+        id: i + 10,
+        payload: cases[0].raw,
+        timestamp: 500,
+        payeeId: null,
+        status,
+      })),
+    ];
+  };
+
   const openRepository = jest.fn(
     async (): Promise<LibraryRepository> => ({
       loadSnapshot: async () => ({
         theme: "System",
         payees,
         items,
+        unhandledScanCount: getPendingCount(),
+        history: buildScans(),
       }),
-      readPayees: async () => payees,
-      readPayee: async (payeeId) =>
-        payees.find((p) => p.id === payeeId) ?? null,
-      readPayeeByLookupKey: async () => null,
-      readQrById: async (qrId) => {
-        const found = items.find((i) => i.kind === "qr" && i.id === qrId);
-        return found?.kind === "qr" ? found : null;
-      },
-      readQrByPayload: async () => null,
       saveQr: async () => {
         throw new Error("not_used");
       },
@@ -59,35 +76,8 @@ function createFakeAdapters(options?: {
       },
       dismissScan: async () => 0,
       resolveSavedScans: async () => undefined,
-      countUnhandledScans: async () => getPendingCount(),
-      listScans: async (): Promise<Array<ScanEvent>> => {
-        const pending = getPendingCount();
-        if (!pending) {
-          return [];
-        }
-        return [
-          ...Array.from({ length: pending }, (_, id) => ({
-            id,
-            payload: cases[id % cases.length].raw,
-            timestamp: 1000,
-            payeeId: null,
-            status: "UNHANDLED" as const,
-          })),
-          ...(["SAVED", "DISMISSED"] as const).map((status, i) => ({
-            id: i + 10,
-            payload: cases[0].raw,
-            timestamp: 500,
-            payeeId: null,
-            status,
-          })),
-        ];
-      },
-      renamePayee: async (payeeId, manualName) => ({
-        id: payeeId,
-        manualName,
-        lookupKey: null,
-        cachedName: null,
-      }),
+      listScans: async () => buildScans(),
+      renamePayee: async (payeeId, manualName) => makePayee(payeeId, manualName),
       linkPayeeContact: async () => null,
       unlinkPayeeContact: async () => true,
       setTheme: async () => undefined,
@@ -259,33 +249,13 @@ test("opens scan history and shows its empty state", async () => {
 }, 60_000);
 
 test("Saved and Favorites open one payee with a choice of QRs", async () => {
-  const payee: Payee = {
-    id: "ali",
-    manualName: "Ali",
+  const payee = makePayee("ali", "Ali", {
     lookupKey: "contact",
     cachedName: "Ali",
-  };
+  });
   const items: Array<LibraryItem> = [
-    {
-      kind: "qr",
-      id: "bank",
-      payload: "bank",
-      payeeId: payee.id,
-      qrType: "Personal",
-      favorite: true,
-      lastUsedAt: null,
-      position: 0,
-    },
-    {
-      kind: "qr",
-      id: "wallet",
-      payload: cases[0].raw,
-      payeeId: payee.id,
-      qrType: "Personal",
-      favorite: true,
-      lastUsedAt: null,
-      position: 1,
-    },
+    makeQr("bank", payee.id, "bank", { favorite: true }),
+    makeQr("wallet", payee.id, cases[0].raw, { favorite: true, position: 1 }),
   ];
   const { adapters } = createFakeAdapters({ items, payees: [payee] });
   let screen!: ReactTestRenderer;

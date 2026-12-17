@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { useLibraryEngine, usePayeeSlice } from "../../app/AppProvider";
+import { useApp } from "../../app/AppProvider";
 import { formatQrTag } from "../../domain/duitnow";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
@@ -14,63 +14,37 @@ import { Preview } from "./Preview";
 export function PayeeSheet({
   payeeId,
   editing,
-  onEdit,
-  onOpenQr,
-  onClose,
-  tell,
 }: {
   readonly payeeId: string;
   readonly editing?: boolean;
-  readonly onEdit: () => void;
-  readonly onOpenQr: (qrId: string) => void;
-  readonly onClose: () => void;
-  readonly tell: (message: string) => void;
 }) {
   const messages = useMessages();
-  const { payees } = usePayeeSlice();
-  const payee = payees.find((item) => item.id === payeeId);
+  const { state } = useApp();
+  const payee = state.payees.find((item) => item.id === payeeId);
 
   if (!payee) {
     return <Label muted>{messages.sheets.payee.empty}</Label>;
   }
   if (!editing) {
-    return <PayeeCodes payee={payee} onEdit={onEdit} onOpenQr={onOpenQr} tell={tell} />;
+    return <PayeeCodes payee={payee} />;
   }
-  return (
-    <PayeeEditor
-      key={`${payee.id}:${payee.manualName}`}
-      payee={payee}
-      onClose={onClose}
-      tell={tell}
-    />
-  );
+  return <PayeeEditor key={`${payee.id}:${payee.manualName}`} payee={payee} />;
 }
 
-function PayeeCodes({
-  payee,
-  onEdit,
-  onOpenQr,
-  tell,
-}: {
-  readonly payee: Payee;
-  readonly onEdit: () => void;
-  readonly onOpenQr: (qrId: string) => void;
-  readonly tell: (message: string) => void;
-}) {
+function PayeeCodes({ payee }: { readonly payee: Payee }) {
   const messages = useMessages();
   const copy = messages.sheets.payee;
   const c = useColors();
-  const { items, connectedPayeeId } = usePayeeSlice();
-  const engine = useLibraryEngine();
+  const { state, engine, sheets, tell } = useApp();
 
-  const entries = items.filter(
+  const entries = state.items.filter(
     (entry): entry is SavedQr =>
       entry.kind === "qr" && entry.payeeId === payee.id,
   );
 
   return (
     <>
-      {connectedPayeeId === payee.id && (
+      {state.connectedPayeeId === payee.id && (
         <Label color={c.blue}>{copy.openedFromConnectedApp}</Label>
       )}
       <View style={{ ...row, marginTop: -10 }}>
@@ -79,7 +53,13 @@ function PayeeCodes({
         </Label>
         <Tap
           testID="edit-payee"
-          on={onEdit}
+          on={() =>
+            sheets.openSheet({
+              kind: "payee",
+              payeeId: payee.id,
+              editing: true,
+            })
+          }
           style={{ ...row, gap: 6, minHeight: 48, paddingHorizontal: 6 }}
         >
           <Glyph name="Pencil" size={16} color={c.blue} />
@@ -100,7 +80,13 @@ function PayeeCodes({
               key={entry.id}
               testID="payee-code"
               accessibilityLabel={[name, subtitle, suffix].join(", ")}
-              on={() => onOpenQr(entry.id)}
+              on={() =>
+                sheets.openSheet({
+                  kind: "qr",
+                  qrId: entry.id,
+                  view: "details",
+                })
+              }
               style={{
                 flexBasis: "48%",
                 flexGrow: entries.length === 1 ? 1 : 0,
@@ -153,30 +139,21 @@ function PayeeCodes({
   );
 }
 
-function PayeeEditor({
-  payee,
-  onClose,
-  tell,
-}: {
-  readonly payee: Payee;
-  readonly onClose: () => void;
-  readonly tell: (message: string) => void;
-}) {
+function PayeeEditor({ payee }: { readonly payee: Payee }) {
   const messages = useMessages();
-  const { renamePayee, linkPayeeContact, unlinkPayeeContact, pickContact } =
-    usePayeeSlice();
+  const { engine, sheets, tell } = useApp();
   const [manualName, setManualName] = useState(payee.manualName);
   const nameLabel = messages.sheets.payee.nameLabel;
 
   async function linkContact() {
     try {
-      const picked = await pickContact();
+      const picked = await engine.pickContact();
       if (!picked) {
         return;
       }
-      const result = await linkPayeeContact(payee.id, picked);
+      const result = await engine.linkPayeeContact(payee.id, picked);
       if (result?.merged) {
-        onClose();
+        sheets.close();
       }
     } catch {
       tell(messages.sheets.payee.contactFailed);
@@ -194,7 +171,7 @@ function PayeeEditor({
           variant="destructive"
           label={messages.sheets.payee.unlinkContact}
           on={() => {
-            void unlinkPayeeContact(payee.id);
+            void engine.unlinkPayeeContact(payee.id);
           }}
         />
       </>
@@ -218,7 +195,7 @@ function PayeeEditor({
             tell(messages.sheets.payee.blankName);
             return;
           }
-          void renamePayee(payee.id, nextName);
+          void engine.renamePayee(payee.id, nextName);
         }}
       />
       <Action

@@ -4,59 +4,46 @@ import {
   Linking,
   PermissionsAndroid,
 } from "react-native";
+import type { Permission } from "react-native";
 import type { BankHandoffResult } from "../domain/duitnow";
-import type { AppAdapters, CaptureResult } from "../domain/ports";
+import type {
+  AppAdapters,
+  CaptureResult,
+  ContactRecord,
+} from "../domain/ports";
 import { openEncryptedLibrary } from "../storage/opSqliteConnection";
 import type { Spec } from "./NativeQRTools";
 import { sedekahDirectory } from "./directory";
 
-function mapBankHandoffResult(raw: string): BankHandoffResult {
-  switch (raw) {
-    case "opened":
-    case "unavailable":
-    case "mismatch":
-    case "storage":
-    case "pending":
-    case "launch":
-    case "cleanup":
-      return raw;
-    case "missing":
-      return "missing_app";
-    default:
-      return "unavailable";
+const BANK_HANDOFF_RESULTS = new Map<string, BankHandoffResult>([
+  ["opened", "opened"],
+  ["unavailable", "unavailable"],
+  ["mismatch", "mismatch"],
+  ["storage", "storage"],
+  ["pending", "pending"],
+  ["launch", "launch"],
+  ["cleanup", "cleanup"],
+  ["missing", "missing_app"],
+]);
+
+const hasPermission = (permission: Permission) =>
+  PermissionsAndroid.check(permission);
+
+async function ensurePermission(permission: Permission): Promise<boolean> {
+  return (
+    (await hasPermission(permission)) ||
+    (await PermissionsAndroid.request(permission)) ===
+      PermissionsAndroid.RESULTS.GRANTED
+  );
+}
+
+function parseContactTuple(tuple: Array<string> | null): ContactRecord | null {
+  if (!tuple) {
+    return null;
   }
-}
-
-async function hasReadContacts(): Promise<boolean> {
-  return PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.READ_CONTACTS,
-  );
-}
-
-async function ensureReadContacts(): Promise<boolean> {
-  if (await hasReadContacts()) {
-    return true;
-  }
-  const result = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.READ_CONTACTS,
-  );
-  return result === PermissionsAndroid.RESULTS.GRANTED;
-}
-
-async function hasWriteContacts(): Promise<boolean> {
-  return PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.WRITE_CONTACTS,
-  );
-}
-
-async function ensureWriteContacts(): Promise<boolean> {
-  if (await hasWriteContacts()) {
-    return true;
-  }
-  const result = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.WRITE_CONTACTS,
-  );
-  return result === PermissionsAndroid.RESULTS.GRANTED;
+  const [lookupKey, displayName] = tuple;
+  const trimmed = displayName?.trim();
+  return lookupKey && trimmed ? { lookupKey, displayName: trimmed } : null;
 }
 
 export function createAndroidAdapters(tools: Spec): AppAdapters {
@@ -93,55 +80,46 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
         };
       },
 
-      openBankApp: async (bankId, raw) => {
-        if (bankId !== "mae") {
-          return "unavailable";
-        }
-        const status = await tools.openMAE(raw);
-        return mapBankHandoffResult(status);
-      },
+      openBankApp: async (bankId, raw) =>
+        bankId === "mae"
+          ? (BANK_HANDOFF_RESULTS.get(await tools.openMAE(raw)) ??
+            "unavailable")
+          : "unavailable",
 
       removeTempHandoffCopy: () => tools.removeCopy(),
     },
 
     contacts: {
-      hasReadAccess: hasReadContacts,
-      ensureReadAccess: ensureReadContacts,
+      hasReadAccess: () =>
+        hasPermission(PermissionsAndroid.PERMISSIONS.READ_CONTACTS),
+      ensureReadAccess: () =>
+        ensurePermission(PermissionsAndroid.PERMISSIONS.READ_CONTACTS),
 
       pickContact: async () => {
-        if (!(await ensureReadContacts())) {
+        if (
+          !(await ensurePermission(PermissionsAndroid.PERMISSIONS.READ_CONTACTS))
+        ) {
           throw new Error("contacts_permission_denied");
         }
-        const picked = await tools.pick("contact");
-        const [lookupKey, displayName] = picked;
-        if (!lookupKey || !displayName?.trim()) {
-          return null;
-        }
-        return { lookupKey, displayName: displayName.trim() };
+        return parseContactTuple(await tools.pick("contact"));
       },
 
-      resolveContact: async (lookupKey) => {
-        const resolved = await tools.resolveContact(lookupKey);
-        if (!resolved) {
-          return null;
-        }
-        const [key, displayName] = resolved;
-        if (!key || !displayName?.trim()) {
-          return null;
-        }
-        return { lookupKey: key, displayName: displayName.trim() };
-      },
+      resolveContact: async (lookupKey) =>
+        parseContactTuple(await tools.resolveContact(lookupKey)),
 
       syncConnectedApps: async (links, options) => {
         try {
-          let allowed = await hasWriteContacts();
-          if (!allowed && options?.requestPermission && links.length > 0) {
-            allowed = await ensureWriteContacts();
-          }
-          if (!allowed) {
-            return false;
-          }
-          return await tools.syncConnectedApps(JSON.stringify(links));
+          const perm = PermissionsAndroid.PERMISSIONS.WRITE_CONTACTS;
+          const allowed =
+            (await hasPermission(perm)) ||
+            Boolean(
+              options?.requestPermission &&
+                links.length > 0 &&
+                (await ensurePermission(perm)),
+            );
+          return allowed
+            ? await tools.syncConnectedApps(JSON.stringify(links))
+            : false;
         } catch {
           return false;
         }

@@ -23,12 +23,7 @@ export type SaveQrCommand = {
 };
 
 export type LibraryRepository = {
-  readonly loadSnapshot: () => Promise<LibrarySnapshot>;
-  readonly readPayees: () => Promise<Array<Payee>>;
-  readonly readPayee: (payeeId: string) => Promise<Payee | null>;
-  readonly readPayeeByLookupKey: (lookupKey: string) => Promise<Payee | null>;
-  readonly readQrById: (qrId: string) => Promise<SavedQr | null>;
-  readonly readQrByPayload: (payload: string) => Promise<SavedQr | null>;
+  readonly loadSnapshot: (historyLimit?: number) => Promise<LibrarySnapshot>;
   readonly saveQr: (command: SaveQrCommand) => Promise<SavedQr>;
   readonly saveBookmark: (
     listing: DirectoryListing,
@@ -42,7 +37,6 @@ export type LibraryRepository = {
   ) => Promise<{ readonly event: ScanEvent; readonly existingQr: SavedQr | null }>;
   readonly dismissScan: (scanId: number) => Promise<number>;
   readonly resolveSavedScans: () => Promise<void>;
-  readonly countUnhandledScans: () => Promise<number>;
   readonly listScans: (
     limit?: number,
     offset?: number,

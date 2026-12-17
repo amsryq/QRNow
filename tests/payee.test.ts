@@ -1,91 +1,16 @@
 import { rejects } from "node:assert/strict";
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { createPayee, parseListingUrl } from "../src/domain/model";
 import type { DirectoryListing } from "../src/domain/model";
-import type { SqlConnection, SqlExecutor, SqlRow, SqlScalar } from "../src/storage/sqlExecutor";
 import { createSqliteLibraryRepository } from "../src/storage/sqliteLibraryRepository";
-
-function isSqlScalar(value: unknown): value is SqlScalar | undefined {
-  return (
-    value === undefined ||
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean" ||
-    ArrayBuffer.isView(value)
-  );
-}
-
-function toSqlRow(record: unknown): SqlRow {
-  if (typeof record !== "object" || record === null) {
-    throw new Error("Unexpected SQLite row");
-  }
-  const row: SqlRow = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (!isSqlScalar(value)) {
-      throw new Error("Unexpected SQLite column value");
-    }
-    row[key] = value;
-  }
-  return row;
-}
-
-function toBunBinding(
-  value: SqlScalar,
-): string | number | null | Uint8Array {
-  if (typeof value === "boolean") {
-    return value ? 1 : 0;
-  }
-  if (ArrayBuffer.isView(value)) {
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  }
-  if (typeof value === "object" && value !== null) {
-    return new Uint8Array(value);
-  }
-  return value;
-}
-
-function createInMemoryConnection(): SqlConnection {
-  const sqlite = new Database(":memory:");
-  const executor: SqlExecutor = {
-    async execute(sql: string, params: Array<SqlScalar> = []) {
-      const bindings = params.map(toBunBinding);
-      const stmt = sqlite.query(sql);
-      if (stmt.columnNames.length > 0) {
-        return { rows: stmt.all(...bindings).map(toSqlRow) };
-      }
-      const result = stmt.run(...bindings);
-      return {
-        rows: [],
-        rowsAffected: result.changes,
-        insertId: Number(result.lastInsertRowid),
-      };
-    },
-  };
-
-  return {
-    execute: executor.execute,
-    async transaction(fn) {
-      sqlite.run("BEGIN");
-      try {
-        await fn(executor);
-        sqlite.run("COMMIT");
-      } catch (error) {
-        sqlite.run("ROLLBACK");
-        throw error;
-      }
-    },
-    close: () => sqlite.close(),
-  };
-}
+import { createInMemoryConnection } from "./sqliteHelper";
 
 test("payees exist only while a saved QR references them", async () => {
   const repo = createSqliteLibraryRepository(createInMemoryConnection());
   const first = createPayee("First");
   const second = createPayee("Second");
 
-  expect(await repo.readPayees()).toEqual([]);
+  expect((await repo.loadSnapshot()).payees).toEqual([]);
 
   const { event: scan } = await repo.recordScan("a");
   await repo.saveQr({
@@ -106,7 +31,7 @@ test("payees exist only while a saved QR references them", async () => {
     /qr_payload_conflict/,
   );
 
-  expect(await repo.readPayees()).toEqual([first]);
+  expect((await repo.loadSnapshot()).payees).toEqual([first]);
 
   await repo.saveQr({
     id: "two",
@@ -121,7 +46,9 @@ test("payees exist only while a saved QR references them", async () => {
     payee: second,
   });
   await repo.removeItem("one");
-  expect(await repo.readPayee(first.id)).toEqual(first);
+  expect(
+    (await repo.loadSnapshot()).payees.find((p) => p.id === first.id),
+  ).toEqual(first);
 
   await repo.saveQr({
     id: "two",
@@ -130,13 +57,15 @@ test("payees exist only while a saved QR references them", async () => {
     payee: second,
     previousPayeeId: first.id,
   });
-  expect(await repo.readPayee(first.id)).toBeNull();
+  expect(
+    (await repo.loadSnapshot()).payees.find((p) => p.id === first.id) ?? null,
+  ).toBeNull();
   const scansAfter = await repo.listScans();
   expect(scansAfter.find((s) => s.id === scan.id)?.payeeId).toBeNull();
 
   await repo.removeItem("two");
   await repo.removeItem("three");
-  expect(await repo.readPayees()).toEqual([]);
+  expect((await repo.loadSnapshot()).payees).toEqual([]);
   await rejects(repo.renamePayee(second.id, "Renamed"), /payee_not_found/);
 });
 
@@ -159,7 +88,7 @@ test("same names stay distinct until assignment, including scan history", async 
     qrType: "Business",
     payee: b,
   });
-  expect((await repo.readPayees()).length).toBe(2);
+  expect((await repo.loadSnapshot()).payees.length).toBe(2);
 
   await repo.saveQr({
     id: "bank",
@@ -168,11 +97,13 @@ test("same names stay distinct until assignment, including scan history", async 
     payee: b,
     previousPayeeId: a.id,
   });
-  expect((await repo.readQrById("bank"))?.qrType).toBe("Business");
+  const snap1 = await repo.loadSnapshot();
+  const bankQr = snap1.items.find((i) => i.kind === "qr" && i.id === "bank");
+  expect(bankQr?.kind === "qr" ? bankQr.qrType : undefined).toBe("Business");
   expect((await repo.listScans()).find((s) => s.id === scan.id)?.payeeId).toBe(
     b.id,
   );
-  expect(await repo.readPayees()).toEqual([b]);
+  expect(snap1.payees).toEqual([b]);
 
   const typed = createPayee("Ali");
   await repo.saveQr({
@@ -182,8 +113,13 @@ test("same names stay distinct until assignment, including scan history", async 
     payee: typed,
     previousPayeeId: b.id,
   });
-  expect((await repo.readQrById("wallet"))?.payeeId).toBe(b.id);
-  expect((await repo.readQrById("bank"))?.payeeId).toBe(typed.id);
+  const snap2 = await repo.loadSnapshot();
+  const qrOf = (id: string) => {
+    const entry = snap2.items.find((i) => i.kind === "qr" && i.id === id);
+    return entry?.kind === "qr" ? entry : undefined;
+  };
+  expect(qrOf("wallet")?.payeeId).toBe(b.id);
+  expect(qrOf("bank")?.payeeId).toBe(typed.id);
 
   await repo.removeItem("wallet");
   await repo.removeItem("bank");
@@ -212,8 +148,8 @@ test("a contact with a changed lookup key owns both QRs and their scans", async 
   expect(
     await repo.linkPayeeContact(old.id, "current", "Ali", "old"),
   ).toBe(current.id);
-  expect(await repo.readPayees()).toEqual([current]);
   const snapshot = await repo.loadSnapshot();
+  expect(snapshot.payees).toEqual([current]);
   expect(
     snapshot.items.map((item) =>
       item.kind === "qr" ? item.payeeId : undefined,
@@ -228,10 +164,10 @@ test("dismissScan reports all dismissed duplicates and bookmarks stay out of pay
   const repo = createSqliteLibraryRepository(createInMemoryConnection());
   const { event: first } = await repo.recordScan("dup-payload", 100);
   await repo.recordScan("dup-payload", 200);
-  expect(await repo.countUnhandledScans()).toBe(1);
+  expect((await repo.loadSnapshot()).unhandledScanCount).toBe(1);
 
   expect(await repo.dismissScan(first.id)).toBe(2);
-  expect(await repo.countUnhandledScans()).toBe(0);
+  expect((await repo.loadSnapshot()).unhandledScanCount).toBe(0);
 
   const url = parseListingUrl("https://sedekah.je/masjid/masjid-test");
   if (!url) {
@@ -247,8 +183,8 @@ test("dismissScan reports all dismissed duplicates and bookmarks stay out of pay
     url,
   };
   await repo.saveBookmark(listing);
-  expect(await repo.readPayees()).toEqual([]);
   const snapshot = await repo.loadSnapshot();
+  expect(snapshot.payees).toEqual([]);
   expect(snapshot.items).toHaveLength(1);
   expect(snapshot.items[0]?.kind).toBe("listing");
 });

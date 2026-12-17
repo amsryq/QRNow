@@ -18,11 +18,7 @@ import Camera from "../assets/ui/Camera.svg";
 import Share2 from "../assets/ui/Share2.svg";
 import Pencil from "../assets/ui/Pencil.svg";
 import Trash2 from "../assets/ui/Trash2.svg";
-import Store from "../assets/ui/Store.svg";
-import Coffee from "../assets/ui/Coffee.svg";
 import Check from "../assets/ui/Check.svg";
-import Clock3 from "../assets/ui/Clock3.svg";
-import ExternalLink from "../assets/ui/ExternalLink.svg";
 import Contact from "../assets/ui/Contact.svg";
 import Download from "../assets/ui/Download.svg";
 export const icons = {
@@ -46,11 +42,7 @@ export const icons = {
   Share2,
   Pencil,
   Trash2,
-  Store,
-  Coffee,
   Check,
-  Clock3,
-  ExternalLink,
   Contact,
   Download,
 };

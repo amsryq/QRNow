@@ -1,6 +1,7 @@
 import type { BankId } from "../domain/banks";
 import { eligibility, handoff } from "../domain/duitnow";
 import type { HandoffOutcome } from "../domain/duitnow";
+import { findSavedItemById, findSavedQrByPayload } from "../domain/library";
 import {
   buildConnectedAppLinks,
   createId,
@@ -54,50 +55,6 @@ export type SaveQrInput = {
   readonly fromScanId?: number;
 };
 
-export type LibraryEngine = {
-  readonly getState: () => LibraryState;
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly subscribeEvents: (
-    listener: (event: EngineEvent) => void,
-  ) => () => void;
-  readonly start: () => () => void;
-  readonly scan: (source: "camera" | "photo") => Promise<ActiveSheet | null>;
-  readonly saveQr: (
-    input: SaveQrInput,
-  ) => Promise<{ readonly qr: SavedQr; readonly updated: boolean } | null>;
-  readonly saveScan: (
-    scanId: number,
-  ) => Promise<{ readonly qr: SavedQr; readonly updated: boolean } | null>;
-  readonly bookmarkListing: (
-    listing: DirectoryListing,
-  ) => Promise<BookmarkedListing | null>;
-  readonly toggleFavorite: (itemId: string) => Promise<boolean>;
-  readonly removeItem: (itemId: string) => Promise<boolean>;
-  readonly dismissScan: (scanId: number) => Promise<boolean>;
-  readonly loadHistoryPage: (
-    limit: number,
-    offset: number,
-  ) => Promise<Array<ScanEvent>>;
-  readonly handoffToBank: (
-    target: { readonly qrId?: string; readonly payload: string },
-    bankId: BankId,
-  ) => Promise<HandoffOutcome | null>;
-  readonly setTheme: (theme: ThemePreference) => Promise<boolean>;
-  readonly renamePayee: (
-    payeeId: string,
-    manualName: string,
-  ) => Promise<boolean>;
-  readonly linkPayeeContact: (
-    payeeId: string,
-    contact: ContactRecord,
-  ) => Promise<{ readonly merged: boolean } | null>;
-  readonly unlinkPayeeContact: (payeeId: string) => Promise<boolean>;
-  readonly removeTempHandoffCopy: () => Promise<boolean>;
-  readonly pickContact: () => Promise<ContactRecord | null>;
-  readonly openListingUrl: (url: ListingUrl) => Promise<boolean>;
-  readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr | null>;
-};
-
 const INITIAL_STATE: LibraryState = {
   ready: false,
   busy: false,
@@ -113,7 +70,7 @@ const INITIAL_STATE: LibraryState = {
 export function createLibraryEngine(
   adapters: AppAdapters,
   onEvent?: (event: EngineEvent) => void,
-): LibraryEngine {
+) {
   let state: LibraryState = INITIAL_STATE;
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(event: EngineEvent) => void>();
@@ -141,36 +98,19 @@ export function createLibraryEngine(
     emitEvent({ type: "notice", notice });
   }
 
-  async function refreshSnapshot(repo: LibraryRepository): Promise<LibraryState> {
-    const snapshot = await repo.loadSnapshot();
+  async function refresh(
+    repo: LibraryRepository,
+    extra?: Partial<LibraryState>,
+  ): Promise<number> {
+    const snapshot = await repo.loadSnapshot(
+      Math.max(100, state.history.length),
+    );
     adapters.system.setColorScheme(snapshot.theme);
-    setState({
-      theme: snapshot.theme,
-      items: snapshot.items,
-      payees: snapshot.payees,
-    });
-    return state;
+    setState({ ...snapshot, ...extra });
+    return snapshot.unhandledScanCount;
   }
 
-  async function refreshAll(repo: LibraryRepository): Promise<number> {
-    const historyLimit = Math.max(100, state.history.length);
-    const [snapshot, pendingCount, history] = await Promise.all([
-      repo.loadSnapshot(),
-      repo.countUnhandledScans(),
-      repo.listScans(historyLimit, 0),
-    ]);
-    adapters.system.setColorScheme(snapshot.theme);
-    setState({
-      theme: snapshot.theme,
-      items: snapshot.items,
-      payees: snapshot.payees,
-      unhandledScanCount: pendingCount,
-      history,
-    });
-    return pendingCount;
-  }
-
-  async function syncConnectedApps(
+  function syncConnectedApps(
     payees: ReadonlyArray<Payee>,
     requestPermission = false,
   ): Promise<boolean> {
@@ -186,11 +126,13 @@ export function createLibraryEngine(
     } catch {
       permission = false;
     }
-    if (permission) {
-      const linked = (await repo.readPayees()).filter(
-        (payee): payee is Payee & { readonly lookupKey: string } =>
-          Boolean(payee.lookupKey),
-      );
+    const linked = permission
+      ? state.payees.filter(
+          (payee): payee is Payee & { readonly lookupKey: string } =>
+            Boolean(payee.lookupKey),
+        )
+      : [];
+    if (linked.length > 0) {
       await Promise.all(
         linked.map(async (payee) => {
           try {
@@ -210,14 +152,12 @@ export function createLibraryEngine(
           }
         }),
       );
+      await refresh(repo);
     }
-    const next = await refreshSnapshot(repo);
-    await syncConnectedApps(next.payees);
+    await syncConnectedApps(state.payees);
   }
 
-  async function consumeLaunchPayee(
-    repo: LibraryRepository,
-  ): Promise<Payee | null> {
+  async function consumeLaunchPayee(): Promise<Payee | null> {
     let payeeId: string | null;
     try {
       payeeId = await adapters.contacts.consumeLaunchPayeeId();
@@ -227,14 +167,11 @@ export function createLibraryEngine(
     if (!payeeId) {
       return null;
     }
-    const payee = await repo.readPayee(payeeId);
+    const payee = state.payees.find((item) => item.id === payeeId);
     if (!payee?.lookupKey) {
       return null;
     }
-    const updatedPayees = state.payees.some((item) => item.id === payee.id)
-      ? state.payees.map((item) => (item.id === payee.id ? payee : item))
-      : [...state.payees, payee];
-    setState({ connectedPayeeId: payee.id, payees: updatedPayees });
+    setState({ connectedPayeeId: payee.id });
     emitEvent({ type: "openPayee", payeeId: payee.id });
     return payee;
   }
@@ -262,24 +199,29 @@ export function createLibraryEngine(
     }
   }
 
-  async function choosePayee(
-    repo: LibraryRepository,
-    input: SaveQrInput,
-  ): Promise<Payee> {
+  async function runExclusiveBool(
+    task: (repo: LibraryRepository) => Promise<boolean | void>,
+  ): Promise<boolean> {
+    return (
+      (await runExclusive(async (repo) => (await task(repo)) ?? true)) ?? false
+    );
+  }
+
+  async function choosePayee(input: SaveQrInput): Promise<Payee> {
     if (input.payeeId) {
-      const selected = await repo.readPayee(input.payeeId);
+      const selected = state.payees.find((item) => item.id === input.payeeId);
       if (!selected) {
         throw new Error("payee_not_found");
       }
       return selected;
     }
     if (input.contact) {
-      if (!(await adapters.contacts.hasReadAccess())) {
-        if (!(await adapters.contacts.ensureReadAccess())) {
-          throw new Error("contacts_permission_denied");
-        }
+      if (!(await adapters.contacts.ensureReadAccess())) {
+        throw new Error("contacts_permission_denied");
       }
-      const linked = await repo.readPayeeByLookupKey(input.contact.lookupKey);
+      const linked = state.payees.find(
+        (item) => item.lookupKey === input.contact?.lookupKey,
+      );
       if (linked) {
         return linked;
       }
@@ -298,18 +240,19 @@ export function createLibraryEngine(
     repo: LibraryRepository,
     input: SaveQrInput,
   ): Promise<{ readonly qr: SavedQr; readonly updated: boolean }> {
+    const byId = input.existingQrId
+      ? findSavedItemById(state.items, input.existingQrId)
+      : undefined;
     const existing =
-      (input.existingQrId
-        ? await repo.readQrById(input.existingQrId)
-        : null) ?? (await repo.readQrByPayload(input.payload));
+      (byId?.kind === "qr" ? byId : undefined) ??
+      findSavedQrByPayload(state.items, input.payload);
     if (!existing && eligibility(input.payload).verdict !== "eligible") {
       throw new Error("scan_not_saveable");
     }
-    const previousPayee = existing
-      ? await repo.readPayee(existing.payeeId)
-      : null;
-    const oldLookupKey = previousPayee?.lookupKey ?? null;
-    const payee = await choosePayee(repo, input);
+    const oldLookupKey =
+      existing &&
+      state.payees.find((item) => item.id === existing.payeeId)?.lookupKey;
+    const payee = await choosePayee(input);
     const qr = await repo.saveQr({
       id: existing?.id ?? input.existingQrId ?? createId("qr"),
       payload: input.payload,
@@ -318,9 +261,14 @@ export function createLibraryEngine(
       previousPayeeId: existing?.payeeId,
       fromScanId: !existing ? input.fromScanId : undefined,
     });
-    await refreshAll(repo);
-    if (payee.lookupKey !== oldLookupKey) {
+    await refresh(repo);
+    if (payee.lookupKey !== (oldLookupKey ?? null)) {
       await syncConnectedApps(state.payees, Boolean(payee.lookupKey));
+    }
+    if (existing) {
+      emitNotice({ kind: "updated" });
+    } else {
+      emitEvent({ type: "itemAdded" });
     }
     return { qr, updated: Boolean(existing) };
   }
@@ -328,14 +276,14 @@ export function createLibraryEngine(
   return {
     getState: () => state,
 
-    subscribe: (listener) => {
+    subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
 
-    subscribeEvents: (listener) => {
+    subscribeEvents: (listener: (event: EngineEvent) => void) => {
       eventListeners.add(listener);
       return () => {
         eventListeners.delete(listener);
@@ -351,25 +299,10 @@ export function createLibraryEngine(
         if (!active) {
           return;
         }
-        let pendingCount: number;
-        if (initial) {
-          pendingCount = await refreshAll(repo);
-          if (!active) {
-            return;
-          }
-          setState({ ready: true });
-        } else {
-          const limit = Math.max(100, state.history.length);
-          const [count, history] = await Promise.all([
-            repo.countUnhandledScans(),
-            repo.listScans(limit, 0),
-          ]);
-          if (!active) {
-            return;
-          }
-          pendingCount = count;
-          setState({ unhandledScanCount: count, history });
-        }
+        const pendingCount = await refresh(
+          repo,
+          initial ? { ready: true } : undefined,
+        );
         if (!active) {
           return;
         }
@@ -377,13 +310,8 @@ export function createLibraryEngine(
         if (!active) {
           return;
         }
-        const linkedPayee = await consumeLaunchPayee(repo);
-        if (
-          active &&
-          !linkedPayee &&
-          pendingCount > 0 &&
-          !pickerInProgress
-        ) {
+        const linkedPayee = await consumeLaunchPayee();
+        if (active && !linkedPayee && pendingCount > 0 && !pickerInProgress) {
           emitEvent({ type: "resumeStashes" });
         }
       };
@@ -414,7 +342,7 @@ export function createLibraryEngine(
       };
     },
 
-    scan: (source) =>
+    scan: (source: "camera" | "photo"): Promise<ActiveSheet | null> =>
       runExclusive(async (repo) => {
         pickerInProgress = true;
         try {
@@ -436,7 +364,7 @@ export function createLibraryEngine(
             return null;
           }
           const { event, existingQr } = await repo.recordScan(capture.payload);
-          await refreshAll(repo);
+          await refresh(repo);
           if (existingQr) {
             return { kind: "qr", qrId: existingQr.id, view: "duplicate" };
           }
@@ -446,22 +374,13 @@ export function createLibraryEngine(
         }
       }),
 
-    saveQr: (input) =>
-      runExclusive(async (repo) => {
-        const result = await persistQr(repo, input);
-        if (!result.updated) {
-          emitEvent({ type: "itemAdded" });
-        } else {
-          emitNotice({ kind: "updated" });
-        }
-        return result;
-      }),
+    saveQr: (input: SaveQrInput) =>
+      runExclusive((repo) => persistQr(repo, input)),
 
-    saveScan: (scanId) =>
+    saveScan: (scanId: number) =>
       runExclusive(async (repo) => {
-        const fromState = state.history.find((event) => event.id === scanId);
         const event =
-          fromState ??
+          state.history.find((item) => item.id === scanId) ??
           (await repo.listScans(Math.max(100, state.history.length), 0)).find(
             (item) => item.id === scanId,
           );
@@ -470,68 +389,58 @@ export function createLibraryEngine(
         }
         const checked = eligibility(event.payload);
         const name = "qrName" in checked ? checked.qrName.trim() : "";
-        const result = await persistQr(repo, {
+        return persistQr(repo, {
           payload: event.payload,
           qrType: "Personal",
           name: name || "QR code",
           fromScanId: event.id,
         });
-        if (!result.updated) {
-          emitEvent({ type: "itemAdded" });
-        } else {
-          emitNotice({ kind: "updated" });
-        }
-        return result;
       }),
 
-    bookmarkListing: (listing) =>
+    bookmarkListing: (
+      listing: DirectoryListing,
+    ): Promise<BookmarkedListing | null> =>
       runExclusive(async (repo) => {
         const saved = await repo.saveBookmark(listing);
-        await refreshAll(repo);
+        await refresh(repo);
         emitEvent({ type: "itemAdded" });
         emitNotice({ kind: "saved" });
         return saved;
       }),
 
-    toggleFavorite: async (itemId) => {
-      const result = await runExclusive(async (repo) => {
+    toggleFavorite: (itemId: string) =>
+      runExclusiveBool(async (repo) => {
         setState({ pendingFavoriteId: itemId });
         try {
-          const item = state.items.find((entry) => entry.id === itemId);
+          const item = findSavedItemById(state.items, itemId);
           if (!item) {
             throw new Error("qr_not_found");
           }
           await repo.setFavorite(itemId, !item.favorite);
-          await refreshSnapshot(repo);
-          return true;
+          await refresh(repo);
         } finally {
           setState({ pendingFavoriteId: null });
         }
-      });
-      return result ?? false;
-    },
+      }),
 
-    removeItem: async (itemId) => {
-      const result = await runExclusive(async (repo) => {
+    removeItem: (itemId: string) =>
+      runExclusiveBool(async (repo) => {
         await repo.removeItem(itemId);
-        await refreshAll(repo);
+        await refresh(repo);
         await syncConnectedApps(state.payees);
         emitNotice({ kind: "removed" });
-        return true;
-      });
-      return result ?? false;
-    },
+      }),
 
-    dismissScan: async (scanId) => {
-      const result = await runExclusive(async (repo) => {
+    dismissScan: (scanId: number) =>
+      runExclusiveBool(async (repo) => {
         await repo.dismissScan(scanId);
-        await refreshAll(repo);
-        return true;
-      });
-      return result ?? false;
-    },
+        await refresh(repo);
+      }),
 
-    loadHistoryPage: async (limit, offset) => {
+    loadHistoryPage: async (
+      limit: number,
+      offset: number,
+    ): Promise<Array<ScanEvent>> => {
       if (!repository) {
         return [];
       }
@@ -550,14 +459,18 @@ export function createLibraryEngine(
       return page;
     },
 
-    handoffToBank: (target, bankId) =>
+    handoffToBank: (
+      target: { readonly qrId?: string; readonly payload: string },
+      bankId: BankId,
+    ): Promise<HandoffOutcome | null> =>
       runExclusive(async (repo) => {
-        const stored = target.qrId
-          ? await repo.readQrById(target.qrId)
-          : null;
+        const item = target.qrId
+          ? findSavedItemById(state.items, target.qrId)
+          : undefined;
+        const stored = item?.kind === "qr" ? item : undefined;
         if (stored) {
           await repo.markQrUsed(stored.id, Date.now());
-          await refreshSnapshot(repo);
+          await refresh(repo);
         }
         const raw = stored?.payload ?? target.payload;
         const outcome = await handoff(raw, (exact) =>
@@ -567,65 +480,52 @@ export function createLibraryEngine(
         return outcome;
       }),
 
-    setTheme: async (theme) => {
-      const result = await runExclusive(async (repo) => {
+    setTheme: (theme: ThemePreference) =>
+      runExclusiveBool(async (repo) => {
         await repo.setTheme(theme);
-        await refreshSnapshot(repo);
-        return true;
-      });
-      return result ?? false;
-    },
+        await refresh(repo);
+      }),
 
-    renamePayee: async (payeeId, manualName) => {
-      const result = await runExclusive(async (repo) => {
+    renamePayee: (payeeId: string, manualName: string) =>
+      runExclusiveBool(async (repo) => {
         await repo.renamePayee(payeeId, manualName);
-        await refreshAll(repo);
+        await refresh(repo);
         emitNotice({ kind: "updated" });
-        return true;
-      });
-      return result ?? false;
-    },
+      }),
 
-    linkPayeeContact: (payeeId, contact) =>
+    linkPayeeContact: (payeeId: string, contact: ContactRecord) =>
       runExclusive(async (repo) => {
-        if (!(await adapters.contacts.hasReadAccess())) {
-          if (!(await adapters.contacts.ensureReadAccess())) {
-            throw new Error("contacts_permission_denied");
-          }
+        if (!(await adapters.contacts.ensureReadAccess())) {
+          throw new Error("contacts_permission_denied");
         }
         const owner = await repo.linkPayeeContact(
           payeeId,
           contact.lookupKey,
           contact.displayName,
         );
-        await refreshAll(repo);
+        await refresh(repo);
         await syncConnectedApps(state.payees, true);
         return { merged: Boolean(owner && owner !== payeeId) };
       }),
 
-    unlinkPayeeContact: async (payeeId) => {
-      const result = await runExclusive(async (repo) => {
+    unlinkPayeeContact: (payeeId: string) =>
+      runExclusiveBool(async (repo) => {
         await repo.unlinkPayeeContact(payeeId);
-        await refreshAll(repo);
+        await refresh(repo);
         await syncConnectedApps(state.payees);
-        return true;
-      });
-      return result ?? false;
-    },
+      }),
 
-    removeTempHandoffCopy: async () => {
-      const result = await runExclusive(async () => {
+    removeTempHandoffCopy: () =>
+      runExclusiveBool(async () => {
         const removed = await adapters.qrMedia.removeTempHandoffCopy();
         emitNotice({
           kind: "cleanup",
           outcome: removed ? "removed" : "cleanup",
         });
         return removed;
-      });
-      return result ?? false;
-    },
+      }),
 
-    pickContact: async () => {
+    pickContact: async (): Promise<ContactRecord | null> => {
       pickerInProgress = true;
       try {
         return await adapters.contacts.pickContact();
@@ -634,7 +534,7 @@ export function createLibraryEngine(
       }
     },
 
-    openListingUrl: async (url) => {
+    openListingUrl: async (url: ListingUrl): Promise<boolean> => {
       try {
         await adapters.system.openListingUrl(url);
         return true;
@@ -644,7 +544,7 @@ export function createLibraryEngine(
       }
     },
 
-    renderQr: async (raw, label) => {
+    renderQr: async (raw: string, label?: string): Promise<RenderedQr | null> => {
       if (eligibility(raw).verdict !== "eligible") {
         return null;
       }
@@ -652,3 +552,5 @@ export function createLibraryEngine(
     },
   };
 }
+
+export type LibraryEngine = ReturnType<typeof createLibraryEngine>;

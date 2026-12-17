@@ -1,29 +1,18 @@
-import { useLibraryEngine, useLibraryState } from "../../app/AppProvider";
-import type { ActiveSheet } from "../../app/sheetState";
+import { useApp } from "../../app/AppProvider";
 import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
 import { useMessages } from "../../theme/Localization";
 import { Action, Label, ListGroup } from "../primitives/kit";
-import { Preview } from "./Preview";
-import { BankPickerStrip, IneligibleCodeActions, QrSummary } from "./QrSummary";
+import { QrCodeShell } from "./QrSummary";
 
 export function ScanReviewSheet({
   scanId,
   view = "review",
-  openSheet,
-  onReviewQr,
-  onClose,
-  tell,
 }: {
   readonly scanId: number;
   readonly view?: "review" | "preview";
-  readonly openSheet: (next: ActiveSheet) => void;
-  readonly onReviewQr: (qrId: string) => void;
-  readonly onClose: () => void;
-  readonly tell: (message: string) => void;
 }) {
   const messages = useMessages();
-  const state = useLibraryState();
-  const engine = useLibraryEngine();
+  const { state, engine, sheets } = useApp();
 
   const event = state.history.find((item) => item.id === scanId);
   if (!event) {
@@ -35,96 +24,57 @@ export function ScanReviewSheet({
     return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
   }
 
-  const eligible = code.verdict === "eligible";
-  if (view === "preview" && eligible) {
-    return (
-      <Preview
-        full
-        name={code.qrName.trim() || messages.sheets.recent.unknown}
-        raw={event.payload}
-        renderQr={engine.renderQr}
-        notice={tell}
-      />
-    );
-  }
-
   const savedMatch = findSavedQrByPayload(state.items, event.payload);
-  const pending = event.status === "UNHANDLED";
+  const onDismiss =
+    event.status === "UNHANDLED"
+      ? () => {
+          void engine.dismissScan(event.id).then((dismissed) => {
+            if (dismissed) {
+              sheets.close();
+            }
+          });
+        }
+      : undefined;
 
   return (
-    <>
-      <QrSummary
-        itemId={`scan-${event.id}`}
-        code={code}
-        duplicate={false}
-        eligible={eligible}
-        renderQr={engine.renderQr}
-        tell={tell}
-      />
-      {eligible ? (
-        <>
-          <BankPickerStrip
-            onSelectBank={(bankId) => {
-              void engine.handoffToBank(
-                { qrId: savedMatch?.id, payload: event.payload },
-                bankId,
-              );
+    <QrCodeShell
+      itemId={`scan-${event.id}`}
+      code={code}
+      preview={view === "preview"}
+      previewName={code.qrName.trim() || messages.sheets.recent.unknown}
+      handoffTarget={{ qrId: savedMatch?.id, payload: event.payload }}
+      onDismiss={onDismiss}
+    >
+      <ListGroup>
+        {!savedMatch && (
+          <Action
+            icon="Bookmark"
+            label={messages.sheets.entry.saveToLibrary}
+            on={() => {
+              void engine.saveScan(event.id).then((saved) => {
+                if (saved) {
+                  sheets.reviewQr(saved.qr.id);
+                }
+              });
             }}
           />
-          <ListGroup>
-            {!savedMatch && (
-              <Action
-                icon="Bookmark"
-                label={messages.sheets.entry.saveToLibrary}
-                on={() => {
-                  void engine.saveScan(event.id).then((saved) => {
-                    if (saved) {
-                      onReviewQr(saved.qr.id);
-                    }
-                  });
-                }}
-              />
-            )}
-            <Action
-              icon="Share2"
-              label={messages.sheets.entry.shareQr}
-              on={() =>
-                openSheet({ kind: "scan", scanId: event.id, view: "preview" })
-              }
-            />
-          </ListGroup>
-          {pending && (
-            <Action
-              variant="destructive"
-              icon="Trash2"
-              label={messages.sheets.entry.dismissScan}
-              on={() => {
-                void engine.dismissScan(event.id).then((dismissed) => {
-                  if (dismissed) {
-                    onClose();
-                  }
-                });
-              }}
-            />
-          )}
-        </>
-      ) : (
-        <IneligibleCodeActions
-          verdict={code.verdict}
-          onTryAnother={() => openSheet({ kind: "add" })}
-          onDismiss={
-            pending
-              ? () => {
-                  void engine.dismissScan(event.id).then((dismissed) => {
-                    if (dismissed) {
-                      onClose();
-                    }
-                  });
-                }
-              : undefined
+        )}
+        <Action
+          icon="Share2"
+          label={messages.sheets.entry.shareQr}
+          on={() =>
+            sheets.openSheet({ kind: "scan", scanId: event.id, view: "preview" })
           }
         />
+      </ListGroup>
+      {onDismiss && (
+        <Action
+          variant="destructive"
+          icon="Trash2"
+          label={messages.sheets.entry.dismissScan}
+          on={onDismiss}
+        />
       )}
-    </>
+    </QrCodeShell>
   );
 }

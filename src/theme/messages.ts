@@ -115,7 +115,6 @@ export function createMessages(isMalay: boolean) {
     library: {
       addQr: "Add QR",
       favorites: "Favorites",
-      savedHeading: "Saved QRs",
       discoverHeading: "Donation listings",
       resultsHeading: "Results",
       searchSavedPlaceholder: "Search saved QRs",
@@ -262,7 +261,6 @@ export function createMessages(isMalay: boolean) {
         qrUnavailable: "QR unavailable",
         duplicateNote: "Exact match. Your saved details are unchanged.",
         nameInQr: t("Name in QR", "Nama dalam kod QR"),
-        qrProviderPrefix: t("QR provider · ", "Penyedia QR · "),
         referencePrefix: "Check this reference before reuse · ",
         sensitiveWarning: "This QR includes private contact information.",
         dynamicNotice:

@@ -1,6 +1,6 @@
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useThemeSettings } from "../../app/AppProvider";
+import { useApp } from "../../app/AppProvider";
 import type { ThemePreference } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import { Action, Label, ListGroup, useColors } from "../primitives/kit";
@@ -19,7 +19,7 @@ export function SettingsScreen() {
   const safe = useSafeAreaInsets();
   const c = useColors();
   const messages = useMessages();
-  const { theme, setTheme, removeTempHandoffCopy } = useThemeSettings();
+  const { state, engine } = useApp();
 
   return (
     <View
@@ -46,9 +46,9 @@ export function SettingsScreen() {
               key={option.value}
               label={messages.settings.themes[option.value]}
               icon={option.icon}
-              selected={theme === option.value}
+              selected={state.theme === option.value}
               on={() => {
-                void setTheme(option.value);
+                void engine.setTheme(option.value);
               }}
             />
           ))}
@@ -62,7 +62,7 @@ export function SettingsScreen() {
           icon="Trash2"
           label={messages.settings.removeCopy}
           on={() => {
-            void removeTempHandoffCopy();
+            void engine.removeTempHandoffCopy();
           }}
         />
       </ScrollView>

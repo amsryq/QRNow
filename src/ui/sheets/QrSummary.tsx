@@ -1,32 +1,52 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
+import { useApp } from "../../app/AppProvider";
 import { BANK_OPTIONS } from "../../domain/banks";
-import type { BankId } from "../../domain/banks";
 import { formatQrTag } from "../../domain/duitnow";
 import type { RecognizedQr } from "../../domain/duitnow";
-import type { RenderedQr } from "../../domain/ports";
 import { bankIcons } from "../../theme/bankIcons";
 import { useMessages } from "../../theme/Localization";
 import { IconStrip } from "../primitives/IconStrip";
 import { Action, Label, row, useColors } from "../primitives/kit";
 import { Preview } from "./Preview";
 
-export function QrSummary({
+export function QrCodeShell({
   itemId,
   code,
-  duplicate,
-  eligible,
-  renderQr,
-  tell,
+  preview,
+  previewName,
+  duplicate = false,
+  handoffTarget,
+  beforeBankPicker,
+  onDismiss,
+  children,
 }: {
   readonly itemId: string;
   readonly code: RecognizedQr;
-  readonly duplicate: boolean;
-  readonly eligible: boolean;
-  readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr | null>;
-  readonly tell: (message: string) => void;
+  readonly preview: boolean;
+  readonly previewName: string;
+  readonly duplicate?: boolean;
+  readonly handoffTarget: { readonly qrId?: string; readonly payload: string };
+  readonly beforeBankPicker?: ReactNode;
+  readonly onDismiss?: () => void;
+  readonly children: ReactNode;
 }) {
   const messages = useMessages();
   const c = useColors();
+  const { engine, sheets, tell } = useApp();
+  const eligible = code.verdict === "eligible";
+
+  if (preview && eligible) {
+    return (
+      <Preview
+        full
+        name={previewName}
+        raw={code.raw}
+        renderQr={engine.renderQr}
+        notice={tell}
+      />
+    );
+  }
 
   return (
     <>
@@ -49,7 +69,7 @@ export function QrSummary({
           <Preview
             key={itemId}
             raw={code.raw}
-            renderQr={renderQr}
+            renderQr={engine.renderQr}
             notice={tell}
           />
         )}
@@ -72,68 +92,51 @@ export function QrSummary({
       {Boolean(code.sensitivePaths.length) && (
         <Label>{messages.sheets.entry.sensitiveWarning}</Label>
       )}
-    </>
-  );
-}
-
-export function BankPickerStrip({
-  onSelectBank,
-}: {
-  readonly onSelectBank: (bankId: BankId) => void;
-}) {
-  const messages = useMessages();
-
-  return (
-    <>
-      <IconStrip
-        title={messages.sheets.entry.bankPickerTitle}
-        options={BANK_OPTIONS.map((bank) => ({
-          id: bank.id,
-          label: bank.name,
-          icon: bankIcons[bank.id],
-          enabled: bank.supported,
-          onPress: bank.supported ? () => onSelectBank(bank.id) : undefined,
-        }))}
-      />
-      <View style={{ gap: 4 }}>
-        <Label>{messages.sheets.entry.handoffSteps}</Label>
-        <Label muted font="meta">
-          {messages.sheets.entry.handoffDisclaimer}
-        </Label>
-      </View>
-    </>
-  );
-}
-
-export function IneligibleCodeActions({
-  verdict,
-  onTryAnother,
-  onDismiss,
-}: {
-  readonly verdict: RecognizedQr["verdict"];
-  readonly onTryAnother: () => void;
-  readonly onDismiss?: () => void;
-}) {
-  const messages = useMessages();
-
-  return (
-    <>
-      <Label muted>
-        {verdict === "dynamic"
-          ? messages.sheets.entry.dynamicNotice
-          : messages.sheets.entry.fixedNotice}
-      </Label>
-      <Action
-        variant="primary"
-        label={messages.sheets.entry.tryAnotherQr}
-        on={onTryAnother}
-      />
-      {onDismiss && (
-        <Action
-          variant="danger"
-          label={messages.sheets.entry.dismissScan}
-          on={onDismiss}
-        />
+      {eligible ? (
+        <>
+          {beforeBankPicker}
+          <IconStrip
+            title={messages.sheets.entry.bankPickerTitle}
+            options={BANK_OPTIONS.map((bank) => ({
+              id: bank.id,
+              label: bank.name,
+              icon: bankIcons[bank.id],
+              enabled: bank.supported,
+              onPress: bank.supported
+                ? () => {
+                    void engine.handoffToBank(handoffTarget, bank.id);
+                  }
+                : undefined,
+            }))}
+          />
+          <View style={{ gap: 4 }}>
+            <Label>{messages.sheets.entry.handoffSteps}</Label>
+            <Label muted font="meta">
+              {messages.sheets.entry.handoffDisclaimer}
+            </Label>
+          </View>
+          {children}
+        </>
+      ) : (
+        <>
+          <Label muted>
+            {code.verdict === "dynamic"
+              ? messages.sheets.entry.dynamicNotice
+              : messages.sheets.entry.fixedNotice}
+          </Label>
+          <Action
+            variant="primary"
+            label={messages.sheets.entry.tryAnotherQr}
+            on={() => sheets.openSheet({ kind: "add" })}
+          />
+          {onDismiss && (
+            <Action
+              variant="danger"
+              label={messages.sheets.entry.dismissScan}
+              on={onDismiss}
+            />
+          )}
+        </>
       )}
     </>
   );

@@ -1,4 +1,4 @@
-import { useLibraryEngine, useLibraryState } from "../../app/AppProvider";
+import { useApp } from "../../app/AppProvider";
 import { isListingBookmarked } from "../../domain/library";
 import type { BookmarkedListing, DirectoryListing } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
@@ -6,14 +6,11 @@ import { Action, Label } from "../primitives/kit";
 
 export function ListingSheet({
   listing,
-  onClose,
 }: {
   readonly listing: DirectoryListing | BookmarkedListing;
-  readonly onClose: () => void;
 }) {
   const messages = useMessages();
-  const state = useLibraryState();
-  const engine = useLibraryEngine();
+  const { state, engine, sheets } = useApp();
   const bookmarked = isListingBookmarked(state.items, listing.id);
 
   return (
@@ -39,19 +36,14 @@ export function ListingSheet({
             : messages.sheets.entry.bookmarkListing
         }
         on={() => {
-          if (bookmarked) {
-            void engine.removeItem(listing.id).then((removed) => {
-              if (removed) {
-                onClose();
-              }
-            });
-          } else {
-            void engine.bookmarkListing(listing).then((saved) => {
-              if (saved) {
-                onClose();
-              }
-            });
-          }
+          const run = bookmarked
+            ? engine.removeItem(listing.id)
+            : engine.bookmarkListing(listing);
+          void run.then((done) => {
+            if (done) {
+              sheets.close();
+            }
+          });
         }}
       />
     </>

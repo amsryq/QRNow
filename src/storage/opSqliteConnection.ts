@@ -1,7 +1,7 @@
 import { isSQLCipher, open } from "@op-engineering/op-sqlite";
 import type { DB } from "@op-engineering/op-sqlite";
 import type { LibraryRepository } from "../domain/ports";
-import type { SqlConnection } from "./sqlExecutor";
+import type { SqlConnection } from "./sqliteLibraryRepository";
 import { createSqliteLibraryRepository } from "./sqliteLibraryRepository";
 
 type CachedConnection = {

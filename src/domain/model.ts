@@ -17,10 +17,6 @@ export function parseListingUrl(url: string): ListingUrl | null {
   return isListingUrlValue(url) ? url : null;
 }
 
-export function isValidListingUrl(url: string): boolean {
-  return LISTING_URL_PATTERN.test(url);
-}
-
 export type Payee = {
   readonly id: string;
   readonly manualName: string;
@@ -74,6 +70,8 @@ export type LibrarySnapshot = {
   readonly theme: ThemePreference;
   readonly payees: Array<Payee>;
   readonly items: Array<LibraryItem>;
+  readonly history: Array<ScanEvent>;
+  readonly unhandledScanCount: number;
 };
 
 export function payeeDisplayName(payee: Payee): string {

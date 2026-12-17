@@ -9,54 +9,24 @@ import {
   matchesDirectoryListing,
   matchesSavedItem,
 } from "../src/domain/library";
-import {
-  isValidListingUrl,
-  parseListingUrl,
-} from "../src/domain/model";
-import type {
-  BookmarkedListing,
-  DirectoryListing,
-  Payee,
-  SavedQr,
-} from "../src/domain/model";
+import { parseListingUrl } from "../src/domain/model";
+import type { BookmarkedListing, DirectoryListing } from "../src/domain/model";
+import { makePayee, makeQr } from "./factories";
 
 const listingUrl = parseListingUrl("https://sedekah.je/masjid/masjid-damai");
 if (!listingUrl) {
   throw new Error("Expected valid test listing URL");
 }
 
-const payeeA: Payee = {
-  id: "payee-a",
-  manualName: "First",
-  lookupKey: null,
-  cachedName: null,
-};
-const payeeB: Payee = {
-  id: "payee-b",
-  manualName: "Second",
-  lookupKey: null,
-  cachedName: null,
-};
-const qrA: SavedQr = {
-  kind: "qr",
-  id: "a",
-  payload: cases[0].raw,
-  payeeId: "payee-a",
-  qrType: "Personal",
-  favorite: false,
-  lastUsedAt: null,
-  position: 0,
-};
-const qrB: SavedQr = {
-  kind: "qr",
-  id: "b",
-  payload: "b",
-  payeeId: "payee-b",
+const payeeA = makePayee("payee-a", "First");
+const payeeB = makePayee("payee-b", "Second");
+const qrA = makeQr("a", "payee-a", cases[0].raw);
+const qrB = makeQr("b", "payee-b", "b", {
   qrType: "Business",
   favorite: true,
   lastUsedAt: 100,
   position: 1,
-};
+});
 const directoryListing: DirectoryListing = {
   kind: "listing",
   id: "c",
@@ -106,8 +76,8 @@ test("matches saved QRs, bookmarked listings, and directory listings", () => {
 });
 
 test("validates listing URLs strictly", () => {
-  expect(isValidListingUrl(listingUrl)).toBe(true);
-  expect(isValidListingUrl("https://example.com/qr")).toBe(false);
-  expect(isValidListingUrl("")).toBe(false);
+  expect(parseListingUrl(listingUrl)).toBe(listingUrl);
+  expect(parseListingUrl("https://example.com/qr")).toBeNull();
+  expect(parseListingUrl("")).toBeNull();
   expect(parseListingUrl("https://sedekah.je/surau/surau-harmoni")).not.toBeNull();
 });

@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
 import cases from "../docs/qr-cases.json";
 import { parseListingUrl } from "../src/domain/model";
-import type {
-  BookmarkedListing,
-  DirectoryListing,
-  Payee,
-  SavedQr,
-} from "../src/domain/model";
+import type { BookmarkedListing, DirectoryListing } from "../src/domain/model";
 import { createMessages } from "../src/theme/messages";
 import {
   entryInitials,
@@ -14,6 +9,7 @@ import {
   presentDirectoryListingRow,
   presentSavedLibrary,
 } from "../src/ui/presenters/libraryView";
+import { makePayee, makeQr } from "./factories";
 
 const copyEn = createMessages(false);
 const copyMs = createMessages(true);
@@ -33,52 +29,27 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
     throw new Error("Expected valid URL");
   }
 
-  const payees: Array<Payee> = [
-    { id: "p1", manualName: "Kak Long", lookupKey: null, cachedName: null },
-    { id: "p2", manualName: "Kopi Pagi", lookupKey: null, cachedName: null },
-    { id: "p3", manualName: "Amir", lookupKey: null, cachedName: null },
+  const payees = [
+    makePayee("p1", "Kak Long"),
+    makePayee("p2", "Kopi Pagi"),
+    makePayee("p3", "Amir"),
   ];
 
-  const qr1: SavedQr = {
-    kind: "qr",
-    id: "q1",
-    payload: cases[0].raw,
-    payeeId: "p1",
-    qrType: "Personal",
-    favorite: true,
-    lastUsedAt: null,
-    position: 0,
-  };
-  const qr2: SavedQr = {
-    kind: "qr",
-    id: "q2",
-    payload: amountCase?.raw ?? "",
-    payeeId: "p2",
+  const qr1 = makeQr("q1", "p1", cases[0].raw, { favorite: true });
+  const qr2 = makeQr("q2", "p2", amountCase?.raw ?? "", {
     qrType: "Business",
     favorite: true,
     lastUsedAt: 500,
     position: 1,
-  };
-  const qr3: SavedQr = {
-    kind: "qr",
-    id: "q3",
-    payload: cases[0].raw,
-    payeeId: "p3",
-    qrType: "Personal",
+  });
+  const qr3 = makeQr("q3", "p3", cases[0].raw, {
     favorite: true,
-    lastUsedAt: null,
     position: 2,
-  };
-  const qr4: SavedQr = {
-    kind: "qr",
-    id: "q4",
-    payload: cases[1].raw,
-    payeeId: "p3",
-    qrType: "Personal",
+  });
+  const qr4 = makeQr("q4", "p3", cases[1].raw, {
     favorite: true,
-    lastUsedAt: null,
     position: 3,
-  };
+  });
   const bookmark: BookmarkedListing = {
     kind: "listing",
     id: "l1",

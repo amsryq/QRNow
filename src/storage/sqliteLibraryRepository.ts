@@ -9,7 +9,37 @@ import type {
   ThemePreference,
 } from "../domain/model";
 import type { LibraryRepository, SaveQrCommand } from "../domain/ports";
-import type { SqlConnection, SqlExecutor, SqlRow, SqlScalar } from "./sqlExecutor";
+
+export type SqlScalar =
+  | string
+  | number
+  | boolean
+  | null
+  | ArrayBuffer
+  | ArrayBufferView;
+
+export type SqlRow = Record<string, SqlScalar | undefined>;
+
+export type SqlResult = {
+  readonly rows: ReadonlyArray<SqlRow>;
+  readonly rowsAffected?: number;
+  readonly insertId?: number;
+};
+
+export type SqlExecutor = {
+  readonly execute: (
+    sql: string,
+    params?: Array<SqlScalar>,
+  ) => Promise<SqlResult>;
+};
+
+export type SqlConnection = {
+  readonly execute: SqlExecutor["execute"];
+  readonly transaction: (
+    fn: (tx: SqlExecutor) => Promise<void>,
+  ) => Promise<void>;
+  readonly close?: () => void;
+};
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS payees (
@@ -73,27 +103,26 @@ export function createSqliteLibraryRepository(
   }
 
   return {
-    loadSnapshot: () =>
+    loadSnapshot: (historyLimit = 100) =>
       transaction(async (tx) => {
-        const [theme, payees, items] = await Promise.all([
+        const [theme, payees, items, unhandledRow, history] = await Promise.all([
           readTheme(tx),
           readPrivatePayees(tx),
           readLibraryItems(tx),
+          queryOne(
+            tx,
+            "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
+          ),
+          readScanPage(tx, historyLimit, 0),
         ]);
-        return { theme, payees, items };
+        return {
+          theme,
+          payees,
+          items,
+          unhandledScanCount: numberValue(unhandledRow?.count),
+          history,
+        };
       }),
-
-    readPayees: () => transaction(readPrivatePayees),
-
-    readPayee: (payeeId) => transaction((tx) => selectPayee(tx, payeeId)),
-
-    readPayeeByLookupKey: (lookupKey) =>
-      transaction((tx) => selectPayeeByLookupKey(tx, lookupKey)),
-
-    readQrById: (qrId) => transaction((tx) => selectQrById(tx, qrId)),
-
-    readQrByPayload: (payload) =>
-      transaction((tx) => selectQrByPayload(tx, payload)),
 
     saveQr: (command) =>
       transaction(async (tx) => {
@@ -168,11 +197,11 @@ export function createSqliteLibraryRepository(
 
     removeItem: (itemId) =>
       transaction(async (tx) => {
-        const { rows } = await tx.execute(
+        const existing = await queryOne(
+          tx,
           "SELECT payee_id, position FROM qr_entries WHERE id = ? LIMIT 1",
           [itemId],
         );
-        const existing = rows[0];
         if (!existing) {
           return false;
         }
@@ -202,10 +231,10 @@ export function createSqliteLibraryRepository(
              (SELECT payee_id FROM qr_entries WHERE payload = ? AND url IS NULL LIMIT 1))`,
           [payload, timestamp, payload, payload],
         );
-        if (result.insertId === undefined) {
-          throw new Error("scan_insert_failed");
-        }
-        const event = await selectScan(tx, result.insertId);
+        const event =
+          result.insertId !== undefined
+            ? await selectScan(tx, result.insertId)
+            : null;
         if (!event) {
           throw new Error("scan_insert_failed");
         }
@@ -236,24 +265,8 @@ export function createSqliteLibraryRepository(
         );
       }),
 
-    countUnhandledScans: () =>
-      transaction(async (tx) => {
-        const { rows } = await tx.execute(
-          "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
-        );
-        return numberValue(rows[0]?.count);
-      }),
-
     listScans: (limit = 100, offset = 0) =>
-      transaction(async (tx) => {
-        validatePage(limit, offset);
-        const { rows } = await tx.execute(
-          `SELECT id, payload, timestamp, payee_id, status FROM scan_history
-           ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT ? OFFSET ?`,
-          [limit, offset],
-        );
-        return rows.map(mapScanEvent);
-      }),
+      transaction((tx) => readScanPage(tx, limit, offset)),
 
     renamePayee: (payeeId, manualName) =>
       transaction(async (tx) => {
@@ -261,7 +274,7 @@ export function createSqliteLibraryRepository(
         if (!trimmed) {
           throw new Error("payee_name_required");
         }
-        const existing = await selectPayee(tx, payeeId);
+        const existing = await selectPayeeBy(tx, "id", payeeId);
         if (!existing) {
           throw new Error("payee_not_found");
         }
@@ -270,16 +283,13 @@ export function createSqliteLibraryRepository(
         }
         const updated: Payee = { ...existing, manualName: trimmed };
         await upsertPayee(tx, updated);
-        await tx.execute(
-          "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
-          [trimmed, payeeId],
-        );
+        await syncPayeeQrNames(tx, payeeId, trimmed);
         return updated;
       }),
 
     linkPayeeContact: (payeeId, lookupKey, cachedName, expectedKey) =>
       transaction(async (tx) => {
-        const payee = await selectPayee(tx, payeeId);
+        const payee = await selectPayeeBy(tx, "id", payeeId);
         if (!payee || (expectedKey && payee.lookupKey !== expectedKey)) {
           return null;
         }
@@ -287,7 +297,7 @@ export function createSqliteLibraryRepository(
         if (!key) {
           throw new Error("lookup_key_required");
         }
-        const target = await selectPayeeByLookupKey(tx, key);
+        const target = await selectPayeeBy(tx, "lookup_key", key);
         if (target && target.id !== payeeId) {
           await tx.execute(
             "UPDATE qr_entries SET payee_id = ? WHERE payee_id = ?",
@@ -301,16 +311,13 @@ export function createSqliteLibraryRepository(
         }
         const owner = target ?? payee;
         await upsertPayee(tx, { ...owner, lookupKey: key, cachedName });
-        await tx.execute(
-          "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
-          [cachedName ?? owner.manualName, owner.id],
-        );
+        await syncPayeeQrNames(tx, owner.id, cachedName ?? owner.manualName);
         return owner.id;
       }),
 
     unlinkPayeeContact: (payeeId) =>
       transaction(async (tx) => {
-        const payee = await selectPayee(tx, payeeId);
+        const payee = await selectPayeeBy(tx, "id", payeeId);
         if (!payee) {
           return false;
         }
@@ -319,10 +326,7 @@ export function createSqliteLibraryRepository(
           lookupKey: null,
           cachedName: null,
         });
-        await tx.execute(
-          "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
-          [payee.manualName, payeeId],
-        );
+        await syncPayeeQrNames(tx, payeeId, payee.manualName);
         return true;
       }),
 
@@ -338,8 +342,8 @@ export function createSqliteLibraryRepository(
 
 async function initialize(connection: SqlConnection): Promise<void> {
   await connection.execute("PRAGMA foreign_keys = ON");
-  const foreignKeys = await connection.execute("PRAGMA foreign_keys");
-  if (Number(foreignKeys.rows[0]?.foreign_keys) !== 1) {
+  const foreignKeys = await queryOne(connection, "PRAGMA foreign_keys");
+  if (Number(foreignKeys?.foreign_keys) !== 1) {
     connection.close?.();
     throw new Error("foreign_keys_unavailable");
   }
@@ -356,6 +360,14 @@ async function initialize(connection: SqlConnection): Promise<void> {
   });
 }
 
+async function queryOne(
+  executor: SqlExecutor,
+  sql: string,
+  params?: Array<SqlScalar>,
+): Promise<SqlRow | undefined> {
+  return (await executor.execute(sql, params)).rows[0];
+}
+
 async function readPrivatePayees(executor: SqlExecutor): Promise<Array<Payee>> {
   const { rows } = await executor.execute(
     `SELECT id, manual_name, lookup_key, cached_name
@@ -366,26 +378,17 @@ async function readPrivatePayees(executor: SqlExecutor): Promise<Array<Payee>> {
   return rows.map(mapPayee);
 }
 
-async function selectPayee(
+async function selectPayeeBy(
   executor: SqlExecutor,
-  id: string,
+  column: "id" | "lookup_key",
+  value: string,
 ): Promise<Payee | null> {
-  const { rows } = await executor.execute(
-    "SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE id = ? LIMIT 1",
-    [id],
+  const row = await queryOne(
+    executor,
+    `SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE ${column} = ? LIMIT 1`,
+    [value],
   );
-  return rows[0] ? mapPayee(rows[0]) : null;
-}
-
-async function selectPayeeByLookupKey(
-  executor: SqlExecutor,
-  lookupKey: string,
-): Promise<Payee | null> {
-  const { rows } = await executor.execute(
-    "SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE lookup_key = ? LIMIT 1",
-    [lookupKey],
-  );
-  return rows[0] ? mapPayee(rows[0]) : null;
+  return row ? mapPayee(row) : null;
 }
 
 async function upsertPayee(executor: SqlExecutor, payee: Payee): Promise<void> {
@@ -394,7 +397,7 @@ async function upsertPayee(executor: SqlExecutor, payee: Payee): Promise<void> {
   }
   const lookupKey = normalizeLookupKey(payee.lookupKey);
   if (lookupKey) {
-    const linked = await selectPayeeByLookupKey(executor, lookupKey);
+    const linked = await selectPayeeBy(executor, "lookup_key", lookupKey);
     if (linked && linked.id !== payee.id) {
       throw new Error("lookup_key_conflict");
     }
@@ -407,8 +410,19 @@ async function upsertPayee(executor: SqlExecutor, payee: Payee): Promise<void> {
   );
 }
 
-const ITEM_SELECT = `SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position
-  FROM qr_entries`;
+async function syncPayeeQrNames(
+  executor: SqlExecutor,
+  payeeId: string,
+  name: string,
+): Promise<void> {
+  await executor.execute(
+    "UPDATE qr_entries SET name = ? WHERE payee_id = ? AND url IS NULL",
+    [name, payeeId],
+  );
+}
+
+const ITEM_SELECT =
+  "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position FROM qr_entries";
 
 async function readLibraryItems(
   executor: SqlExecutor,
@@ -419,34 +433,40 @@ async function readLibraryItems(
   return rows.map(mapLibraryItem);
 }
 
-async function selectQrById(
-  executor: SqlExecutor,
-  qrId: string,
-): Promise<SavedQr | null> {
-  const { rows } = await executor.execute(
-    `${ITEM_SELECT} WHERE id = ? AND url IS NULL LIMIT 1`,
-    [qrId],
-  );
-  if (!rows[0]) {
-    return null;
-  }
-  const item = mapLibraryItem(rows[0]);
-  return item.kind === "qr" ? item : null;
-}
-
 async function selectQrByPayload(
   executor: SqlExecutor,
   payload: string,
 ): Promise<SavedQr | null> {
-  const { rows } = await executor.execute(
+  const row = await queryOne(
+    executor,
     `${ITEM_SELECT} WHERE payload = ? AND url IS NULL LIMIT 1`,
     [payload],
   );
-  if (!rows[0]) {
+  if (!row) {
     return null;
   }
-  const item = mapLibraryItem(rows[0]);
+  const item = mapLibraryItem(row);
   return item.kind === "qr" ? item : null;
+}
+
+async function writeEntry(
+  executor: SqlExecutor,
+  isNew: boolean,
+  params: Array<SqlScalar>,
+): Promise<void> {
+  if (isNew) {
+    await executor.execute("UPDATE qr_entries SET position = position + 1");
+  }
+  await executor.execute(
+    `INSERT INTO qr_entries (
+      id, payee_id, payload, name, tags, fav, used, kind, url, city, position
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, name = excluded.name,
+      tags = excluded.tags, fav = excluded.fav, used = excluded.used,
+      kind = excluded.kind, url = excluded.url, city = excluded.city,
+      position = excluded.position`,
+    params,
+  );
 }
 
 async function upsertQrEntry(
@@ -456,19 +476,19 @@ async function upsertQrEntry(
   if (!command.id || !command.payload) {
     throw new Error("qr_entry_invalid");
   }
-  const { rows: idRows } = await executor.execute(
+  const existing = await queryOne(
+    executor,
     "SELECT id, payee_id, fav, used, position FROM qr_entries WHERE id = ? LIMIT 1",
     [command.id],
   );
-  const existing = idRows[0];
   if (existing && stringValue(existing.payee_id) !== command.payee.id) {
     throw new Error("qr_payee_conflict");
   }
-  const { rows: payloadRows } = await executor.execute(
+  const payloadMatch = await queryOne(
+    executor,
     "SELECT id, payee_id FROM qr_entries WHERE payload = ? LIMIT 1",
     [command.payload],
   );
-  const payloadMatch = payloadRows[0];
   if (payloadMatch && stringValue(payloadMatch.id) !== command.id) {
     throw new Error("qr_payload_conflict");
   }
@@ -479,35 +499,19 @@ async function upsertQrEntry(
   const position = existing ? numberValue(existing.position) : 0;
   const fav = existing?.fav ?? null;
   const used = existing?.used ?? null;
-  if (!existing) {
-    await executor.execute("UPDATE qr_entries SET position = position + 1");
-  }
-
-  const displayName = payeeDisplayName(command.payee);
-  await executor.execute(
-    `INSERT INTO qr_entries (
-      id, payee_id, payload, name, tags, note, keywords, fav, used, kind, url, city, position
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, name = excluded.name,
-      tags = excluded.tags, note = excluded.note, keywords = excluded.keywords,
-      fav = excluded.fav, used = excluded.used, kind = excluded.kind,
-      url = excluded.url, city = excluded.city, position = excluded.position`,
-    [
-      command.id,
-      command.payee.id,
-      command.payload,
-      displayName,
-      "",
-      null,
-      null,
-      fav,
-      used,
-      command.qrType,
-      null,
-      null,
-      position,
-    ],
-  );
+  await writeEntry(executor, !existing, [
+    command.id,
+    command.payee.id,
+    command.payload,
+    payeeDisplayName(command.payee),
+    "",
+    fav,
+    used,
+    command.qrType,
+    null,
+    null,
+    position,
+  ]);
   return {
     kind: "qr",
     id: command.id,
@@ -530,11 +534,11 @@ async function upsertBookmark(
   if (!parseListingUrl(listing.url)) {
     throw new Error("qr_url_invalid");
   }
-  const { rows: existingRows } = await executor.execute(
+  const existing = await queryOne(
+    executor,
     "SELECT payee_id, fav, position FROM qr_entries WHERE id = ? LIMIT 1",
     [listing.id],
   );
-  const existing = existingRows[0];
   const payeeId = existing
     ? stringValue(existing.payee_id)
     : `listing-payee:${listing.id}`;
@@ -548,33 +552,19 @@ async function upsertBookmark(
     cachedName: null,
   });
 
-  if (!existing) {
-    await executor.execute("UPDATE qr_entries SET position = position + 1");
-  }
-
-  await executor.execute(
-    `INSERT INTO qr_entries (
-      id, payee_id, payload, name, tags, note, keywords, fav, used, kind, url, city, position
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET name = excluded.name,
-      tags = excluded.tags, kind = excluded.kind, url = excluded.url,
-      city = excluded.city, position = excluded.position`,
-    [
-      listing.id,
-      payeeId,
-      `listing:${listing.id}`,
-      listing.name,
-      listing.state,
-      null,
-      null,
-      fav,
-      null,
-      listing.institutionType,
-      listing.url,
-      listing.city,
-      position,
-    ],
-  );
+  await writeEntry(executor, !existing, [
+    listing.id,
+    payeeId,
+    `listing:${listing.id}`,
+    listing.name,
+    listing.state,
+    fav,
+    null,
+    listing.institutionType,
+    listing.url,
+    listing.city,
+    position,
+  ]);
 
   return {
     ...listing,
@@ -583,22 +573,38 @@ async function upsertBookmark(
   };
 }
 
+async function readScanPage(
+  executor: SqlExecutor,
+  limit: number,
+  offset: number,
+): Promise<Array<ScanEvent>> {
+  validatePage(limit, offset);
+  const { rows } = await executor.execute(
+    `SELECT id, payload, timestamp, payee_id, status FROM scan_history
+     ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT ? OFFSET ?`,
+    [limit, offset],
+  );
+  return rows.map(mapScanEvent);
+}
+
 async function selectScan(
   executor: SqlExecutor,
   id: number,
 ): Promise<ScanEvent | null> {
-  const { rows } = await executor.execute(
+  const row = await queryOne(
+    executor,
     "SELECT id, payload, timestamp, payee_id, status FROM scan_history WHERE id = ? LIMIT 1",
     [id],
   );
-  return rows[0] ? mapScanEvent(rows[0]) : null;
+  return row ? mapScanEvent(row) : null;
 }
 
 async function readTheme(executor: SqlExecutor): Promise<ThemePreference> {
-  const { rows } = await executor.execute(
+  const row = await queryOne(
+    executor,
     "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1",
   );
-  const value = rows[0]?.value;
+  const value = row?.value;
   if (value === "System" || value === "Light" || value === "Dark") {
     return value;
   }
@@ -635,7 +641,6 @@ function mapLibraryItem(row: SqlRow): LibraryItem {
       position,
     };
   }
-  const lastUsedAt = row.used === null ? null : numberValue(row.used);
   return {
     kind: "qr",
     id: stringValue(row.id),
@@ -643,7 +648,7 @@ function mapLibraryItem(row: SqlRow): LibraryItem {
     payeeId: stringValue(row.payee_id),
     qrType: row.kind === "Business" ? "Business" : "Personal",
     favorite,
-    lastUsedAt,
+    lastUsedAt: row.used === null ? null : numberValue(row.used),
     position,
   };
 }

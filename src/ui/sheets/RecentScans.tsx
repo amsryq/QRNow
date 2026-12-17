@@ -1,7 +1,7 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
-import { useLibraryState, useScanHistory } from "../../app/AppProvider";
-import type { ActiveSheet } from "../../app/sheetState";
+import { useApp } from "../../app/AppProvider";
 import { eligibility, formatQrTag } from "../../domain/duitnow";
 import { findSavedQrByPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
@@ -10,6 +10,14 @@ import { useMessages } from "../../theme/Localization";
 import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
 
 const PAGE_SIZE = 100;
+
+const circleButton = {
+  width: 44,
+  height: 44,
+  borderRadius: 22,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 
 function HistoryRow({
   stashed = false,
@@ -91,14 +99,7 @@ function HistoryRow({
             <Tap
               accessibilityLabel={messages.sheets.recent.save}
               on={onSave}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 22,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: colors.fill,
-              }}
+              style={{ ...circleButton, backgroundColor: colors.fill }}
             >
               <Glyph name="Bookmark" color={colors.onFill} size={19} />
             </Tap>
@@ -106,14 +107,7 @@ function HistoryRow({
           <Tap
             accessibilityLabel={messages.sheets.recent.dismiss}
             on={onDismiss}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: colors.selected,
-            }}
+            style={{ ...circleButton, backgroundColor: colors.selected }}
           >
             <Glyph name="X" color={colors.secondary} size={19} />
           </Tap>
@@ -180,72 +174,69 @@ function useScanPages(
   return { loading, hasMore, loadMore };
 }
 
-export function Stashes({
-  openSheet,
-  onReviewQr,
-  close,
+function ScanList({
+  events,
+  stashed = false,
+  lead,
+  hasMore,
+  footer,
 }: {
-  readonly openSheet: (next: ActiveSheet) => void;
-  readonly onReviewQr: (qrId: string) => void;
-  readonly close: () => void;
+  readonly events: ReadonlyArray<ScanEvent>;
+  readonly stashed?: boolean;
+  readonly lead?: string;
+  readonly hasMore?: boolean;
+  readonly footer: ReactNode;
 }) {
   const messages = useMessages();
-  const copy = messages.sheets.stashes;
-  const { items } = useLibraryState();
-  const {
-    history,
-    payees,
-    unhandledScanCount,
-    loadHistoryPage,
-    saveScan,
-    dismissScan,
-  } = useScanHistory();
-
-  const pending = [
-    ...new Map(
-      history
-        .filter((event) => event.status === "UNHANDLED")
-        .map((event) => [event.payload, event]),
-    ).values(),
-  ];
-  const { loading, loadMore } = useScanPages(history.length, loadHistoryPage);
+  const { state, engine, sheets } = useApp();
+  const { loading, hasMore: pageHasMore, loadMore } = useScanPages(
+    state.history.length,
+    engine.loadHistoryPage,
+  );
 
   return (
     <>
-      <Label muted>{pending.length ? copy.subtitle : copy.done}</Label>
-      {pending.length > 0 && (
+      {lead && <Label muted>{lead}</Label>}
+      {events.length > 0 && (
         <ListGroup>
-          {pending.map((event) => (
+          {events.map((event) => (
             <HistoryRow
               key={event.id}
               event={event}
-              payees={payees}
-              stashed
+              payees={state.payees}
+              stashed={stashed}
               onOpen={() => {
                 if (event.status === "SAVED") {
-                  const saved = findSavedQrByPayload(items, event.payload);
+                  const saved = findSavedQrByPayload(
+                    state.items,
+                    event.payload,
+                  );
                   if (saved) {
-                    openSheet({ kind: "qr", qrId: saved.id, view: "details" });
+                    sheets.openSheet({
+                      kind: "qr",
+                      qrId: saved.id,
+                      view: "details",
+                    });
                     return;
                   }
                 }
-                openSheet({ kind: "scan", scanId: event.id });
+                sheets.openSheet({ kind: "scan", scanId: event.id });
               }}
               onSave={() => {
-                void saveScan(event.id).then((saved) => {
+                void engine.saveScan(event.id).then((saved) => {
                   if (saved) {
-                    onReviewQr(saved.qr.id);
+                    sheets.reviewQr(saved.qr.id);
                   }
                 });
               }}
               onDismiss={() => {
-                void dismissScan(event.id);
+                void engine.dismissScan(event.id);
               }}
             />
           ))}
         </ListGroup>
       )}
-      {pending.length < unhandledScanCount && (
+      {(hasMore ?? pageHasMore) && (
         <Action
           label={
             loading ? messages.app.working : messages.sheets.recent.loadMore
@@ -253,75 +244,54 @@ export function Stashes({
           on={() => void loadMore()}
         />
       )}
-      <Action label={pending.length ? copy.later : copy.close} on={close} />
+      {footer}
     </>
   );
 }
 
-export function RecentScans({
-  openSheet,
-  onReviewQr,
-}: {
-  readonly openSheet: (next: ActiveSheet) => void;
-  readonly onReviewQr: (qrId: string) => void;
-}) {
+export function Stashes() {
   const messages = useMessages();
-  const { items } = useLibraryState();
-  const { history, payees, loadHistoryPage, saveScan, dismissScan } =
-    useScanHistory();
-  const { loading, hasMore, loadMore } = useScanPages(
-    history.length,
-    loadHistoryPage,
-  );
+  const copy = messages.sheets.stashes;
+  const { state, sheets } = useApp();
+  const pending = [
+    ...new Map(
+      state.history
+        .filter((event) => event.status === "UNHANDLED")
+        .map((event) => [event.payload, event]),
+    ).values(),
+  ];
 
   return (
-    <>
-      {history.length ? (
-        <ListGroup>
-          {history.map((event) => (
-            <HistoryRow
-              key={event.id}
-              event={event}
-              payees={payees}
-              onOpen={() => {
-                if (event.status === "SAVED") {
-                  const saved = findSavedQrByPayload(items, event.payload);
-                  if (saved) {
-                    openSheet({ kind: "qr", qrId: saved.id, view: "details" });
-                    return;
-                  }
-                }
-                openSheet({ kind: "scan", scanId: event.id });
-              }}
-              onSave={() => {
-                void saveScan(event.id).then((saved) => {
-                  if (saved) {
-                    onReviewQr(saved.qr.id);
-                  }
-                });
-              }}
-              onDismiss={() => {
-                void dismissScan(event.id);
-              }}
-            />
-          ))}
-        </ListGroup>
-      ) : (
-        <Label muted>{messages.sheets.recent.empty}</Label>
-      )}
-      {hasMore && (
+    <ScanList
+      stashed
+      events={pending}
+      lead={pending.length ? copy.subtitle : copy.done}
+      hasMore={pending.length < state.unhandledScanCount}
+      footer={
         <Action
-          label={
-            loading ? messages.app.working : messages.sheets.recent.loadMore
-          }
-          on={() => void loadMore()}
+          label={pending.length ? copy.later : copy.close}
+          on={sheets.close}
         />
-      )}
-      <Action
-        variant="primary"
-        label={messages.sheets.recent.addQr}
-        on={() => openSheet({ kind: "add" })}
-      />
-    </>
+      }
+    />
+  );
+}
+
+export function RecentScans() {
+  const messages = useMessages();
+  const { state, sheets } = useApp();
+
+  return (
+    <ScanList
+      events={state.history}
+      lead={state.history.length ? undefined : messages.sheets.recent.empty}
+      footer={
+        <Action
+          variant="primary"
+          label={messages.sheets.recent.addQr}
+          on={() => sheets.openSheet({ kind: "add" })}
+        />
+      }
+    />
   );
 }

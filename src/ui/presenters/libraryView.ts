@@ -3,6 +3,7 @@ import { inspectQrPayload, matchesSavedItem } from "../../domain/library";
 import type { SavedFilterGroup } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type {
+  BookmarkedListing,
   DirectoryListing,
   LibraryItem,
   Payee,
@@ -35,14 +36,15 @@ export function formatQrSubtitle(
 export function presentDirectoryListingRow(
   listing: DirectoryListing,
   onOpen: (selected: DirectoryListing) => void,
+  favorite = false,
 ): EntityRowData {
   return {
     key: listing.id,
     title: listing.name,
     subtitle: listing.city || undefined,
     avatarIcon: "Bookmark",
-    trailingIcon: "ChevronRight",
-    trailingAccent: false,
+    trailingIcon: favorite ? "Star" : "ChevronRight",
+    trailingAccent: favorite,
     onPress: () => onOpen(listing),
   };
 }
@@ -76,24 +78,47 @@ export function presentSavedLibrary({
   const payeesById = new Map(payees.map((payee) => [payee.id, payee]));
 
   const qrsByPayee = new Map<string, Array<SavedQr>>();
+  const nameCounts = new Map<string, number>();
   for (const item of items) {
+    let label: string;
     if (item.kind === "qr") {
       const existing = qrsByPayee.get(item.payeeId) ?? [];
       existing.push(item);
       qrsByPayee.set(item.payeeId, existing);
+      const payee = payeesById.get(item.payeeId);
+      label = payee ? payeeDisplayName(payee) : formatQrTag(item.payload);
+    } else {
+      label = item.name;
     }
+    nameCounts.set(label, (nameCounts.get(label) ?? 0) + 1);
   }
 
-  const nameCounts = new Map<string, number>();
-  for (const item of items) {
-    const label =
-      item.kind === "qr"
-        ? (() => {
-            const payee = payeesById.get(item.payeeId);
-            return payee ? payeeDisplayName(payee) : formatQrTag(item.payload);
-          })()
-        : item.name;
-    nameCounts.set(label, (nameCounts.get(label) ?? 0) + 1);
+  function mapGrouped<T>(
+    source: ReadonlyArray<LibraryItem>,
+    onListing: (item: BookmarkedListing) => T,
+    onSingleQr: (qr: SavedQr, title: string) => T,
+    onMultiQr: (payeeId: string, count: number, title: string) => T,
+  ): Array<T> {
+    const seenPayees = new Set<string>();
+    const result: Array<T> = [];
+    for (const item of source) {
+      if (item.kind === "listing") {
+        result.push(onListing(item));
+      } else if (!seenPayees.has(item.payeeId)) {
+        seenPayees.add(item.payeeId);
+        const allForPayee = qrsByPayee.get(item.payeeId) ?? [item];
+        const payee = payeesById.get(item.payeeId);
+        const title = payee
+          ? payeeDisplayName(payee)
+          : messages.library.payeesHeading;
+        result.push(
+          allForPayee.length === 1
+            ? onSingleQr(allForPayee[0], title)
+            : onMultiQr(item.payeeId, allForPayee.length, title),
+        );
+      }
+    }
+    return result;
   }
 
   const visibleItems = items.filter((item) =>
@@ -107,110 +132,69 @@ export function presentSavedLibrary({
     });
   }
 
-  const showFavoritesShelf = !query.trim() && group === "All";
-  const favorites: Array<TileItemData> = [];
-  if (showFavoritesShelf) {
-    const seenFavoritePayees = new Set<string>();
-    for (const item of items) {
-      if (!item.favorite) {
-        continue;
-      }
-      if (item.kind === "listing") {
-        favorites.push({
-          key: item.id,
-          title: item.name,
-          avatarIcon: "Bookmark",
-          trailingIcon: "Star",
-          onPress: () => onOpenListing(item),
-        });
-        continue;
-      }
-      if (seenFavoritePayees.has(item.payeeId)) {
-        continue;
-      }
-      seenFavoritePayees.add(item.payeeId);
-      const allForPayee = qrsByPayee.get(item.payeeId) ?? [item];
-      const payee = payeesById.get(item.payeeId);
-      const title = payee
-        ? payeeDisplayName(payee)
-        : messages.library.payeesHeading;
-      if (allForPayee.length === 1) {
-        const amount = inspectQrPayload(item.payload).code?.amountText;
-        favorites.push({
-          key: item.id,
-          title,
-          badge: amount ? messages.format.currencyAmount(amount) : undefined,
-          avatarText: entryInitials(title),
-          trailingIcon: amount ? undefined : "Star",
-          onPress: () => onOpenQr(item.id),
-        });
-      } else {
-        favorites.push({
-          key: item.payeeId,
-          title,
-          badge: messages.library.qrCount(allForPayee.length),
-          avatarText: entryInitials(title),
-          onPress: () => onOpenPayee(item.payeeId),
-        });
-      }
-    }
-  }
+  const favorites =
+    !query.trim() && group === "All"
+      ? mapGrouped<TileItemData>(
+          items.filter((item) => item.favorite),
+          (item) => ({
+            key: item.id,
+            title: item.name,
+            avatarIcon: "Bookmark",
+            trailingIcon: "Star",
+            onPress: () => onOpenListing(item),
+          }),
+          (qr, title) => {
+            const amount = inspectQrPayload(qr.payload).code?.amountText;
+            return {
+              key: qr.id,
+              title,
+              badge: amount ? messages.format.currencyAmount(amount) : undefined,
+              avatarText: entryInitials(title),
+              trailingIcon: amount ? undefined : "Star",
+              onPress: () => onOpenQr(qr.id),
+            };
+          },
+          (payeeId, count, title) => ({
+            key: payeeId,
+            title,
+            badge: messages.library.qrCount(count),
+            avatarText: entryInitials(title),
+            onPress: () => onOpenPayee(payeeId),
+          }),
+        )
+      : [];
 
-  const rows: Array<EntityRowData> = [];
-  const seenPayees = new Set<string>();
-  for (const item of visibleItems) {
-    if (item.kind === "listing") {
-      rows.push({
-        key: item.id,
-        title: item.name,
-        subtitle: item.city || undefined,
-        avatarIcon: "Bookmark",
-        trailingIcon: item.favorite ? "Star" : "ChevronRight",
-        trailingAccent: item.favorite,
-        onPress: () => onOpenListing(item),
-      });
-      continue;
-    }
-    if (seenPayees.has(item.payeeId)) {
-      continue;
-    }
-    seenPayees.add(item.payeeId);
-    const allForPayee = qrsByPayee.get(item.payeeId) ?? [item];
-    const payee = payeesById.get(item.payeeId);
-    const title = payee
-      ? payeeDisplayName(payee)
-      : messages.library.payeesHeading;
-    if (allForPayee.length === 1) {
-      const single = allForPayee[0];
-      const { code } = inspectQrPayload(single.payload);
-      const qrSubtitle = formatQrSubtitle(single.payload, messages);
+  const rows = mapGrouped<EntityRowData>(
+    visibleItems,
+    (item) => presentDirectoryListingRow(item, onOpenListing, item.favorite),
+    (qr, title) => {
+      const { code } = inspectQrPayload(qr.payload);
       const duplicate = (nameCounts.get(title) ?? 0) > 1;
-      rows.push({
-        key: single.id,
+      return {
+        key: qr.id,
         title,
         subtitle: [
-          qrSubtitle,
+          formatQrSubtitle(qr.payload, messages),
           duplicate && code ? formatQrTag(code.raw) : undefined,
         ]
           .filter(Boolean)
           .join(" · "),
         avatarText: entryInitials(title),
-        trailingIcon: single.favorite ? "Star" : "ChevronRight",
-        trailingAccent: single.favorite,
-        onPress: () => onOpenQr(single.id),
-      });
-    } else {
-      rows.push({
-        key: item.payeeId,
-        testID: "multi-qr-payee",
-        title,
-        subtitle: messages.library.qrCount(allForPayee.length),
-        avatarText: entryInitials(title),
-        trailingIcon: "ChevronRight",
-        onPress: () => onOpenPayee(item.payeeId),
-      });
-    }
-  }
+        trailingIcon: qr.favorite ? "Star" : "ChevronRight",
+        trailingAccent: qr.favorite,
+        onPress: () => onOpenQr(qr.id),
+      };
+    },
+    (payeeId, count, title) => ({
+      key: payeeId,
+      testID: "multi-qr-payee",
+      title,
+      subtitle: messages.library.qrCount(count),
+      avatarText: entryInitials(title),
+      trailingIcon: "ChevronRight",
+      onPress: () => onOpenPayee(payeeId),
+    }),
+  );
 
   return {
     favorites,

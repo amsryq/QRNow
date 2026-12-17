@@ -2,9 +2,9 @@ import { TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
 import cases from "../../docs/qr-cases.json";
-import type { Payee, SavedQr } from "../../src/domain/model";
 import { Tap } from "../../src/ui/primitives/kit";
 import { Editor } from "../../src/ui/sheets/Editor";
+import { makePayee, makeQr } from "../factories";
 
 function isHandler(value: unknown): value is (name?: string) => void {
   return typeof value === "function";
@@ -18,19 +18,10 @@ function press(handler: unknown) {
 }
 
 test("only an explicit choice links an existing name, and typing clears the choice", async () => {
-  const qr: SavedQr = {
-    kind: "qr",
-    id: "fresh",
-    payload: cases[0].raw,
-    payeeId: "draft",
-    qrType: "Personal",
-    favorite: false,
-    lastUsedAt: null,
-    position: 0,
-  };
-  const payees: Array<Payee> = [
-    { id: "draft", manualName: "Test", cachedName: null, lookupKey: null },
-    { id: "existing", manualName: "Ali", cachedName: null, lookupKey: null },
+  const qr = makeQr("fresh", "draft", cases[0].raw);
+  const payees = [
+    makePayee("draft", "Test"),
+    makePayee("existing", "Ali"),
   ];
   const onSave = jest.fn();
   const onPickContact = jest.fn(async () => ({
@@ -116,22 +107,11 @@ test("only an explicit choice links an existing name, and typing clears the choi
 });
 
 test("the name becomes editable only after unlinking the payee", async () => {
-  const qr: SavedQr = {
-    kind: "qr",
-    id: "qr",
-    payload: cases[0].raw,
-    payeeId: "p",
-    qrType: "Personal",
-    favorite: false,
-    lastUsedAt: null,
-    position: 0,
-  };
-  const payee: Payee = {
-    id: "p",
-    manualName: "Saved",
+  const qr = makeQr("qr", "p", cases[0].raw);
+  const payee = makePayee("p", "Saved", {
     lookupKey: "key",
     cachedName: "Ali",
-  };
+  });
   const onSave = jest.fn();
   const onPickContact = jest.fn(async () => null);
 
@@ -159,7 +139,7 @@ test("the name becomes editable only after unlinking the payee", async () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ payeeId: "p" }),
     );
-    const unlinked: Payee = { ...payee, lookupKey: null, cachedName: null };
+    const unlinked = { ...payee, lookupKey: null, cachedName: null };
     await act(async () => {
       screen.update(
         <Editor

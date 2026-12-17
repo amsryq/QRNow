@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking, StyleSheet, View } from "react-native";
 import {
   Camera,
@@ -67,7 +67,26 @@ export function ScannerSheet() {
       />
     );
   }
-  return active ? <LiveScanner onError={() => setFailed(true)} /> : null;
+  return active ? <ScannerBoundary onError={() => setFailed(true)} /> : null;
+}
+
+// Native output creation can throw during render, before onError is registered.
+class ScannerBoundary extends Component<{ onError: () => void }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? null : (
+      <LiveScanner onError={this.props.onError} />
+    );
+  }
 }
 
 function LiveScanner({ onError }: { onError: () => void }) {

@@ -36,6 +36,11 @@ import { LibraryScreen } from "./ui/screens/LibraryScreen";
 import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { AppSheet } from "./ui/sheets/AppSheet";
+import { PickerHost, useInAppPickers } from "./ui/sheets/useInAppPickers";
+import type {
+  ActivePickerRequest,
+  PickerSettlement,
+} from "./ui/sheets/useInAppPickers";
 
 type TabRoutes = { Saved: undefined; Discover: undefined };
 type RootRoutes = {
@@ -326,8 +331,10 @@ function LibraryDock({ navigation, state, insets }: BottomTabBarProps) {
         } else if (expanded) {
           setMenu("closing");
         }
-        if (action === "camera" || action === "photo") {
-          void engine.scan(action).then((next) => {
+        if (action === "camera") {
+          sheets.openSheet({ kind: "scanner" });
+        } else if (action === "photo") {
+          void engine.scan("photo").then((next) => {
             if (next) {
               sheets.openSheet(next);
             }
@@ -353,11 +360,17 @@ function AppWorkspace({
   saved,
   discover,
   message,
+  adapters,
+  pickerRequest,
+  onSettlePicker,
 }: {
   readonly navigation: ReturnType<typeof useNavigationContainerRef<RootRoutes>>;
   readonly saved: SavedSearchState;
   readonly discover: DirectorySearchState;
   readonly message: string;
+  readonly adapters: AppAdapters;
+  readonly pickerRequest: ActivePickerRequest | null;
+  readonly onSettlePicker: (id: number, settlement: PickerSettlement) => void;
 }) {
   const messages = useMessages();
   const { state: library, sheets } = useApp();
@@ -477,6 +490,11 @@ function AppWorkspace({
                 },
               }}
             />
+            <PickerHost
+              request={pickerRequest}
+              adapters={adapters}
+              onSettle={onSettlePicker}
+            />
             {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
           </BackGestureProvider>
         </View>
@@ -503,9 +521,30 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
     navigation.current?.navigate("Main", { screen: "Saved" });
   }, [clearSearch, navigation]);
 
+  const { request, settleRequest, openPhotoPicker, openContactPicker } =
+    useInAppPickers(adapters);
+  const effectiveAdapters = useMemo<AppAdapters>(() => {
+    const hasPhotoPicker = Boolean(
+      adapters.qrMedia.listPhotos && adapters.qrMedia.decodePhoto,
+    );
+    const hasContactPicker = Boolean(adapters.contacts.searchContacts);
+    if (!hasPhotoPicker && !hasContactPicker) {
+      return adapters;
+    }
+    return {
+      ...adapters,
+      qrMedia: hasPhotoPicker
+        ? { ...adapters.qrMedia, captureQr: openPhotoPicker }
+        : adapters.qrMedia,
+      contacts: hasContactPicker
+        ? { ...adapters.contacts, pickContact: openContactPicker }
+        : adapters.contacts,
+    };
+  }, [adapters, openPhotoPicker, openContactPicker]);
+
   return (
     <AppProvider
-      adapters={adapters}
+      adapters={effectiveAdapters}
       sheets={sheets}
       tell={tell}
       onItemAdded={handleItemAdded}
@@ -515,6 +554,9 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
         saved={saved}
         discover={discover}
         message={message}
+        adapters={effectiveAdapters}
+        pickerRequest={request}
+        onSettlePicker={settleRequest}
       />
     </AppProvider>
   );

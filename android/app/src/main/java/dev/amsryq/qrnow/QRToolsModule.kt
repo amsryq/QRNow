@@ -24,11 +24,47 @@ internal val qrIO = Executors.newSingleThreadExecutor()
 internal fun Context.hasPermission(permission: String): Boolean =
   ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
+internal fun Context.hasPhotoPermission(): Boolean = when {
+  Build.VERSION.SDK_INT >= 34 ->
+    hasPermission(Manifest.permission.READ_MEDIA_IMAGES) ||
+      hasPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+  Build.VERSION.SDK_INT == 33 ->
+    hasPermission(Manifest.permission.READ_MEDIA_IMAGES)
+  else ->
+    hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
 internal fun ContentResolver.readContact(uri: Uri): Pair<String, String>? =
   query(uri, arrayOf(Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME), null, null, null)?.use { cursor ->
     if (!cursor.moveToFirst()) null
     else cursor.getString(0)?.let { key -> cursor.getString(1)?.let { name -> key to name } }
   }
+
+internal fun ContentResolver.queryContacts(queryText: String): List<Pair<String, String>> {
+  val trimmed = queryText.trim()
+  val uri = if (trimmed.isEmpty()) {
+    Contacts.CONTENT_URI
+  } else {
+    Uri.withAppendedPath(Contacts.CONTENT_FILTER_URI, Uri.encode(trimmed))
+  }
+  val projection = arrayOf(Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME)
+  val selection = "${Contacts.DISPLAY_NAME} IS NOT NULL AND ${Contacts.LOOKUP_KEY} IS NOT NULL"
+  val sort = "${Contacts.DISPLAY_NAME} COLLATE NOCASE ASC"
+  val cursor = query(uri, projection, selection, null, sort) ?: return emptyList()
+  return cursor.use { c ->
+    val keyCol = c.getColumnIndexOrThrow(Contacts.LOOKUP_KEY)
+    val nameCol = c.getColumnIndexOrThrow(Contacts.DISPLAY_NAME)
+    val results = ArrayList<Pair<String, String>>(c.count.coerceAtLeast(0))
+    val seenKeys = HashSet<String>()
+    while (c.moveToNext()) {
+      val key = c.getString(keyCol)?.trim().orEmpty()
+      val name = c.getString(nameCol)?.trim().orEmpty()
+      if (key.isEmpty() || name.isEmpty() || !seenKeys.add(key)) continue
+      results.add(key to name)
+    }
+    results
+  }
+}
 
 class QRToolsModule(private val context: ReactApplicationContext) : NativeQRToolsSpec(context) {
   private val app = context.applicationContext
@@ -115,22 +151,31 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
   }
 
-  override fun pick(source: String, promise: Promise) {
-    if (source == "contact" && !app.hasPermission(Manifest.permission.READ_CONTACTS)) {
+  override fun importPhoto(uri: String, promise: Promise) {
+    if (!app.hasPhotoPermission()) {
+      promise.reject("photos_permission", "photos_permission")
+      return
+    }
+    runIO(promise, "decode") {
+      val values = QrCodec.importPhoto(app.contentResolver, Uri.parse(uri))
+      Arguments.createArray().apply { values.forEach(::pushString) }
+    }
+  }
+
+  override fun searchContacts(query: String, promise: Promise) {
+    if (!app.hasPermission(Manifest.permission.READ_CONTACTS)) {
       promise.reject("contacts_permission", "contacts_permission")
       return
     }
-    qrIO.execute {
-      val capture = try {
-        if (source == "camera") Images.file(app) else null
-      } catch (_: Exception) {
-        promise.reject("picker", "picker")
-        return@execute
-      }
-      main.post {
-        val activity = context.currentActivity as? MainActivity
-        if (activity == null) promise.reject("unavailable", "unavailable")
-        else activity.picker.launch(activity, source, promise, capture)
+    runIO(promise, "contacts") {
+      val rows = app.contentResolver.queryContacts(query)
+      Arguments.createArray().apply {
+        for ((lookupKey, displayName) in rows) {
+          pushMap(Arguments.createMap().apply {
+            putString("lookupKey", lookupKey)
+            putString("displayName", displayName)
+          })
+        }
       }
     }
   }

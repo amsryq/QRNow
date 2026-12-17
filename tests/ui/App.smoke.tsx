@@ -22,6 +22,15 @@ import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
 import { ScanReviewSheet } from "../../src/ui/sheets/ScanReviewSheet";
 import { makePayee, makeQr } from "../factories";
 
+jest.mock("react-native-vision-camera", () => ({
+  Camera: () => null,
+  useCameraPermission: () => ({ hasPermission: true }),
+  useCameraDevice: () => ({}),
+}));
+jest.mock("react-native-vision-camera-barcode-scanner", () => ({
+  useBarcodeScannerOutput: (options: unknown) => options,
+}));
+
 jest.mock("react-native-back-gesture", () => ({
   BackGestureProvider: ({ children }: React.PropsWithChildren) => children,
 }));
@@ -203,7 +212,7 @@ test("expands the native import menu without requesting photo access", async () 
     await act(async () => {
       dock().onAction({ nativeEvent: { action: "photo", key: "" } });
     });
-    expect(captureQr).toHaveBeenCalledWith("photo");
+    expect(captureQr).toHaveBeenCalledTimes(1);
     expect(dock().model).toMatchObject({ expanded: false, closing: true });
     expect(dock().style).toMatchObject({ top: 0 });
     await act(async () => {

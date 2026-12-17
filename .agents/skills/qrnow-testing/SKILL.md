@@ -3,7 +3,8 @@ name: qrnow-testing
 description: >-
   QRNow feature verification, fast Android debug build/deploy, and E2E testing workflow.
   Use when running automated checks, building or installing Android debug APKs,
-  running Maestro visual regression flows, or testing on an Android emulator or WSA (127.0.0.1:58526).
+  running Maestro visual regression flows, or verifying camera, permission, photo picker,
+  contact picker, emulator, or WSA (127.0.0.1:58526) flows.
 ---
 
 # QRNow Build & E2E Testing Workflow
@@ -71,6 +72,17 @@ Available flows: `library`, `recent`, `payees`, `qr-details`, `sharing`, `discov
 
 - **Android Emulator:** Use T3 `device_list` -> `device_open` -> `agent-device` (and `device_close` before running Maestro so Android releases `UiAutomationService`).
 - **WSA (`127.0.0.1:58526`):** Only when explicitly requested. T3 `device_open` does not support WSA; target `127.0.0.1:58526` directly via `android` MCP (`serial: "127.0.0.1:58526"`).
+
+### Feature checklist (permissions, scanner, pickers)
+
+- **Privacy & data hygiene:** Never expose personal contacts, personal media filenames, screenshots, or real QR payloads/identifiers in replies. Never tap or authorize bank payments. Use synthetic payees/QRs (e.g., payloads from [docs/qr-cases.json](../../../docs/qr-cases.json)) when testing pickers and payees.
+- **Permissions (only test deny -> retry -> grant when initially `granted=false` in `dumpsys package dev.amsryq.qrnow`):**
+  - Camera (`CAMERA`): **Add QR -> Scan QR** triggers `GrantPermissionsActivity`; denying shows fallback action (`Allow camera access to scan`); retrying re-prompts; granting starts `LiveScanner`.
+  - Photos (`READ_MEDIA_IMAGES`, `READ_MEDIA_VISUAL_USER_SELECTED`): **Add QR -> Choose photo** triggers `GrantPermissionsActivity`; denying shows notice (`Allow photo access to choose a QR image.`); retrying re-prompts; granting opens `PhotoPickerSheet`.
+- **Camera scanner (`ScannerSheet`):** Confirm CameraX/CXCP `OPEN` (`error=null`), `PreviewView started!`, `libbarhopper_v3.so` + TFLite initialization, and clean teardown (`stopStreaming` / `onClosed`) on **Back** or **Close**. On WSA, `HostCameraDevice` binds the host Windows webcam directly, so synthetic QR frame injection is infeasible without a virtual camera.
+- **In-app pickers (`PhotoPickerSheet`, `ContactPickerSheet`):**
+  - Photo grid: verify 3-column `GridView` load and clean cancellation via both header **Close** and Android **BACK**.
+  - Contact search: open from an unlinked synthetic payee (**View payee -> Edit payee -> Link phone contact**); test a non-matching query (`No contacts found` + **Clear search**), **Clear search** reset, a matching synthetic query, and cancellation via both **Close** and Android **BACK** (leaving the payee unlinked).
 
 ## 5. Completion gate
 

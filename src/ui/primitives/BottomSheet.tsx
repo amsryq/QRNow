@@ -24,6 +24,65 @@ type Props = {
   overlay?: ReactNode;
 };
 
+export function SheetHeader({
+  title,
+  subtitle,
+  closeLabel,
+  onClose,
+  onHeightChange,
+}: {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly closeLabel: string;
+  readonly onClose: () => void;
+  readonly onHeightChange?: (height: number) => void;
+}) {
+  return (
+    <View
+      onLayout={
+        onHeightChange
+          ? (event) => onHeightChange(event.nativeEvent.layout.height)
+          : undefined
+      }
+      style={{
+        ...row,
+        paddingHorizontal: 20,
+        paddingTop: 32,
+        paddingBottom: 12,
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Label
+          font="brand"
+          style={{ fontSize: 21, lineHeight: 27 }}
+          lines={2}
+        >
+          {title}
+        </Label>
+        {subtitle ? (
+          <Label muted font="meta" lines={1}>
+            {subtitle}
+          </Label>
+        ) : null}
+      </View>
+      <Tap
+        testID="close-sheet"
+        on={onClose}
+        accessibilityLabel={closeLabel}
+        style={{
+          width: 48,
+          height: 48,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 24,
+        }}
+      >
+        <Glyph name="X" />
+      </Tap>
+    </View>
+  );
+}
+
 export function BottomSheet({
   sheetId,
   animated = true,
@@ -82,44 +141,13 @@ export function BottomSheet({
       scrollableRef={scroll}
       onDidDismiss={() => onDismiss(sheetId)}
       header={
-        <View
-          onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
-          style={{
-            ...row,
-            paddingHorizontal: 20,
-            paddingTop: 32,
-            paddingBottom: 12,
-          }}
-        >
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Label
-              font="brand"
-              style={{ fontSize: 21, lineHeight: 27 }}
-              lines={2}
-            >
-              {title}
-            </Label>
-            {subtitle ? (
-              <Label muted font="meta" lines={1}>
-                {subtitle}
-              </Label>
-            ) : null}
-          </View>
-          <Tap
-            testID="close-sheet"
-            on={() => onClose(sheetId)}
-            accessibilityLabel={closeLabel}
-            style={{
-              width: 48,
-              height: 48,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 24,
-            }}
-          >
-            <Glyph name="X" />
-          </Tap>
-        </View>
+        <SheetHeader
+          title={title}
+          subtitle={subtitle}
+          closeLabel={closeLabel}
+          onClose={() => onClose(sheetId)}
+          onHeightChange={setHeaderHeight}
+        />
       }
     >
       <ScrollView

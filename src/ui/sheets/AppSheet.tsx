@@ -1,3 +1,4 @@
+import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
 import { sheetIdentity } from "../../app/sheetState";
 import type { ActiveSheet } from "../../app/sheetState";
@@ -123,6 +124,8 @@ function resolveSheetHeader(
         subtitle,
       };
     }
+    case "scanner":
+      return { title: messages.sheets.add.scanCamera };
     case "add":
     case "recent":
     case "stashes":
@@ -189,7 +192,12 @@ export function AppSheet({
             subtitle={header.subtitle}
             onClose={sheets.dismiss}
           >
-            <SheetBody sheet={entry.sheet} sort={sort} filters={filters} />
+            <SheetBody
+              sheet={entry.sheet}
+              closing={entry.closing}
+              sort={sort}
+              filters={filters}
+            />
           </BottomSheet>
         );
       })}
@@ -199,10 +207,12 @@ export function AppSheet({
 
 function SheetBody({
   sheet,
+  closing,
   sort,
   filters,
 }: {
   readonly sheet: ActiveSheet;
+  readonly closing: boolean;
   readonly sort: SortConfig;
   readonly filters: SheetFilters;
 }) {
@@ -210,6 +220,8 @@ function SheetBody({
   const { engine, sheets } = useApp();
 
   switch (sheet.kind) {
+    case "scanner":
+      return closing ? null : <ScannerSheet />;
     case "add":
       return (
         <ListGroup>
@@ -217,13 +229,7 @@ function SheetBody({
             variant="primary"
             icon="Camera"
             label={messages.sheets.add.scanCamera}
-            on={() => {
-              void engine.scan("camera").then((nextSheet) => {
-                if (nextSheet) {
-                  sheets.openSheet(nextSheet);
-                }
-              });
-            }}
+            on={() => sheets.openSheet({ kind: "scanner" })}
           />
           <Action
             variant="primary"

@@ -115,3 +115,18 @@ test("unwinds to an existing sheet instead of stacking loops or duplicates", () 
   });
   expect(unwound.stack).toEqual(payee.stack);
 });
+
+test("opening a sheet from scanner dismisses scanner before presenting the scan", () => {
+  const scanner = transition(EMPTY, { kind: "scanner" });
+  const closingScanner = transition(scanner, { kind: "scan", scanId: 7 });
+  expect(closingScanner.stack).toEqual([
+    { id: 0, sheet: { kind: "scanner" }, closing: true },
+  ]);
+  expect(closingScanner.pending).toEqual({ kind: "scan", scanId: 7 });
+
+  const opened = transition(closingScanner, { kind: "dismissed", id: 0 });
+  expect(opened.stack).toEqual([
+    { id: 1, sheet: { kind: "scan", scanId: 7 }, closing: false },
+  ]);
+  expect(opened.pending).toBeUndefined();
+});

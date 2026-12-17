@@ -56,7 +56,6 @@ dependencies {
   implementation("com.facebook.react:hermes-android")
   implementation("com.google.zxing:core:3.5.4")
   implementation("androidx.work:work-runtime:2.10.2")
-  implementation("androidx.activity:activity-ktx:1.10.1")
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.robolectric:robolectric:4.15.1")
   androidTestImplementation("androidx.test:runner:1.6.2")

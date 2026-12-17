@@ -11,6 +11,7 @@ export type QrSheetView =
 export type SheetState =
   | { readonly kind: "closed" }
   | { readonly kind: "add" }
+  | { readonly kind: "scanner" }
   | { readonly kind: "recent" }
   | { readonly kind: "stashes" }
   | { readonly kind: "payee"; readonly payeeId: string; readonly editing?: boolean }
@@ -45,6 +46,7 @@ export function sheetIdentity(sheet: ActiveSheet): string {
     case "filters":
       return `filters:${sheet.scope}`;
     case "add":
+    case "scanner":
     case "recent":
     case "stashes":
     case "sort":
@@ -126,10 +128,13 @@ export function transition(
       return state;
     }
     const remaining = state.stack.slice(0, index);
-    if (remaining.length === 0 && state.pending) {
+    if (state.pending) {
       return {
         nextId: state.nextId + 1,
-        stack: [{ id: state.nextId, sheet: state.pending, closing: false }],
+        stack: [
+          ...remaining,
+          { id: state.nextId, sheet: state.pending, closing: false },
+        ],
       };
     }
     return {
@@ -186,6 +191,19 @@ export function transition(
       stack: state.stack.map((entry, index) =>
         index === aboveIndex ? { ...entry, closing: true } : entry,
       ),
+    };
+  }
+  const top = state.stack.at(-1);
+  if (top?.sheet.kind === "scanner") {
+    if (top.closing) {
+      return { ...state, pending: event };
+    }
+    return {
+      ...state,
+      stack: state.stack.map((entry, index) =>
+        index === state.stack.length - 1 ? { ...entry, closing: true } : entry,
+      ),
+      pending: event,
     };
   }
   return {

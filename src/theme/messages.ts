@@ -36,10 +36,17 @@ export function createMessages(isMalay: boolean) {
     "Pemadaman tidak dapat disahkan. Semak Pictures/QRNow dan padam salinan sementara sahaja.",
   );
 
-  const captureNotices: Record<"multiple" | "decode_failed", string> = {
+  const captureNotices: Record<
+    "multiple" | "decode_failed" | "permission",
+    string
+  > = {
     multiple: t(
       "Several codes found. Crop the photo to one QR and try again.",
       "Beberapa kod ditemui. Pangkas foto kepada satu kod QR dan cuba lagi.",
+    ),
+    permission: t(
+      "Allow photo access to choose a QR image.",
+      "Benarkan akses foto untuk memilih imej QR.",
     ),
     decode_failed: decodeMessage,
   };
@@ -213,6 +220,22 @@ export function createMessages(isMalay: boolean) {
       add: {
         scanCamera: t("Scan QR", "Imbas QR"),
         choosePhoto: t("Choose photo", "Pilih foto"),
+      },
+      pickers: {
+        retry: t("Try again", "Cuba lagi"),
+        photoEmpty: t("No photos available", "Tiada foto tersedia"),
+        photoPartial: t(
+          "Showing selected photos",
+          "Memaparkan foto yang dipilih",
+        ),
+        photoDecoding: t("Reading QR…", "Membaca kod QR…"),
+        photoFailed: t("Could not load photos", "Foto tidak dapat dimuatkan"),
+        photoItem: (index: number) =>
+          isMalay ? `Foto ${index + 1}` : `Photo ${index + 1}`,
+        contactTitle: t("Choose contact", "Pilih kenalan"),
+        contactSearch: t("Search contacts", "Cari kenalan"),
+        contactClearSearch: t("Clear search", "Kosongkan carian"),
+        contactEmpty: t("No contacts found", "Tiada kenalan ditemui"),
       },
       stashes: {
         subtitle: t(
@@ -410,7 +433,10 @@ export const messagesByLanguage = {
 };
 
 export type AppNotice =
-  | { readonly kind: "capture"; readonly reason: "multiple" | "decode_failed" }
+  | {
+      readonly kind: "capture";
+      readonly reason: "multiple" | "decode_failed" | "permission";
+    }
   | {
       readonly kind: "qr_rejected";
       readonly reason: InvalidReason | UnsupportedReason;

@@ -1,6 +1,4 @@
 export const colors = {
-  midnight: "#192E51",
-  pine: "#1A4949",
   fill: "#2156D8",
   onFill: "#FFFFFF",
   danger: "#B31F45",
@@ -13,7 +11,6 @@ export const colors = {
   blue: "#2156D8",
   mist: "#E8EBF2",
   line: "#E5EBF2",
-  scrim: "rgba(4,10,22,0.48)",
   toastBackground: "#14213D",
   toastInk: "#FFFFFF",
   tileBadge: "#FFFFFFAD",
@@ -22,8 +19,6 @@ export const colors = {
 export type PaletteColors = Record<keyof typeof colors, string>;
 
 export const darkColors: PaletteColors = {
-  midnight: "#223B60",
-  pine: "#204B4B",
   paper: "#101114",
   surface: "#1C1E24",
   selected: "#233356",
@@ -36,7 +31,6 @@ export const darkColors: PaletteColors = {
   error: "#FFB4AB",
   mist: "#22242B",
   line: "#303A48",
-  scrim: "rgba(4,10,22,0.48)",
   toastBackground: "#14213D",
   toastInk: "#FFFFFF",
   tileBadge: "#FFFFFF18",
@@ -51,9 +45,6 @@ export const lightTheme: Theme = { colors, dark: false };
 export const darkTheme: Theme = { colors: darkColors, dark: true };
 
 export const space = {
-  edge: 20,
-  gap: 12,
-  tap: 44,
   corner: 16,
   inner: 0,
   seam: 1,
@@ -63,12 +54,9 @@ export const radii = {
   sheet: 28,
   pill: 14,
   tile: 19,
-  card: 16,
   field: 14,
   toast: 14,
   icon: 11,
-  row: 4,
-  handle: 3,
 } as const;
 
 export const type = {

@@ -1,0 +1,155 @@
+import { useApp } from "../../app/AppProvider";
+import type { QrSheetView } from "../../app/sheetState";
+import { formatQrTag } from "../../domain/duitnow";
+import { findSavedItemById, inspectQrPayload } from "../../domain/library";
+import { payeeDisplayName } from "../../domain/model";
+import type { SavedQr } from "../../domain/model";
+import { useMessages } from "../../theme/Localization";
+import { Action, Label, ListGroup } from "../primitives/kit";
+import { Editor } from "./Editor";
+import { QrCodeShell } from "./QrSummary";
+
+export function QrSheet({
+  qrId,
+  view,
+}: {
+  readonly qrId: string;
+  readonly view: QrSheetView;
+}) {
+  const messages = useMessages();
+  const { state, engine, sheets, tell } = useApp();
+
+  const item = findSavedItemById(state.items, qrId);
+  if (!item || item.kind !== "qr") {
+    return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
+  }
+
+  const payee = state.payees.find((candidate) => candidate.id === item.payeeId);
+  const displayName = payee
+    ? payeeDisplayName(payee)
+    : formatQrTag(item.payload);
+  const favorite =
+    state.pendingFavoriteId === item.id ? !item.favorite : item.favorite;
+  const savedQrs = state.items.filter(
+    (entry): entry is SavedQr => entry.kind === "qr",
+  );
+
+  if (view === "delete") {
+    return (
+      <>
+        <Label>{messages.sheets.entry.deletePrompt(displayName)}</Label>
+        <Action
+          variant="danger"
+          label={messages.sheets.entry.deleteConfirm}
+          on={() => {
+            void engine.removeItem(item.id).then((removed) => {
+              if (removed) {
+                sheets.close();
+              }
+            });
+          }}
+        />
+      </>
+    );
+  }
+
+  const { code } = inspectQrPayload(item.payload);
+  if (!code) {
+    return (
+      <>
+        <Label>{messages.sheets.entry.qrUnavailable}</Label>
+        <Action
+          variant="destructive"
+          icon="Trash2"
+          label={messages.sheets.entry.deleteConfirm}
+          on={() =>
+            sheets.openSheet({ kind: "qr", qrId: item.id, view: "delete" })
+          }
+        />
+      </>
+    );
+  }
+
+  if (view === "edit") {
+    return (
+      <Editor
+        qr={item}
+        payees={state.payees}
+        savedQrs={savedQrs}
+        onSave={(input) => {
+          void engine.saveQr(input).then((saved) => {
+            if (saved) {
+              sheets.back();
+            }
+          });
+        }}
+        onPickContact={engine.pickContact}
+        tell={tell}
+      />
+    );
+  }
+
+  return (
+    <QrCodeShell
+      itemId={item.id}
+      code={code}
+      preview={view === "preview"}
+      previewName={displayName}
+      duplicate={view === "duplicate"}
+      handoffTarget={{ qrId: item.id, payload: item.payload }}
+      beforeBankPicker={
+        payee?.lookupKey &&
+        payee.cachedName &&
+        payee.cachedName !== payee.manualName && (
+          <Label muted>
+            {messages.sheets.entry.linkedPrefix + payee.cachedName}
+          </Label>
+        )
+      }
+    >
+      <ListGroup>
+        <Action
+          icon="Pencil"
+          label={messages.sheets.entry.editDetails}
+          on={() =>
+            sheets.openSheet({ kind: "qr", qrId: item.id, view: "edit" })
+          }
+        />
+        <Action
+          icon="Contact"
+          label={messages.sheets.entry.managePayee}
+          on={() =>
+            sheets.openSheet({ kind: "payee", payeeId: item.payeeId })
+          }
+        />
+        <Action
+          icon="Share2"
+          label={messages.sheets.entry.shareQr}
+          on={() =>
+            sheets.openSheet({ kind: "qr", qrId: item.id, view: "preview" })
+          }
+        />
+        <Action
+          icon="Star"
+          label={
+            favorite
+              ? messages.sheets.entry.removeFavorite
+              : messages.sheets.entry.addFavorite
+          }
+          selected={favorite}
+          on={() => {
+            void engine.toggleFavorite(item.id);
+          }}
+        />
+      </ListGroup>
+      <Action
+        variant="destructive"
+        icon="Trash2"
+        label={messages.sheets.entry.deleteConfirm}
+        on={() =>
+          sheets.openSheet({ kind: "qr", qrId: item.id, view: "delete" })
+        }
+      />
+    </QrCodeShell>
+  );
+}

@@ -68,7 +68,7 @@ export function inspect(raw: string) {
     category: get("52"),
     acquirer,
     qrId,
-    provider: providers.get(acquirer) ?? "Unknown",
+    provider: providers.get(acquirer) ?? null,
     amountText,
     amountSen,
     deviations,

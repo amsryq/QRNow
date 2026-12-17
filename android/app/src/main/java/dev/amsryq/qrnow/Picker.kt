@@ -55,11 +55,8 @@ class Picker : ViewModel() {
           !success || selected == null -> emptyArray()
           source == "contact" -> {
             require(selected.authority == Contacts.CONTENT_URI.authority)
-            requireNotNull(resolver.query(selected, arrayOf(Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME),
-              null, null, null)).use {
-              check(it.moveToFirst())
-              arrayOf(requireNotNull(it.getString(0)), requireNotNull(it.getString(1)))
-            }
+            val (key, name) = requireNotNull(resolver.readContact(selected))
+            arrayOf(key, name)
           }
           else -> QrCodec.importPhoto(resolver, selected)
         }

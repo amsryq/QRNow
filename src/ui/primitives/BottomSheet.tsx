@@ -2,14 +2,13 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { TrueSheet } from "@lodev09/react-native-true-sheet";
-import { useMessages } from "../../theme/Localization";
 import { radii } from "../../theme/tokens";
-import { Glyph, Label, Tap, useColors } from "./kit";
-import { row } from "./kitSupport";
+import { Glyph, Label, Tap, row, useColors } from "./kit";
 
 type Props = {
   nested: boolean;
   onBack: () => void;
+  backLabel: string;
   contentKey?: string;
   title: string;
   closeLabel: string;
@@ -23,6 +22,7 @@ type Props = {
 export function BottomSheet({
   nested,
   onBack,
+  backLabel,
   contentKey,
   title,
   closeLabel,
@@ -33,17 +33,19 @@ export function BottomSheet({
   overlay,
 }: Props) {
   const c = useColors();
-  const messages = useMessages();
   const sheet = useRef<TrueSheet>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
   useEffect(() => {
     if (closing) {
       void sheet.current?.dismiss().catch(onDismiss);
     }
   }, [closing, onDismiss]);
+
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [contentKey]);
+
   return (
     <TrueSheet
       ref={sheet}
@@ -75,7 +77,7 @@ export function BottomSheet({
           {nested && (
             <Tap
               testID="sheet-back"
-              accessibilityLabel={messages.settings.back}
+              accessibilityLabel={backLabel}
               on={onBack}
               style={{
                 width: 48,

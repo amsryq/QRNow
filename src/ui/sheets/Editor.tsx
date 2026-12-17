@@ -1,52 +1,67 @@
 import { useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
+import type { SaveQrInput } from "../../app/libraryEngine";
+import { formatQrTag } from "../../domain/duitnow";
+import { inspectQrPayload } from "../../domain/library";
+import { payeeDisplayName } from "../../domain/model";
+import type { Payee, QrType, SavedQr } from "../../domain/model";
+import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
-import { details } from "../../domain/library";
-import type { Entry } from "../../domain/library";
-import { usePlatform } from "../../platform/qrPlatform";
-import type { LibraryController } from "../../state/useLibrary";
+import { formatQrSubtitle } from "../presenters/libraryView";
 import { Action, Glyph, Label, Tap, useColors } from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
 
 export function Editor({
-  item,
-  library,
+  qr,
+  payees,
+  savedQrs,
+  onSave,
+  onPickContact,
   tell,
 }: {
-  item: Entry;
-  library: Pick<LibraryController, "payees" | "save" | "saved">;
-  tell: (message: string) => void;
+  readonly qr: SavedQr;
+  readonly payees: ReadonlyArray<Payee>;
+  readonly savedQrs: ReadonlyArray<SavedQr>;
+  readonly onSave: (input: SaveQrInput) => void;
+  readonly onPickContact: () => Promise<ContactRecord | null>;
+  readonly tell: (message: string) => void;
 }) {
-  const [name, setName] = useState(item.name);
-  const [payeeId, setPayeeId] = useState(item.payeeId);
-  const [lookup, setLookup] = useState<string>();
-  const [show, setShow] = useState(false);
-  const [qrType, setType] = useState(item.qrType ?? "Personal");
-  const { sheets } = useMessages();
-  const platform = usePlatform();
+  const messages = useMessages();
+  const { sheets } = messages;
   const c = useColors();
-  const { code, subtitle } = details(item);
-  const linkedPayee = library.payees.find(
-    (p) => p.id === item.payeeId && p.lookupKey,
-  );
+
+  const currentPayee = payees.find((item) => item.id === qr.payeeId);
+  const initialName = currentPayee
+    ? payeeDisplayName(currentPayee)
+    : formatQrTag(qr.payload);
+  const linkedPayee = currentPayee?.lookupKey ? currentPayee : undefined;
+
+  const [name, setName] = useState(initialName);
+  const [payeeId, setPayeeId] = useState<string | undefined>(qr.payeeId);
+  const [contact, setContact] = useState<ContactRecord | undefined>();
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [qrType, setQrType] = useState<QrType>(qr.qrType);
+
+  const { code } = inspectQrPayload(qr.payload);
+  const subtitle = formatQrSubtitle(qr.payload, messages);
   const query = name.trim().toLowerCase();
-  const matches = library.payees.filter(
-    (p) =>
-      p.id !== item.payeeId &&
-      (p.cachedName ?? p.manualName).toLowerCase().includes(query),
+  const matches = payees.filter(
+    (item) =>
+      item.id !== qr.payeeId &&
+      payeeDisplayName(item).toLowerCase().includes(query),
   );
 
   async function pick() {
     Keyboard.dismiss();
-    setShow(false);
+    setShowSuggestions(false);
     try {
-      const [key, label] = await platform.pick("contact");
-      if (!key || !label?.trim()) {
+      const picked = await onPickContact();
+      if (!picked) {
         return;
       }
-      setName(label.trim());
+      setName(picked.displayName);
       setPayeeId(undefined);
-      setLookup(key);
+      setContact(picked);
     } catch {
       tell(sheets.payee.contactFailed);
     }
@@ -55,19 +70,17 @@ export function Editor({
   return (
     <>
       <Label muted>
-        {(code?.qrName ?? item.name) +
+        {(code?.qrName ?? initialName) +
           " · " +
           subtitle +
-          " · QR #" +
-          item.payload.slice(-4)}
+          " · " +
+          formatQrTag(qr.payload)}
       </Label>
       <Label font="name">{sheets.editor.name}</Label>
       <View style={{ gap: 16 }}>
         {linkedPayee ? (
           <View style={{ gap: 6 }}>
-            <Label font="item">
-              {linkedPayee.cachedName ?? linkedPayee.manualName}
-            </Label>
+            <Label font="item">{payeeDisplayName(linkedPayee)}</Label>
             <Label muted font="meta">
               {sheets.payee.linkedHint}
             </Label>
@@ -76,14 +89,17 @@ export function Editor({
           <TextField
             value={name}
             accessibilityLabel={sheets.editor.name}
-            style={{ borderWidth: 1, borderColor: show ? c.blue : c.line }}
-            onFocus={() => setShow(true)}
-            onBlur={() => setShow(false)}
+            style={{
+              borderWidth: 1,
+              borderColor: showSuggestions ? c.blue : c.line,
+            }}
+            onFocus={() => setShowSuggestions(true)}
+            onBlur={() => setShowSuggestions(false)}
             onChangeText={(text) => {
               setName(text);
               setPayeeId(undefined);
-              setLookup(undefined);
-              setShow(true);
+              setContact(undefined);
+              setShowSuggestions(true);
             }}
             trailing={
               <Tap
@@ -119,8 +135,8 @@ export function Editor({
               accessibilityState={{ checked: qrType === option }}
               on={() => {
                 Keyboard.dismiss();
-                setShow(false);
-                setType(option);
+                setShowSuggestions(false);
+                setQrType(option);
               }}
               style={{
                 flex: 1,
@@ -146,21 +162,18 @@ export function Editor({
           variant="primary"
           label={sheets.editor.saveChanges}
           on={() => {
-            const value = name.trim() || code?.qrName || item.name;
-            library.save(
-              {
-                ...item,
-                name: value,
-                qrType,
-                payeeId,
-                contactId: lookup,
-                contact: lookup ? value : undefined,
-              },
+            const value = name.trim() || code?.qrName || initialName;
+            onSave({
+              existingQrId: qr.id,
+              payload: qr.payload,
+              qrType,
+              name: value,
               payeeId,
-            );
+              contact,
+            });
           }}
         />
-        {!linkedPayee && show && matches.length > 0 && (
+        {!linkedPayee && showSuggestions && matches.length > 0 && (
           <ScrollView
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
@@ -178,12 +191,14 @@ export function Editor({
               borderColor: c.line,
             }}
           >
-            {matches.map((p) => {
-              const label = p.cachedName ?? p.manualName;
-              const sample = library.saved.find((e) => e.payeeId === p.id);
+            {matches.map((candidate) => {
+              const label = payeeDisplayName(candidate);
+              const sample = savedQrs.find(
+                (item) => item.payeeId === candidate.id,
+              );
               return (
                 <Tap
-                  key={p.id}
+                  key={candidate.id}
                   style={{
                     paddingHorizontal: 16,
                     paddingVertical: 10,
@@ -191,18 +206,18 @@ export function Editor({
                   }}
                   on={() => {
                     setName(label);
-                    setPayeeId(p.id);
-                    setLookup(undefined);
-                    setShow(false);
+                    setPayeeId(candidate.id);
+                    setContact(undefined);
+                    setShowSuggestions(false);
                     Keyboard.dismiss();
                   }}
                 >
                   <Label font="item">{label}</Label>
                   {sample && (
                     <Label font="meta" muted>
-                      {details(sample).subtitle +
-                        " · #" +
-                        sample.payload.slice(-4)}
+                      {formatQrSubtitle(sample.payload, messages) +
+                        " · " +
+                        formatQrTag(sample.payload)}
                     </Label>
                   )}
                 </Tap>

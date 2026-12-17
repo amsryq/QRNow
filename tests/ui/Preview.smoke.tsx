@@ -1,43 +1,47 @@
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
 import cases from "../../docs/qr-cases.json";
+import type { RenderedQr } from "../../src/domain/ports";
 import { Preview } from "../../src/ui/sheets/Preview";
-import type { RenderedImage } from "../../src/platform/qrPlatform";
-
-const mockRender = jest.fn<Promise<RenderedImage>, []>();
-const mockRelease = jest.fn();
-const mockPlatform = { renderCode: mockRender, releaseImage: mockRelease };
-jest.mock("../../src/platform/qrPlatform", () => ({
-  usePlatform: () => mockPlatform,
-}));
 
 test("discards a late preview after switching to an invalid payload", async () => {
   jest.useFakeTimers();
   let screen!: ReactTestRenderer;
   const notice = jest.fn();
-  let finish!: (image: RenderedImage) => void;
-  mockRender.mockReturnValueOnce(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
+  const release = jest.fn();
+  let finish!: (image: RenderedQr) => void;
+  const renderQr = jest.fn<Promise<RenderedQr | null>, [string, string?]>(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
   );
+
   try {
     await act(async () => {
-      screen = create(<Preview raw={cases[0].raw} notice={notice} />);
+      screen = create(
+        <Preview raw={cases[0].raw} renderQr={renderQr} notice={notice} />,
+      );
     });
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
-    expect(mockRender).toHaveBeenCalledTimes(1);
+    expect(renderQr).toHaveBeenCalledTimes(1);
     await act(async () => {
-      screen.update(<Preview raw="invalid" notice={notice} />);
+      screen.update(
+        <Preview raw="invalid" renderQr={renderQr} notice={notice} />,
+      );
     });
     await act(async () => {
-      finish({ id: "stale", uri: "file:///stale.png" });
+      finish({
+        uri: "file:///stale.png",
+        exportImage: async () => true,
+        release,
+      });
       jest.advanceTimersByTime(500);
     });
-    expect(mockRelease).toHaveBeenCalledWith("stale");
-    expect(mockRender).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(renderQr).toHaveBeenCalledTimes(1);
     expect(notice).not.toHaveBeenCalled();
   } finally {
     await act(async () => screen.unmount());
@@ -48,7 +52,14 @@ test("discards a late preview after switching to an invalid payload", async () =
 test("shares a card labeled with the assigned payee", async () => {
   jest.useFakeTimers();
   let screen!: ReactTestRenderer;
-  mockRender.mockResolvedValueOnce({ id: "card", uri: "file:///card.png" });
+  const renderQr = jest.fn(
+    async (): Promise<RenderedQr> => ({
+      uri: "file:///card.png",
+      exportImage: jest.fn(async () => true),
+      release: jest.fn(),
+    }),
+  );
+
   try {
     await act(async () => {
       screen = create(
@@ -56,6 +67,7 @@ test("shares a card labeled with the assigned payee", async () => {
           full
           name="Assigned name"
           raw={cases[0].raw}
+          renderQr={renderQr}
           notice={jest.fn()}
         />,
       );
@@ -63,7 +75,7 @@ test("shares a card labeled with the assigned payee", async () => {
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
-    expect(mockRender).toHaveBeenLastCalledWith(cases[0].raw, "Assigned name");
+    expect(renderQr).toHaveBeenLastCalledWith(cases[0].raw, "Assigned name");
     expect(screen.root.findByProps({ label: "Share" })).toBeDefined();
     expect(screen.root.findByProps({ label: "Save image" })).toBeDefined();
   } finally {

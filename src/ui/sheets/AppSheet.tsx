@@ -1,133 +1,169 @@
+import { useApp } from "../../app/AppProvider";
+import type { ActiveSheet } from "../../app/sheetState";
+import { formatQrTag } from "../../domain/duitnow";
+import type {
+  DiscoverFilterGroup,
+  SavedFilterGroup,
+} from "../../domain/library";
+import { findSavedItemById, inspectQrPayload } from "../../domain/library";
+import { payeeDisplayName } from "../../domain/model";
+import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
-import { StatusNotice } from "../primitives/StatusNotice";
-import type { LibraryController } from "../../state/useLibrary";
-import type { FilterState } from "../../state/useSearch";
-import type { ActiveSheet, SheetState } from "../../state/useSheet";
 import { BottomSheet } from "../primitives/BottomSheet";
+import { StatusNotice } from "../primitives/StatusNotice";
 import { Action, Label, ListGroup } from "../primitives/kit";
-import { EntrySheet } from "./EntrySheet";
+import { ListingSheet } from "./ListingSheet";
 import { PayeeSheet } from "./PayeeSheet";
+import { QrSheet } from "./QrSheet";
 import { RecentScans, Stashes } from "./RecentScans";
+import { ScanReviewSheet } from "./ScanReviewSheet";
 
-export type FilterSheetConfig = FilterState & {
-  groups: ReadonlyArray<string>;
-  categoryHeading?: string;
+export type FilterSheetConfig<G extends string = string> = {
+  readonly group: G;
+  readonly groups: ReadonlyArray<G>;
+  readonly setGroup: (group: G) => void;
+  readonly category?: string;
+  readonly categories?: ReadonlyArray<string>;
+  readonly setCategory?: (category: string) => void;
+  readonly categoryHeading?: string;
 };
 
-type Props = {
-  message: string;
-  sheet: SheetState;
-  nested: boolean;
-  onBack: () => void;
-  closing: boolean;
-  onDismiss: () => void;
-  openSheet: (next: ActiveSheet) => void;
-  close: () => void;
-  library: LibraryController;
-  sort: {
-    recent: boolean;
-    setRecent: (recent: boolean) => void;
-  };
-  filters: FilterSheetConfig;
-  tell: (message: string) => void;
+type SheetFilters = {
+  readonly saved: FilterSheetConfig<SavedFilterGroup>;
+  readonly discover: FilterSheetConfig<DiscoverFilterGroup>;
+};
+
+type SortConfig = {
+  readonly recent: boolean;
+  readonly setRecent: (recent: boolean) => void;
 };
 
 function resolveSheetTitle(
   sheet: ActiveSheet,
-  library: LibraryController,
+  payees: ReadonlyArray<Payee>,
+  history: ReadonlyArray<ScanEvent>,
+  items: ReturnType<typeof useApp>["state"]["items"],
   messages: AppMessages,
 ): string {
-  if (sheet.kind === "entry") {
-    if (sheet.mode === "details") {
-      return library.resolveEntry(sheet.entry).name;
+  switch (sheet.kind) {
+    case "qr": {
+      if (sheet.view === "details") {
+        const item = findSavedItemById(items, sheet.qrId);
+        if (item?.kind === "qr") {
+          const payee = payees.find((p) => p.id === item.payeeId);
+          return payee ? payeeDisplayName(payee) : formatQrTag(item.payload);
+        }
+      }
+      return messages.sheets.titles[sheet.view];
     }
-    return messages.sheets.titles[sheet.mode];
-  }
-  if (sheet.kind === "payee") {
-    if (sheet.editing) {
-      return messages.sheets.payee.edit;
+    case "scan": {
+      if (sheet.view === "preview") {
+        return messages.sheets.titles.preview;
+      }
+      const event = history.find((item) => item.id === sheet.scanId);
+      if (!event) {
+        return messages.sheets.titles.scan;
+      }
+      const { code } = inspectQrPayload(event.payload);
+      if (code?.verdict === "dynamic") {
+        return messages.sheets.titles.temporary;
+      }
+      if (code?.verdict === "fixed") {
+        return messages.sheets.titles.fixed;
+      }
+      return event.status === "UNHANDLED"
+        ? messages.sheets.titles.scan
+        : messages.sheets.titles.scanned;
     }
-    const payee = library.payees.find((item) => item.id === sheet.payeeId);
-    return (
-      payee?.cachedName ?? payee?.manualName ?? messages.sheets.titles.payee
-    );
+    case "listing":
+      return messages.sheets.titles.listing;
+    case "payee": {
+      if (sheet.editing) {
+        return messages.sheets.payee.edit;
+      }
+      const payee = payees.find((item) => item.id === sheet.payeeId);
+      return payee ? payeeDisplayName(payee) : messages.sheets.titles.payee;
+    }
+    case "add":
+    case "recent":
+    case "stashes":
+    case "sort":
+    case "filters":
+      return messages.sheets.titles[sheet.kind];
   }
-  return messages.sheets.titles[sheet.kind];
 }
 
 function resolveContentKey(sheet: ActiveSheet): string {
-  if (sheet.kind === "entry") {
-    return `${sheet.mode}:${sheet.entry.id}`;
+  switch (sheet.kind) {
+    case "qr":
+      return `${sheet.view}:${sheet.qrId}`;
+    case "scan":
+      return `scan:${sheet.view ?? "review"}:${sheet.scanId}`;
+    case "listing":
+      return `listing:${sheet.listing.id}`;
+    case "payee":
+      return `${sheet.kind}:${sheet.payeeId}:${Boolean(sheet.editing)}`;
+    case "add":
+    case "recent":
+    case "stashes":
+    case "sort":
+    case "filters":
+      return sheet.kind;
   }
-  if (sheet.kind === "payee") {
-    return `${sheet.kind}:${sheet.payeeId}:${Boolean(sheet.editing)}`;
-  }
-  return sheet.kind;
 }
 
 export function AppSheet({
   message,
-  sheet,
-  nested,
-  onBack,
-  closing,
-  onDismiss,
-  openSheet,
-  close,
-  library,
   sort,
   filters,
-  tell,
-}: Props) {
+}: {
+  readonly message: string;
+  readonly sort: SortConfig;
+  readonly filters: SheetFilters;
+}) {
   const messages = useMessages();
-  if (sheet.kind === "closed") {
+  const { state, sheets } = useApp();
+
+  if (sheets.sheet.kind === "closed") {
     return null;
   }
 
   return (
     <BottomSheet
+      backLabel={messages.settings.back}
       closeLabel={messages.sheets.close}
       overlay={<StatusNotice text={message} />}
-      contentKey={resolveContentKey(sheet)}
-      nested={nested}
-      onBack={onBack}
-      closing={closing}
-      onDismiss={onDismiss}
-      title={resolveSheetTitle(sheet, library, messages)}
-      onClose={close}
+      contentKey={resolveContentKey(sheets.sheet)}
+      nested={sheets.nested}
+      onBack={sheets.back}
+      closing={sheets.closing}
+      onDismiss={sheets.onDismiss}
+      title={resolveSheetTitle(
+        sheets.sheet,
+        state.payees,
+        state.history,
+        state.items,
+        messages,
+      )}
+      onClose={sheets.close}
     >
-      <SheetBody
-        sheet={sheet}
-        openSheet={openSheet}
-        close={close}
-        library={library}
-        sort={sort}
-        filters={filters}
-        tell={tell}
-      />
+      <SheetBody sheet={sheets.sheet} sort={sort} filters={filters} />
     </BottomSheet>
   );
 }
 
 function SheetBody({
   sheet,
-  openSheet,
-  close,
-  library,
   sort,
   filters,
-  tell,
 }: {
-  sheet: ActiveSheet;
-  openSheet: (next: ActiveSheet) => void;
-  close: () => void;
-  library: LibraryController;
-  sort: Props["sort"];
-  filters: FilterSheetConfig;
-  tell: (message: string) => void;
+  readonly sheet: ActiveSheet;
+  readonly sort: SortConfig;
+  readonly filters: SheetFilters;
 }) {
   const messages = useMessages();
+  const { engine, sheets } = useApp();
 
   switch (sheet.kind) {
     case "add":
@@ -136,62 +172,55 @@ function SheetBody({
           <Action
             icon="Camera"
             label={messages.sheets.add.scanCamera}
-            on={() => library.scan("camera")}
+            on={() => {
+              void engine.scan("camera").then((nextSheet) => {
+                if (nextSheet) {
+                  sheets.openSheet(nextSheet);
+                }
+              });
+            }}
           />
           <Action
             icon="Image"
             label={messages.sheets.add.choosePhoto}
-            on={() => library.scan("photo")}
+            on={() => {
+              void engine.scan("photo").then((nextSheet) => {
+                if (nextSheet) {
+                  sheets.openSheet(nextSheet);
+                }
+              });
+            }}
           />
         </ListGroup>
       );
     case "stashes":
-      return <Stashes library={library} close={close} />;
+      return <Stashes />;
     case "recent":
-      return <RecentScans library={library} openSheet={openSheet} />;
+      return <RecentScans />;
     case "payee":
-      return (
-        <PayeeSheet
-          editing={sheet.editing}
-          onEdit={() => openSheet({ ...sheet, editing: true })}
-          payeeId={sheet.payeeId}
-          library={library}
-          tell={tell}
-        />
-      );
+      return <PayeeSheet payeeId={sheet.payeeId} editing={sheet.editing} />;
     case "sort":
-      return (
-        <SortSheet
-          recent={sort.recent}
-          setRecent={sort.setRecent}
-          close={close}
-        />
-      );
+      return <SortSheet recent={sort.recent} setRecent={sort.setRecent} />;
     case "filters":
-      return <FilterSheet config={filters} close={close} />;
-    case "entry":
-      return (
-        <EntrySheet
-          entry={sheet.entry}
-          mode={sheet.mode}
-          openSheet={openSheet}
-          library={library}
-          tell={tell}
-        />
+      return sheet.scope === "discover" ? (
+        <FilterSheet config={filters.discover} />
+      ) : (
+        <FilterSheet config={filters.saved} />
       );
+    case "qr":
+      return <QrSheet qrId={sheet.qrId} view={sheet.view} />;
+    case "scan":
+      return <ScanReviewSheet scanId={sheet.scanId} view={sheet.view} />;
+    case "listing":
+      return <ListingSheet listing={sheet.listing} />;
   }
 }
 
-function SortSheet({
-  recent,
-  setRecent,
-  close,
-}: {
-  recent: boolean;
-  setRecent: (recent: boolean) => void;
-  close: () => void;
-}) {
+function SortSheet({ recent, setRecent }: SortConfig) {
   const messages = useMessages();
+  const {
+    sheets: { close },
+  } = useApp();
   const options = [
     { label: messages.sheets.sort.newest, recent: false },
     { label: messages.sheets.sort.recentlyUsed, recent: true },
@@ -214,14 +243,15 @@ function SortSheet({
   );
 }
 
-function FilterSheet({
+function FilterSheet<G extends string>({
   config,
-  close,
 }: {
-  config: FilterSheetConfig;
-  close: () => void;
+  readonly config: FilterSheetConfig<G>;
 }) {
   const messages = useMessages();
+  const {
+    sheets: { close },
+  } = useApp();
 
   return (
     <>
@@ -236,16 +266,16 @@ function FilterSheet({
           />
         ))}
       </ListGroup>
-      {config.categoryHeading && (
+      {config.categoryHeading && config.setCategory && (
         <>
           <Label font="name">{config.categoryHeading}</Label>
           <ListGroup>
-            {["", ...config.categories].map((category) => (
+            {["", ...(config.categories ?? [])].map((category) => (
               <Action
                 key={category}
                 label={category || messages.sheets.filters.allOption}
-                selected={config.tag === category}
-                on={() => config.setTag(category)}
+                selected={config.category === category}
+                on={() => config.setCategory?.(category)}
               />
             ))}
           </ListGroup>

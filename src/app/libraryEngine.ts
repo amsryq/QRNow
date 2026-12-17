@@ -1,0 +1,556 @@
+import type { BankId } from "../domain/banks";
+import { eligibility, handoff } from "../domain/duitnow";
+import type { HandoffOutcome } from "../domain/duitnow";
+import { findSavedItemById, findSavedQrByPayload } from "../domain/library";
+import {
+  buildConnectedAppLinks,
+  createId,
+  createPayee,
+} from "../domain/model";
+import type {
+  BookmarkedListing,
+  DirectoryListing,
+  LibraryItem,
+  ListingUrl,
+  Payee,
+  QrType,
+  SavedQr,
+  ScanEvent,
+  ThemePreference,
+} from "../domain/model";
+import type {
+  AppAdapters,
+  ContactRecord,
+  LibraryRepository,
+  RenderedQr,
+} from "../domain/ports";
+import type { AppNotice } from "../theme/messages";
+import type { ActiveSheet } from "./sheetState";
+
+export type LibraryState = {
+  readonly ready: boolean;
+  readonly busy: boolean;
+  readonly theme: ThemePreference;
+  readonly items: ReadonlyArray<LibraryItem>;
+  readonly payees: ReadonlyArray<Payee>;
+  readonly history: ReadonlyArray<ScanEvent>;
+  readonly unhandledScanCount: number;
+  readonly connectedPayeeId: string | null;
+  readonly pendingFavoriteId: string | null;
+};
+
+export type EngineEvent =
+  | { readonly type: "notice"; readonly notice: AppNotice }
+  | { readonly type: "openPayee"; readonly payeeId: string }
+  | { readonly type: "resumeStashes" }
+  | { readonly type: "itemAdded" };
+
+export type SaveQrInput = {
+  readonly existingQrId?: string;
+  readonly payload: string;
+  readonly qrType: QrType;
+  readonly name: string;
+  readonly payeeId?: string;
+  readonly contact?: ContactRecord;
+  readonly fromScanId?: number;
+};
+
+const INITIAL_STATE: LibraryState = {
+  ready: false,
+  busy: false,
+  theme: "System",
+  items: [],
+  payees: [],
+  history: [],
+  unhandledScanCount: 0,
+  connectedPayeeId: null,
+  pendingFavoriteId: null,
+};
+
+export function createLibraryEngine(
+  adapters: AppAdapters,
+  onEvent?: (event: EngineEvent) => void,
+) {
+  let state: LibraryState = INITIAL_STATE;
+  const listeners = new Set<() => void>();
+  const eventListeners = new Set<(event: EngineEvent) => void>();
+  if (onEvent) {
+    eventListeners.add(onEvent);
+  }
+  let repository: LibraryRepository | null = null;
+  let locked = false;
+  let pickerInProgress = false;
+
+  function setState(patch: Partial<LibraryState>): void {
+    state = { ...state, ...patch };
+    for (const listener of listeners) {
+      listener();
+    }
+  }
+
+  function emitEvent(event: EngineEvent): void {
+    for (const listener of eventListeners) {
+      listener(event);
+    }
+  }
+
+  function emitNotice(notice: AppNotice): void {
+    emitEvent({ type: "notice", notice });
+  }
+
+  async function refresh(
+    repo: LibraryRepository,
+    extra?: Partial<LibraryState>,
+  ): Promise<number> {
+    const snapshot = await repo.loadSnapshot(
+      Math.max(100, state.history.length),
+    );
+    adapters.system.setColorScheme(snapshot.theme);
+    setState({ ...snapshot, ...extra });
+    return snapshot.unhandledScanCount;
+  }
+
+  function syncConnectedApps(
+    payees: ReadonlyArray<Payee>,
+    requestPermission = false,
+  ): Promise<boolean> {
+    return adapters.contacts.syncConnectedApps(buildConnectedAppLinks(payees), {
+      requestPermission,
+    });
+  }
+
+  async function refreshContactNames(repo: LibraryRepository): Promise<void> {
+    let permission: boolean;
+    try {
+      permission = await adapters.contacts.hasReadAccess();
+    } catch {
+      permission = false;
+    }
+    const linked = permission
+      ? state.payees.filter(
+          (payee): payee is Payee & { readonly lookupKey: string } =>
+            Boolean(payee.lookupKey),
+        )
+      : [];
+    if (linked.length > 0) {
+      await Promise.all(
+        linked.map(async (payee) => {
+          try {
+            const resolved = await adapters.contacts.resolveContact(
+              payee.lookupKey,
+            );
+            if (resolved) {
+              await repo.linkPayeeContact(
+                payee.id,
+                resolved.lookupKey,
+                resolved.displayName,
+                payee.lookupKey,
+              );
+            }
+          } catch {
+            // Keep the last cached contact name when the provider is unavailable.
+          }
+        }),
+      );
+      await refresh(repo);
+    }
+    await syncConnectedApps(state.payees);
+  }
+
+  async function consumeLaunchPayee(): Promise<Payee | null> {
+    let payeeId: string | null;
+    try {
+      payeeId = await adapters.contacts.consumeLaunchPayeeId();
+    } catch {
+      return null;
+    }
+    if (!payeeId) {
+      return null;
+    }
+    const payee = state.payees.find((item) => item.id === payeeId);
+    if (!payee?.lookupKey) {
+      return null;
+    }
+    setState({ connectedPayeeId: payee.id });
+    emitEvent({ type: "openPayee", payeeId: payee.id });
+    return payee;
+  }
+
+  async function runExclusive<T>(
+    task: (repo: LibraryRepository) => Promise<T>,
+  ): Promise<T | null> {
+    if (!repository || !state.ready) {
+      emitNotice({ kind: "storage_open_failed" });
+      return null;
+    }
+    if (locked) {
+      return null;
+    }
+    locked = true;
+    setState({ busy: true });
+    try {
+      return await task(repository);
+    } catch {
+      emitNotice({ kind: "action_failed" });
+      return null;
+    } finally {
+      locked = false;
+      setState({ busy: false });
+    }
+  }
+
+  async function runExclusiveBool(
+    task: (repo: LibraryRepository) => Promise<boolean | void>,
+  ): Promise<boolean> {
+    return (
+      (await runExclusive(async (repo) => (await task(repo)) ?? true)) ?? false
+    );
+  }
+
+  async function choosePayee(input: SaveQrInput): Promise<Payee> {
+    if (input.payeeId) {
+      const selected = state.payees.find((item) => item.id === input.payeeId);
+      if (!selected) {
+        throw new Error("payee_not_found");
+      }
+      return selected;
+    }
+    if (input.contact) {
+      if (!(await adapters.contacts.ensureReadAccess())) {
+        throw new Error("contacts_permission_denied");
+      }
+      const linked = state.payees.find(
+        (item) => item.lookupKey === input.contact?.lookupKey,
+      );
+      if (linked) {
+        return linked;
+      }
+      const label =
+        input.contact.displayName.trim() || input.name.trim() || "Payee";
+      return createPayee(
+        label,
+        input.contact.lookupKey,
+        input.contact.displayName.trim() || null,
+      );
+    }
+    return createPayee(input.name.trim() || "Payee");
+  }
+
+  async function persistQr(
+    repo: LibraryRepository,
+    input: SaveQrInput,
+  ): Promise<{ readonly qr: SavedQr; readonly updated: boolean }> {
+    const byId = input.existingQrId
+      ? findSavedItemById(state.items, input.existingQrId)
+      : undefined;
+    const existing =
+      (byId?.kind === "qr" ? byId : undefined) ??
+      findSavedQrByPayload(state.items, input.payload);
+    if (!existing && eligibility(input.payload).verdict !== "eligible") {
+      throw new Error("scan_not_saveable");
+    }
+    const oldLookupKey =
+      existing &&
+      state.payees.find((item) => item.id === existing.payeeId)?.lookupKey;
+    const payee = await choosePayee(input);
+    const qr = await repo.saveQr({
+      id: existing?.id ?? input.existingQrId ?? createId("qr"),
+      payload: input.payload,
+      qrType: input.qrType,
+      payee,
+      previousPayeeId: existing?.payeeId,
+      fromScanId: !existing ? input.fromScanId : undefined,
+    });
+    await refresh(repo);
+    if (payee.lookupKey !== (oldLookupKey ?? null)) {
+      await syncConnectedApps(state.payees, Boolean(payee.lookupKey));
+    }
+    if (existing) {
+      emitNotice({ kind: "updated" });
+    } else {
+      emitEvent({ type: "itemAdded" });
+    }
+    return { qr, updated: Boolean(existing) };
+  }
+
+  return {
+    getState: () => state,
+
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    subscribeEvents: (listener: (event: EngineEvent) => void) => {
+      eventListeners.add(listener);
+      return () => {
+        eventListeners.delete(listener);
+      };
+    },
+
+    start: () => {
+      let active = true;
+      adapters.system.setColorScheme(state.theme);
+
+      const resume = async (repo: LibraryRepository, initial: boolean) => {
+        await repo.resolveSavedScans();
+        if (!active) {
+          return;
+        }
+        const pendingCount = await refresh(
+          repo,
+          initial ? { ready: true } : undefined,
+        );
+        if (!active) {
+          return;
+        }
+        await refreshContactNames(repo);
+        if (!active) {
+          return;
+        }
+        const linkedPayee = await consumeLaunchPayee();
+        if (active && !linkedPayee && pendingCount > 0 && !pickerInProgress) {
+          emitEvent({ type: "resumeStashes" });
+        }
+      };
+
+      void (async () => {
+        const opened = await adapters.openRepository();
+        if (!active) {
+          return;
+        }
+        repository = opened;
+        await resume(opened, true);
+      })().catch(() => {
+        if (active) {
+          emitNotice({ kind: "storage_open_failed" });
+        }
+      });
+
+      const unsubscribeForeground = adapters.system.onForeground(() => {
+        if (pickerInProgress || !repository) {
+          return;
+        }
+        void resume(repository, false).catch(() => undefined);
+      });
+
+      return () => {
+        active = false;
+        unsubscribeForeground();
+      };
+    },
+
+    scan: (source: "camera" | "photo"): Promise<ActiveSheet | null> =>
+      runExclusive(async (repo) => {
+        pickerInProgress = true;
+        try {
+          const capture = await adapters.qrMedia.captureQr(source);
+          if (capture.kind === "cancelled") {
+            return null;
+          }
+          if (capture.kind === "multiple" || capture.kind === "failed") {
+            emitNotice({
+              kind: "capture",
+              reason:
+                capture.kind === "multiple" ? "multiple" : "decode_failed",
+            });
+            return null;
+          }
+          const parsed = eligibility(capture.payload);
+          if (parsed.verdict === "invalid" || parsed.verdict === "unsupported") {
+            emitNotice({ kind: "qr_rejected", reason: parsed.reason });
+            return null;
+          }
+          const { event, existingQr } = await repo.recordScan(capture.payload);
+          await refresh(repo);
+          if (existingQr) {
+            return { kind: "qr", qrId: existingQr.id, view: "duplicate" };
+          }
+          return { kind: "scan", scanId: event.id };
+        } finally {
+          pickerInProgress = false;
+        }
+      }),
+
+    saveQr: (input: SaveQrInput) =>
+      runExclusive((repo) => persistQr(repo, input)),
+
+    saveScan: (scanId: number) =>
+      runExclusive(async (repo) => {
+        const event =
+          state.history.find((item) => item.id === scanId) ??
+          (await repo.listScans(Math.max(100, state.history.length), 0)).find(
+            (item) => item.id === scanId,
+          );
+        if (!event) {
+          throw new Error("scan_not_found");
+        }
+        const checked = eligibility(event.payload);
+        const name = "qrName" in checked ? checked.qrName.trim() : "";
+        return persistQr(repo, {
+          payload: event.payload,
+          qrType: "Personal",
+          name: name || "QR code",
+          fromScanId: event.id,
+        });
+      }),
+
+    bookmarkListing: (
+      listing: DirectoryListing,
+    ): Promise<BookmarkedListing | null> =>
+      runExclusive(async (repo) => {
+        const saved = await repo.saveBookmark(listing);
+        await refresh(repo);
+        emitEvent({ type: "itemAdded" });
+        emitNotice({ kind: "saved" });
+        return saved;
+      }),
+
+    toggleFavorite: (itemId: string) =>
+      runExclusiveBool(async (repo) => {
+        setState({ pendingFavoriteId: itemId });
+        try {
+          const item = findSavedItemById(state.items, itemId);
+          if (!item) {
+            throw new Error("qr_not_found");
+          }
+          await repo.setFavorite(itemId, !item.favorite);
+          await refresh(repo);
+        } finally {
+          setState({ pendingFavoriteId: null });
+        }
+      }),
+
+    removeItem: (itemId: string) =>
+      runExclusiveBool(async (repo) => {
+        await repo.removeItem(itemId);
+        await refresh(repo);
+        await syncConnectedApps(state.payees);
+        emitNotice({ kind: "removed" });
+      }),
+
+    dismissScan: (scanId: number) =>
+      runExclusiveBool(async (repo) => {
+        await repo.dismissScan(scanId);
+        await refresh(repo);
+      }),
+
+    loadHistoryPage: async (
+      limit: number,
+      offset: number,
+    ): Promise<Array<ScanEvent>> => {
+      if (!repository) {
+        return [];
+      }
+      const page = await repository.listScans(limit, offset);
+      if (offset === 0) {
+        setState({ history: page });
+      } else {
+        const seen = new Set(state.history.map((event) => event.id));
+        setState({
+          history: [
+            ...state.history,
+            ...page.filter((event) => !seen.has(event.id)),
+          ],
+        });
+      }
+      return page;
+    },
+
+    handoffToBank: (
+      target: { readonly qrId?: string; readonly payload: string },
+      bankId: BankId,
+    ): Promise<HandoffOutcome | null> =>
+      runExclusive(async (repo) => {
+        const item = target.qrId
+          ? findSavedItemById(state.items, target.qrId)
+          : undefined;
+        const stored = item?.kind === "qr" ? item : undefined;
+        if (stored) {
+          await repo.markQrUsed(stored.id, Date.now());
+          await refresh(repo);
+        }
+        const raw = stored?.payload ?? target.payload;
+        const outcome = await handoff(raw, (exact) =>
+          adapters.qrMedia.openBankApp(bankId, exact),
+        );
+        emitNotice({ kind: "handoff", outcome });
+        return outcome;
+      }),
+
+    setTheme: (theme: ThemePreference) =>
+      runExclusiveBool(async (repo) => {
+        await repo.setTheme(theme);
+        await refresh(repo);
+      }),
+
+    renamePayee: (payeeId: string, manualName: string) =>
+      runExclusiveBool(async (repo) => {
+        await repo.renamePayee(payeeId, manualName);
+        await refresh(repo);
+        emitNotice({ kind: "updated" });
+      }),
+
+    linkPayeeContact: (payeeId: string, contact: ContactRecord) =>
+      runExclusive(async (repo) => {
+        if (!(await adapters.contacts.ensureReadAccess())) {
+          throw new Error("contacts_permission_denied");
+        }
+        const owner = await repo.linkPayeeContact(
+          payeeId,
+          contact.lookupKey,
+          contact.displayName,
+        );
+        await refresh(repo);
+        await syncConnectedApps(state.payees, true);
+        return { merged: Boolean(owner && owner !== payeeId) };
+      }),
+
+    unlinkPayeeContact: (payeeId: string) =>
+      runExclusiveBool(async (repo) => {
+        await repo.unlinkPayeeContact(payeeId);
+        await refresh(repo);
+        await syncConnectedApps(state.payees);
+      }),
+
+    removeTempHandoffCopy: () =>
+      runExclusiveBool(async () => {
+        const removed = await adapters.qrMedia.removeTempHandoffCopy();
+        emitNotice({
+          kind: "cleanup",
+          outcome: removed ? "removed" : "cleanup",
+        });
+        return removed;
+      }),
+
+    pickContact: async (): Promise<ContactRecord | null> => {
+      pickerInProgress = true;
+      try {
+        return await adapters.contacts.pickContact();
+      } finally {
+        pickerInProgress = false;
+      }
+    },
+
+    openListingUrl: async (url: ListingUrl): Promise<boolean> => {
+      try {
+        await adapters.system.openListingUrl(url);
+        return true;
+      } catch {
+        emitNotice({ kind: "listing_open_failed" });
+        return false;
+      }
+    },
+
+    renderQr: async (raw: string, label?: string): Promise<RenderedQr | null> => {
+      if (eligibility(raw).verdict !== "eligible") {
+        return null;
+      }
+      return adapters.qrMedia.renderQr(raw, label);
+    },
+  };
+}
+
+export type LibraryEngine = ReturnType<typeof createLibraryEngine>;

@@ -1,0 +1,117 @@
+import type { BankId } from "./banks";
+import type { BankHandoffResult } from "./duitnow";
+import type {
+  BookmarkedListing,
+  ConnectedAppLink,
+  DirectoryListing,
+  LibrarySnapshot,
+  ListingUrl,
+  Payee,
+  QrType,
+  SavedQr,
+  ScanEvent,
+  ThemePreference,
+} from "./model";
+
+export type SaveQrCommand = {
+  readonly id: string;
+  readonly payload: string;
+  readonly qrType: QrType;
+  readonly payee: Payee;
+  readonly previousPayeeId?: string;
+  readonly fromScanId?: number;
+};
+
+export type LibraryRepository = {
+  readonly loadSnapshot: (historyLimit?: number) => Promise<LibrarySnapshot>;
+  readonly saveQr: (command: SaveQrCommand) => Promise<SavedQr>;
+  readonly saveBookmark: (
+    listing: DirectoryListing,
+  ) => Promise<BookmarkedListing>;
+  readonly setFavorite: (itemId: string, favorite: boolean) => Promise<boolean>;
+  readonly markQrUsed: (qrId: string, usedAt: number) => Promise<boolean>;
+  readonly removeItem: (itemId: string) => Promise<boolean>;
+  readonly recordScan: (
+    payload: string,
+    timestamp?: number,
+  ) => Promise<{ readonly event: ScanEvent; readonly existingQr: SavedQr | null }>;
+  readonly dismissScan: (scanId: number) => Promise<number>;
+  readonly resolveSavedScans: () => Promise<void>;
+  readonly listScans: (
+    limit?: number,
+    offset?: number,
+  ) => Promise<Array<ScanEvent>>;
+  readonly renamePayee: (
+    payeeId: string,
+    manualName: string,
+  ) => Promise<Payee>;
+  readonly linkPayeeContact: (
+    payeeId: string,
+    lookupKey: string,
+    cachedName: string,
+    expectedKey?: string,
+  ) => Promise<string | null>;
+  readonly unlinkPayeeContact: (payeeId: string) => Promise<boolean>;
+  readonly setTheme: (theme: ThemePreference) => Promise<void>;
+};
+
+export type CaptureResult =
+  | { readonly kind: "captured"; readonly payload: string }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "multiple" }
+  | { readonly kind: "failed" };
+
+export type RenderedQr = {
+  readonly uri: string;
+  readonly exportImage: (mode: "save" | "share") => Promise<boolean>;
+  readonly release: () => void;
+};
+
+export type QrMediaPort = {
+  readonly captureQr: (source: "camera" | "photo") => Promise<CaptureResult>;
+  readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr>;
+  readonly openBankApp: (
+    bankId: BankId,
+    raw: string,
+  ) => Promise<BankHandoffResult>;
+  readonly removeTempHandoffCopy: () => Promise<boolean>;
+};
+
+export type ContactRecord = {
+  readonly lookupKey: string;
+  readonly displayName: string;
+};
+
+export type ContactsPort = {
+  readonly pickContact: () => Promise<ContactRecord | null>;
+  readonly resolveContact: (lookupKey: string) => Promise<ContactRecord | null>;
+  readonly hasReadAccess: () => Promise<boolean>;
+  readonly ensureReadAccess: () => Promise<boolean>;
+  readonly syncConnectedApps: (
+    links: ReadonlyArray<ConnectedAppLink>,
+    options?: { readonly requestPermission?: boolean },
+  ) => Promise<boolean>;
+  readonly consumeLaunchPayeeId: () => Promise<string | null>;
+};
+
+export type DirectoryPort = {
+  readonly search: (
+    query: string,
+    signal: AbortSignal,
+  ) => Promise<Array<DirectoryListing>>;
+};
+
+export type SystemPort = {
+  readonly isMalay: () => boolean;
+  readonly openListingUrl: (url: ListingUrl) => Promise<void>;
+  readonly setColorScheme: (theme: ThemePreference) => void;
+  readonly onForeground: (listener: () => void) => () => void;
+};
+
+export type AppAdapters = {
+  readonly openRepository: () => Promise<LibraryRepository>;
+  readonly qrMedia: QrMediaPort;
+  readonly contacts: ContactsPort;
+  readonly directory: DirectoryPort;
+  readonly system: SystemPort;
+};

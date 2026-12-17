@@ -1,6 +1,8 @@
 package dev.amsryq.qrnow
 
 import android.Manifest
+import android.content.ContentResolver
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -19,6 +21,15 @@ import java.util.concurrent.Executors
 
 internal val qrIO = Executors.newSingleThreadExecutor()
 
+internal fun Context.hasPermission(permission: String): Boolean =
+  ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+internal fun ContentResolver.readContact(uri: Uri): Pair<String, String>? =
+  query(uri, arrayOf(Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME), null, null, null)?.use { cursor ->
+    if (!cursor.moveToFirst()) null
+    else cursor.getString(0)?.let { key -> cursor.getString(1)?.let { name -> key to name } }
+  }
+
 class QRToolsModule(private val context: ReactApplicationContext) : NativeQRToolsSpec(context) {
   private val app = context.applicationContext
   private val main = Handler(Looper.getMainLooper())
@@ -28,69 +39,53 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     qrIO.execute { previews.clear() }
   }
 
+  private fun runIO(
+    promise: Promise,
+    error: String? = null,
+    fallback: Any? = null,
+    block: () -> Any?,
+  ) {
+    qrIO.execute {
+      try {
+        promise.resolve(block())
+      } catch (_: Exception) {
+        if (error != null) promise.reject(error, error) else promise.resolve(fallback)
+      }
+    }
+  }
+
   override fun isMalay() = Locale.getDefault().language == "ms"
 
-  override fun getStorageKey(promise: Promise) {
-    qrIO.execute {
-      try {
-        promise.resolve(LibraryKeyProvider.sqlCipherKey(app))
-      } catch (_: Exception) {
-        promise.reject("storage_key", "storage_key")
-      }
-    }
-  }
+  override fun getStorageKey(promise: Promise) =
+    runIO(promise, "storage_key") { LibraryKeyProvider.sqlCipherKey(app) }
 
-  override fun resolveContact(lookupKey: String, promise: Promise) {
-    qrIO.execute {
-      if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-        promise.resolve(null)
-        return@execute
-      }
-      val contact = try {
-        val lookupUri = Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey)
-        val contactUri = Contacts.lookupContact(app.contentResolver, lookupUri)
-        if (contactUri == null) null else app.contentResolver.query(
-          contactUri,
-          arrayOf(Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME),
-          null,
-          null,
-          null,
-        )?.use { cursor ->
-          if (!cursor.moveToFirst()) null else Arguments.createArray().apply {
-            pushString(cursor.getString(0))
-            pushString(cursor.getString(1))
-          }
+  override fun resolveContact(lookupKey: String, promise: Promise) =
+    runIO(promise) {
+      if (!app.hasPermission(Manifest.permission.READ_CONTACTS)) return@runIO null
+      val lookupUri = Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey)
+      val contactUri = Contacts.lookupContact(app.contentResolver, lookupUri) ?: return@runIO null
+      app.contentResolver.readContact(contactUri)?.let { (key, name) ->
+        Arguments.createArray().apply {
+          pushString(key)
+          pushString(name)
         }
-      } catch (_: Exception) { null }
-      promise.resolve(contact)
-    }
-  }
-
-  override fun syncConnectedApps(linksJson: String, promise: Promise) {
-    qrIO.execute {
-      promise.resolve(try { ConnectedApps.sync(app, linksJson) } catch (_: Exception) { false })
-    }
-  }
-
-  override fun consumeConnectedAppLink(promise: Promise) {
-    qrIO.execute {
-      promise.resolve(try { ConnectedApps.consume(app) } catch (_: Exception) { null })
-    }
-  }
-
-  override fun renderCode(raw: String, name: String, promise: Promise) {
-    qrIO.execute {
-      try {
-        val (id, file) = previews.create(QrCodec.checkedPng(raw, name))
-        promise.resolve(Arguments.createMap().apply {
-          putString("id", id)
-          putString("uri", Uri.fromFile(file).toString())
-        })
-      } catch (_: Exception) {
-        promise.reject("render", "render")
       }
     }
-  }
+
+  override fun syncConnectedApps(linksJson: String, promise: Promise) =
+    runIO(promise, fallback = false) { ConnectedApps.sync(app, linksJson) }
+
+  override fun consumeConnectedAppLink(promise: Promise) =
+    runIO(promise) { ConnectedApps.consume(app) }
+
+  override fun renderCode(raw: String, name: String, promise: Promise) =
+    runIO(promise, "render") {
+      val (id, file) = previews.create(QrCodec.checkedPng(raw, name))
+      Arguments.createMap().apply {
+        putString("id", id)
+        putString("uri", Uri.fromFile(file).toString())
+      }
+    }
 
   override fun releaseImage(id: String) {
     qrIO.execute { previews.release(id) }
@@ -115,11 +110,7 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
   }
 
   override fun pick(source: String, promise: Promise) {
-    if (source == "contact" && ContextCompat.checkSelfPermission(
-        app,
-        Manifest.permission.READ_CONTACTS,
-      ) != PackageManager.PERMISSION_GRANTED
-    ) {
+    if (source == "contact" && !app.hasPermission(Manifest.permission.READ_CONTACTS)) {
       promise.reject("contacts_permission", "contacts_permission")
       return
     }
@@ -176,7 +167,6 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
   }
 
-  override fun removeCopy(promise: Promise) {
-    qrIO.execute { promise.resolve(Gallery.remove(app)) }
-  }
+  override fun removeCopy(promise: Promise) =
+    runIO(promise, fallback = false) { Gallery.remove(app) }
 }

@@ -1,9 +1,8 @@
+import { useCallback } from "react";
 import { FlatList, View } from "react-native";
 import type { ListRenderItemInfo } from "react-native";
-import { useCallback } from "react";
-import { space, radii, favoriteTones } from "../../theme/tokens";
-import { Avatar, Glyph, Label, ListGroup, Tap, useTheme } from "./kit";
-import { row } from "./kitSupport";
+import { favoriteTones, radii, space } from "../../theme/tokens";
+import { Avatar, Glyph, Label, Tap, row, useTheme } from "./kit";
 import type { IconName } from "./kit";
 
 export type EntityRowData = {
@@ -50,19 +49,6 @@ export function EntityRow({ item }: { item: EntityRowData }) {
         />
       ) : null}
     </Tap>
-  );
-}
-
-export function EntityList({ items }: { items: Array<EntityRowData> }) {
-  if (!items.length) {
-    return null;
-  }
-  return (
-    <ListGroup>
-      {items.map((item) => (
-        <EntityRow key={item.key} item={item} />
-      ))}
-    </ListGroup>
   );
 }
 

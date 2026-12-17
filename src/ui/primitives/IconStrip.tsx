@@ -12,43 +12,31 @@ export type IconStripOption = {
 };
 
 function StripItem({ option }: { option: IconStripOption }) {
-  const content = (
-    <View
-      style={{
-        alignItems: "center",
-        gap: 8,
-        paddingVertical: 8,
-        opacity: option.enabled ? 1 : 0.6,
-      }}
-    >
-      <Image
-        source={option.icon}
-        resizeMode="cover"
-        style={{ width: 46, height: 46, borderRadius: radii.icon }}
-      />
-      <Label font="meta">{option.label}</Label>
-    </View>
-  );
-  if (!option.enabled || !option.onPress) {
-    return (
-      <View
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={option.label}
-        accessibilityState={{ disabled: true }}
-        style={{ width: 88 }}
-      >
-        {content}
-      </View>
-    );
-  }
+  const disabled = !option.enabled || !option.onPress;
   return (
     <Pressable
+      disabled={disabled}
       accessibilityRole="button"
-      onPress={option.onPress}
+      accessibilityLabel={option.label}
+      accessibilityState={{ disabled }}
+      onPress={disabled ? undefined : option.onPress}
       style={{ width: 88 }}
     >
-      {content}
+      <View
+        style={{
+          alignItems: "center",
+          gap: 8,
+          paddingVertical: 8,
+          opacity: option.enabled ? 1 : 0.6,
+        }}
+      >
+        <Image
+          source={option.icon}
+          resizeMode="cover"
+          style={{ width: 46, height: 46, borderRadius: radii.icon }}
+        />
+        <Label font="meta">{option.label}</Label>
+      </View>
     </Pressable>
   );
 }

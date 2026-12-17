@@ -1,7 +1,7 @@
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { LibraryController } from "../../state/useLibrary";
-import type { ThemePreference } from "../../domain/library";
+import { useApp } from "../../app/AppProvider";
+import type { ThemePreference } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import { Action, Label, ListGroup, useColors } from "../primitives/kit";
 import type { IconName } from "../primitives/kit";
@@ -15,11 +15,11 @@ const THEME_OPTIONS: ReadonlyArray<{
   { value: "Dark", icon: "Moon" },
 ];
 
-export function SettingsScreen({ library }: { library: LibraryController }) {
+export function SettingsScreen() {
   const safe = useSafeAreaInsets();
   const c = useColors();
   const messages = useMessages();
-  const { theme, setTheme, removeCopy } = library;
+  const { state, engine } = useApp();
 
   return (
     <View
@@ -46,8 +46,10 @@ export function SettingsScreen({ library }: { library: LibraryController }) {
               key={option.value}
               label={messages.settings.themes[option.value]}
               icon={option.icon}
-              selected={theme === option.value}
-              on={() => setTheme(option.value)}
+              selected={state.theme === option.value}
+              on={() => {
+                void engine.setTheme(option.value);
+              }}
             />
           ))}
         </ListGroup>
@@ -59,7 +61,9 @@ export function SettingsScreen({ library }: { library: LibraryController }) {
           variant="destructive"
           icon="Trash2"
           label={messages.settings.removeCopy}
-          on={removeCopy}
+          on={() => {
+            void engine.removeTempHandoffCopy();
+          }}
         />
       </ScrollView>
     </View>

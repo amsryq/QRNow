@@ -2,40 +2,35 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { TextInput, View } from "react-native";
 import { radii } from "../../theme/tokens";
-import { useColors } from "./kit";
-import { row } from "./kitSupport";
+import { row, useColors } from "./kit";
 
 const fieldHeight = 50;
 
 export function TextField({
-  defaultValue,
   value: controlled,
   onFocus,
   onBlur,
   accessibilityLabel,
   placeholder,
   onChangeText,
-  sanitize,
   leading,
   trailing,
   marginBottom,
   style,
 }: {
-  defaultValue?: string;
   value?: string;
   onFocus?: () => void;
   onBlur?: () => void;
   accessibilityLabel?: string;
   placeholder?: string;
   onChangeText: (text: string) => void;
-  sanitize?: (proposedText: string) => string;
   leading?: ReactNode;
   trailing?: ReactNode;
   marginBottom?: number;
   style?: object;
 }) {
   const c = useColors();
-  const [value, setValue] = useState(defaultValue ?? "");
+  const [value, setValue] = useState("");
   return (
     <View
       style={[
@@ -66,9 +61,8 @@ export function TextField({
         placeholder={placeholder}
         placeholderTextColor={c.secondary}
         onChangeText={(proposed) => {
-          const next = sanitize ? sanitize(proposed) : proposed;
-          setValue(next);
-          onChangeText(next);
+          setValue(proposed);
+          onChangeText(proposed);
         }}
       />
       {trailing}

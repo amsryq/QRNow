@@ -1,0 +1,85 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
+import type { ReactNode } from "react";
+import type { AppAdapters } from "../domain/ports";
+import { useMessages } from "../theme/Localization";
+import { resolveNoticeMessage } from "../theme/messages";
+import { createLibraryEngine } from "./libraryEngine";
+import type { EngineEvent, LibraryEngine, LibraryState } from "./libraryEngine";
+import type { SheetController } from "./sheetState";
+
+type AppContextValue = {
+  readonly engine: LibraryEngine;
+  readonly state: LibraryState;
+  readonly sheets: SheetController;
+  readonly tell: (message: string) => void;
+};
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({
+  adapters,
+  sheets,
+  tell,
+  onItemAdded,
+  children,
+}: {
+  readonly adapters: AppAdapters;
+  readonly sheets: SheetController;
+  readonly tell: (message: string) => void;
+  readonly onItemAdded: () => void;
+  readonly children: ReactNode;
+}) {
+  const messages = useMessages();
+  const engine = useMemo(() => createLibraryEngine(adapters), [adapters]);
+  const { openSheet, resumeStashes } = sheets;
+
+  useEffect(
+    () =>
+      engine.subscribeEvents((event: EngineEvent) => {
+        switch (event.type) {
+          case "notice":
+            tell(resolveNoticeMessage(event.notice, messages));
+            break;
+          case "openPayee":
+            openSheet({ kind: "payee", payeeId: event.payeeId });
+            break;
+          case "resumeStashes":
+            resumeStashes();
+            break;
+          case "itemAdded":
+            onItemAdded();
+            break;
+        }
+      }),
+    [engine, messages, tell, openSheet, resumeStashes, onItemAdded],
+  );
+
+  useEffect(() => engine.start(), [engine]);
+
+  const state = useSyncExternalStore(
+    engine.subscribe,
+    engine.getState,
+    engine.getState,
+  );
+
+  const value = useMemo(
+    () => ({ engine, state, sheets, tell }),
+    [engine, state, sheets, tell],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error("AppProvider is missing");
+  }
+  return ctx;
+}

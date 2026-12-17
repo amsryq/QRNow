@@ -1,76 +1,40 @@
-import { useState, useEffect, useMemo } from "react";
-import { View, Image } from "react-native";
-import type { RenderedImage } from "../../platform/qrPlatform";
+import { Image, View } from "react-native";
+import { useRenderedQr } from "../../app/useRenderedQr";
+import type { RenderedQr } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
-import { eligibility } from "../../domain/duitnow/eligibility";
-import { usePlatform } from "../../platform/qrPlatform";
 import { Action } from "../primitives/kit";
+
 export function Preview({
   raw,
   full = false,
   size = 94,
   name,
+  renderQr,
   notice,
 }: {
-  raw: string;
-  full?: boolean;
-  size?: number;
-  name?: string;
-  notice: (s: string) => void;
+  readonly raw: string;
+  readonly full?: boolean;
+  readonly size?: number;
+  readonly name?: string;
+  readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr | null>;
+  readonly notice: (message: string) => void;
 }) {
   const messages = useMessages();
-  const platform = usePlatform();
+  const rendered = useRenderedQr({
+    raw,
+    name,
+    full,
+    renderQr,
+    onRenderError: () => notice(messages.sheets.preview.renderFailed),
+  });
 
-  const request = useMemo(() => ({ raw, name, full }), [raw, name, full]);
-  const [result, setResult] = useState<{
-    request: typeof request;
-    image: RenderedImage;
-  }>();
-
-  useEffect(() => {
-    let active = true;
-    let rendered: RenderedImage | undefined;
-    const code = eligibility(raw);
-    if (code.verdict !== "eligible") {
+  function send(mode: "save" | "share") {
+    if (!rendered) {
       return;
     }
-    const timer = setTimeout(() => {
-      platform
-        .renderCode(
-          raw,
-          full ? name?.trim() || code.qrName || "DuitNow QR" : "",
-        )
-        .then((image) => {
-          if (!active) {
-            platform.releaseImage(image.id);
-            return;
-          }
-          rendered = image;
-          setResult({ request, image });
-        })
-        .catch(() => {
-          if (active) {
-            notice(messages.sheets.preview.renderFailed);
-          }
-        });
-    }, 0);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      if (rendered) {
-        platform.releaseImage(rendered.id);
-      }
-    };
-  }, [request, raw, name, full, notice, platform, messages]);
-
-  const ready = result?.request === request;
-
-  function send(share: boolean) {
-    if (!ready) {
-      return;
-    }
-    platform
-      .exportImage(result.image.id, share)
+    const share = mode === "share";
+    void rendered
+      .exportImage(mode)
       .then((ok) =>
         notice(
           ok
@@ -93,22 +57,22 @@ export function Preview({
           width: full ? "100%" : size,
         }}
       >
-        {ready && (
+        {rendered && (
           <Image
-            source={{ uri: result.image.uri }}
+            source={{ uri: rendered.uri }}
             onError={() => notice(messages.sheets.preview.renderFailed)}
             resizeMode="contain"
             style={{ width: full ? "100%" : size, height: full ? 290 : size }}
           />
         )}
       </View>
-      {full && ready && (
+      {full && rendered && (
         <View style={{ flexDirection: "row", gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Action
               icon="Download"
               label={messages.sheets.preview.saveImage}
-              on={() => send(false)}
+              on={() => send("save")}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -116,7 +80,7 @@ export function Preview({
               variant="primary"
               icon="Share2"
               label={messages.sheets.preview.share}
-              on={() => send(true)}
+              on={() => send("share")}
             />
           </View>
         </View>

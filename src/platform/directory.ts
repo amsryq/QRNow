@@ -1,12 +1,8 @@
+import type { DirectoryPort } from "../domain/ports";
 import { parseInstitutionsResponse } from "./directoryResponse";
-import type { Entry } from "../domain/library";
 
-export type DirectoryService = {
-  search: (query: string, signal: AbortSignal) => Promise<Array<Entry>>;
-};
-
-export const sedekahDirectory: DirectoryService = {
-  async search(query: string, signal: AbortSignal): Promise<Array<Entry>> {
+export const sedekahDirectory: DirectoryPort = {
+  async search(query, signal) {
     const params = new URLSearchParams({
       category: "masjid,surau",
       search: query.trim(),
@@ -14,7 +10,7 @@ export const sedekahDirectory: DirectoryService = {
       page: "1",
       mode: "page",
     });
-    const res = await fetch("https://sedekah.je/api/institutions?" + params, {
+    const res = await fetch(`https://sedekah.je/api/institutions?${params}`, {
       signal,
     });
     if (!res.ok) {

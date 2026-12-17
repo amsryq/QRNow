@@ -1,5 +1,11 @@
 export type Field = { path: string; start: number; end: number; value: string };
 
+export type ReadErrorReason = "input" | "unrelated" | "structure" | "checksum";
+
+export type ReadResult =
+  | { readonly error: ReadErrorReason; readonly fields?: undefined }
+  | { readonly raw: string; readonly fields: Map<string, Field>; readonly error?: undefined };
+
 export function crc16(input: string) {
   let crc = 0xff_ff;
   for (let i = 0; i < input.length; i++) {
@@ -11,7 +17,7 @@ export function crc16(input: string) {
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
 
-export function read(raw: string) {
+export function read(raw: string): ReadResult {
   if (
     typeof raw !== "string" ||
     !raw.length ||

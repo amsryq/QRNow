@@ -1,18 +1,15 @@
-import { AppState } from "react-native";
-import mockCases from "../../docs/qr-cases.json";
 import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
-import { FloatingButton, Label } from "../../src/ui/primitives/kit";
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
-import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
-import { Tap } from "../../src/ui/primitives/kit";
-import { Stashes, RecentScans } from "../../src/ui/sheets/RecentScans";
-import { EntrySheet } from "../../src/ui/sheets/EntrySheet";
-import type { LibraryQrEntry } from "../../src/storage/libraryDatabase";
+import cases from "../../docs/qr-cases.json";
 import { App } from "../../src/App";
-const { tools } = jest.requireMock<{
-  tools: { getStorageKey: jest.Mock; pick: jest.Mock };
-}>("../../src/platform/tools");
+import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
+import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
+import { FloatingButton, Label, Tap } from "../../src/ui/primitives/kit";
+import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
+import { QrSheet } from "../../src/ui/sheets/QrSheet";
+import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
+import { makePayee, makeQr } from "../factories";
 
 jest.mock("react-native-back-gesture", () => ({
   BackGestureProvider: ({ children }: React.PropsWithChildren) => children,
@@ -23,52 +20,151 @@ jest.mock("@lodev09/react-native-true-sheet", () =>
   ),
 );
 jest.mock("react-native-safe-area-context", () => mockSafeAreaContext);
-jest.mock("../../src/platform/tools", () => ({
-  tools: {
-    isMalay: () => false,
-    renderCode: jest.fn(async () => ({ id: "preview", uri: "file:///preview.png" })),
-    releaseImage: jest.fn(),
-    getStorageKey: jest.fn(async () => "test-key"),
-    resolveContact: jest.fn(async () => null),
-    syncConnectedApps: jest.fn(async () => true),
-    consumeConnectedAppLink: jest.fn(async () => null),
-    pick: jest.fn(async () => []),
-  },
-}));
 
-let mockPending = 0;
-const mockSaved: Array<LibraryQrEntry> = [];
+function createFakeAdapters(options?: {
+  items?: Array<LibraryItem>;
+  payees?: Array<Payee>;
+  getPendingCount?: () => number;
+}) {
+  const items = options?.items ?? [];
+  const payees = options?.payees ?? [];
+  const getPendingCount = options?.getPendingCount ?? (() => 0);
 
-jest.mock("../../src/storage/libraryDatabase", () => ({
-  createLibraryDatabase: jest.fn(() => ({
-    readLibrary: jest.fn(async () => ({ saved: mockSaved, theme: "System" })),
-    readPayees: jest.fn(async () => mockSaved.slice(0, 1).map((entry) => entry.payee)),
-    readScanHistory: jest.fn(async () => mockPending ? [
-      ...Array.from({ length: mockPending }, (_, id) => ({
-        id, payload: mockCases[0].raw, timestamp: 1000, payeeId: null, status: "UNHANDLED",
+  const buildScans = (): Array<ScanEvent> => {
+    const pending = getPendingCount();
+    if (!pending) {
+      return [];
+    }
+    return [
+      ...Array.from({ length: pending }, (_, id) => ({
+        id,
+        payload: cases[id % cases.length].raw,
+        timestamp: 1000,
+        payeeId: null,
+        status: "UNHANDLED" as const,
       })),
-      ...["SAVED", "DISMISSED"].map((status, i) => ({
-        id: i + 10, payload: mockCases[0].raw, timestamp: 500, payeeId: null, status,
+      ...(["SAVED", "DISMISSED"] as const).map((status, i) => ({
+        id: i + 10,
+        payload: cases[0].raw,
+        timestamp: 500,
+        payeeId: null,
+        status,
       })),
-    ] : []),
-    resolveSavedScans: jest.fn(async () => undefined),
-    countUnhandledScans: jest.fn(async () => mockPending),
-  })),
-}));
+    ];
+  };
+
+  const openRepository = jest.fn(
+    async (): Promise<LibraryRepository> => ({
+      loadSnapshot: async () => ({
+        theme: "System",
+        payees,
+        items,
+        unhandledScanCount: getPendingCount(),
+        history: buildScans(),
+      }),
+      saveQr: async () => {
+        throw new Error("not_used");
+      },
+      saveBookmark: async () => {
+        throw new Error("not_used");
+      },
+      setFavorite: async () => true,
+      markQrUsed: async () => true,
+      removeItem: async () => true,
+      recordScan: async () => {
+        throw new Error("not_used");
+      },
+      dismissScan: async () => 0,
+      resolveSavedScans: async () => undefined,
+      listScans: async () => buildScans(),
+      renamePayee: async (payeeId, manualName) => makePayee(payeeId, manualName),
+      linkPayeeContact: async () => null,
+      unlinkPayeeContact: async () => true,
+      setTheme: async () => undefined,
+    }),
+  );
+
+  const captureQr = jest.fn(async () => ({ kind: "cancelled" as const }));
+  const foregroundListeners = new Set<() => void>();
+
+  const adapters: AppAdapters = {
+    openRepository,
+    qrMedia: {
+      captureQr,
+      renderQr: jest.fn(async () => ({
+        uri: "file:///preview.png",
+        exportImage: jest.fn(async () => true),
+        release: jest.fn(),
+      })),
+      openBankApp: jest.fn(async () => "opened" as const),
+      removeTempHandoffCopy: jest.fn(async () => true),
+    },
+    contacts: {
+      hasReadAccess: jest.fn(async () => false),
+      ensureReadAccess: jest.fn(async () => false),
+      pickContact: jest.fn(async () => null),
+      resolveContact: jest.fn(async () => null),
+      syncConnectedApps: jest.fn(async () => true),
+      consumeLaunchPayeeId: jest.fn(async () => null),
+    },
+    directory: {
+      search: jest.fn(async () => []),
+    },
+    system: {
+      isMalay: () => false,
+      openListingUrl: jest.fn(async () => undefined),
+      setColorScheme: jest.fn(),
+      onForeground: (listener) => {
+        foregroundListeners.add(listener);
+        return () => {
+          foregroundListeners.delete(listener);
+        };
+      },
+    },
+  };
+
+  return {
+    adapters,
+    openRepository,
+    captureQr,
+    triggerForeground: () => {
+      for (const listener of foregroundListeners) {
+        listener();
+      }
+    },
+  };
+}
 
 function isAction(value: unknown): value is () => void {
   return typeof value === "function";
 }
 
+function propsOf<P extends object>(
+  node: ReactTestInstance,
+  component: React.ComponentType<P>,
+) {
+  function matchesComponent(
+    value: ReactTestInstance,
+  ): value is ReactTestInstance & { props: P } {
+    return value.type === component;
+  }
+  if (!matchesComponent(node)) {
+    throw new Error("Unexpected component");
+  }
+  return node.props;
+}
+
 test("opens the import sheet without requesting photo access", async () => {
+  const { adapters, openRepository, captureQr } = createFakeAdapters();
   let screen!: ReactTestRenderer;
-  tools.getStorageKey.mockClear();
   await act(async () => {
-    screen = create(<App />);
+    screen = create(<App adapters={adapters} />);
   });
   try {
-    expect(tools.getStorageKey).toHaveBeenCalledTimes(1);
-    expect(screen.root.findAllByProps({ children: "New payee" })).toHaveLength(0);
+    expect(openRepository).toHaveBeenCalledTimes(1);
+    expect(
+      screen.root.findAllByProps({ children: "New payee" }),
+    ).toHaveLength(0);
     const add = screen.root.findByType(FloatingButton);
     expect(add.props.accessibilityLabel).toBe("Add QR");
     const on: unknown = add.props.on;
@@ -79,46 +175,55 @@ test("opens the import sheet without requesting photo access", async () => {
       on();
     });
     expect(screen.root.findByProps({ label: "Choose photo" })).toBeDefined();
-    expect(tools.pick).not.toHaveBeenCalled();
+    expect(captureQr).not.toHaveBeenCalled();
   } finally {
     await act(async () => screen.unmount());
   }
 }, 60_000);
 
-test.each([0, 1])("resumes only pending QRs with %i pending at startup", async (initial) => {
-  const events = jest.mocked(AppState).addEventListener.mockClear();
-  let screen!: ReactTestRenderer;
-  mockPending = initial;
-  try {
-    await act(async () => { screen = create(<App />); });
-    expect(screen.root.findAllByType(Stashes)).toHaveLength(initial);
-    mockPending = 2;
-    await act(async () => {
-      for (const [type, listener] of events.mock.calls) {
-        if (type === "change") {
-          listener("background");
-          listener("active");
-        }
-      }
+test.each([0, 1])(
+  "resumes only pending QRs with %i pending at startup",
+  async (initial) => {
+    let pendingCount = initial;
+    const { adapters, triggerForeground } = createFakeAdapters({
+      getPendingCount: () => pendingCount,
     });
-    const stashes = screen.root.findByType(Stashes);
-    const labels = stashes.findAllByType(Label).map((node) => propsOf(node, Label).children);
-    expect(labels.filter((label) => label === "Save to library")).toHaveLength(2);
-    expect(labels).not.toContain("Saved");
-    expect(labels).not.toContain("Dismissed");
-    expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
-    expect(screen.root.findByProps({ label: "Maybe later" })).toBeDefined();
-  } finally {
-    mockPending = 0;
-    await act(async () => screen.unmount());
-  }
-});
+    let screen!: ReactTestRenderer;
+    try {
+      await act(async () => {
+        screen = create(<App adapters={adapters} />);
+      });
+      expect(screen.root.findAllByType(Stashes)).toHaveLength(initial);
+      pendingCount = 2;
+      await act(async () => {
+        triggerForeground();
+      });
+      const stashes = screen.root.findByType(Stashes);
+      const labels = stashes
+        .findAllByType(Label)
+        .map((node) => propsOf(node, Label).children);
+      expect(
+        stashes
+          .findAllByType(Tap)
+          .filter(
+            (node) => node.props.accessibilityLabel === "Save to library",
+          ),
+      ).toHaveLength(2);
+      expect(labels).not.toContain("Saved");
+      expect(labels).not.toContain("Dismissed");
+      expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
+      expect(screen.root.findByProps({ label: "Maybe later" })).toBeDefined();
+    } finally {
+      await act(async () => screen.unmount());
+    }
+  },
+);
 
 test("opens scan history and shows its empty state", async () => {
+  const { adapters } = createFakeAdapters();
   let screen!: ReactTestRenderer;
-  tools.getStorageKey.mockClear();
   await act(async () => {
-    screen = create(<App />);
+    screen = create(<App adapters={adapters} />);
   });
   try {
     const recent = screen.root.findByProps({
@@ -143,49 +248,62 @@ test("opens scan history and shows its empty state", async () => {
   }
 }, 60_000);
 
-function propsOf<P extends object>(node: ReactTestInstance, component: React.ComponentType<P>) {
-  function matchesComponent(value: ReactTestInstance): value is ReactTestInstance & { props: P } {
-    return value.type === component;
-  }
-  if (!matchesComponent(node)) {throw new Error("Unexpected component");}
-  return node.props;
-}
-
 test("Saved and Favorites open one payee with a choice of QRs", async () => {
-  const payee = { id: "ali", manualName: "Ali", lookupKey: "contact", cachedName: "Ali" };
-  for (const id of ["bank", "wallet"]) {
-    mockSaved.push({
-      id, payload: id === "wallet" ? mockCases[0].raw : id, name: "Ali", tags: "", fav: true,
-      payee, payeeId: payee.id, position: mockSaved.length,
-    });
-  }
+  const payee = makePayee("ali", "Ali", {
+    lookupKey: "contact",
+    cachedName: "Ali",
+  });
+  const items: Array<LibraryItem> = [
+    makeQr("bank", payee.id, "bank", { favorite: true }),
+    makeQr("wallet", payee.id, cases[0].raw, { favorite: true, position: 1 }),
+  ];
+  const { adapters } = createFakeAdapters({ items, payees: [payee] });
   let screen!: ReactTestRenderer;
-  try {
-    for (const favorite of [false, true]) {
-      await act(async () => { screen = create(<App />); });
-      const props = propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
+  for (const favorite of [false, true]) {
+    await act(async () => {
+      screen = create(<App adapters={adapters} />);
+    });
+    try {
+      const props = propsOf(
+        screen.root.findByType(LibraryScreen),
+        LibraryScreen,
+      );
       expect(props.list.items).toHaveLength(1);
       expect(props.favorites?.items).toHaveLength(1);
       const row = favorite ? props.favorites?.items[0] : props.list.items[0];
-      await act(async () => { row?.onPress(); });
-      const choices = screen.root.findAllByType(Tap)
+      await act(async () => {
+        row?.onPress();
+      });
+      const choices = screen.root
+        .findAllByType(Tap)
         .map((node) => propsOf(node, Tap))
         .filter((item) => item.testID === "payee-code");
       expect(choices).toHaveLength(2);
-      expect(screen.root.findAllByProps({label:"Unlink contact"})).toHaveLength(0);
-      const suffix = "QR #" + mockCases[0].raw.slice(-4);
+      expect(
+        screen.root.findAllByProps({ label: "Unlink contact" }),
+      ).toHaveLength(0);
+      const suffix = "QR #" + cases[0].raw.slice(-4);
       expect(choices[1]?.accessibilityLabel).toContain(suffix);
-      await act(async () => { choices[1]?.on(); });
-      const labels = screen.root.findAllByType(Label).map((node) => propsOf(node, Label).children);
+      await act(async () => {
+        choices[1]?.on();
+      });
+      const labels = screen.root
+        .findAllByType(Label)
+        .map((node) => propsOf(node, Label).children);
       expect(labels).toContain("Choose bank app");
       expect(labels).toContain("MAE");
       expect(labels).toContain("CIMB OCTO");
-      expect(labels.some((label) => String(label).includes(suffix))).toBe(true);
-      expect(screen.root.findByProps({ accessibilityLabel: "Back" })).toBeDefined();
-      expect(propsOf(screen.root.findByType(EntrySheet), EntrySheet).entry.id).toBe("wallet");
+      expect(labels.some((label) => String(label).includes(suffix))).toBe(
+        true,
+      );
+      expect(
+        screen.root.findByProps({ accessibilityLabel: "Back" }),
+      ).toBeDefined();
+      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).qrId).toBe(
+        "wallet",
+      );
+    } finally {
       await act(async () => screen.unmount());
     }
-  } finally {
-    mockSaved.length = 0;
   }
 }, 60_000);

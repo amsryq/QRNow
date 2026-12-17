@@ -26,26 +26,55 @@ export type SheetState =
   | {
       readonly kind: "listing";
       readonly listing: DirectoryListing | BookmarkedListing;
-    };
+    }
+  | { readonly kind: "howItWorks" };
 
 export type ActiveSheet = Exclude<SheetState, { readonly kind: "closed" }>;
 
 const CLOSED: SheetState = { kind: "closed" };
 
-export type SheetMachineState = {
-  readonly presentation: number;
-  readonly sheet: SheetState;
+export function sheetIdentity(sheet: ActiveSheet): string {
+  switch (sheet.kind) {
+    case "qr":
+      return `qr:${sheet.view}:${sheet.qrId}`;
+    case "scan":
+      return `scan:${sheet.view ?? "review"}:${sheet.scanId}`;
+    case "listing":
+      return `listing:${sheet.listing.id}`;
+    case "payee":
+      return `payee:${sheet.payeeId}:${Boolean(sheet.editing)}`;
+    case "filters":
+      return `filters:${sheet.scope}`;
+    case "add":
+    case "scanner":
+    case "recent":
+    case "stashes":
+    case "sort":
+    case "howItWorks":
+      return sheet.kind;
+  }
+}
+
+export type SheetEntry = {
+  readonly id: number;
+  readonly sheet: ActiveSheet;
   readonly closing: boolean;
+  readonly animated?: boolean;
+};
+
+export type SheetMachineState = {
+  readonly nextId: number;
+  readonly stack: ReadonlyArray<SheetEntry>;
   readonly pending?: ActiveSheet;
-  readonly history?: Array<ActiveSheet>;
 };
 
 export type SheetEvent =
   | ActiveSheet
   | "resume"
   | "close"
-  | "dismissed"
   | "back"
+  | { readonly kind: "dismiss"; readonly id: number }
+  | { readonly kind: "dismissed"; readonly id: number }
   | { readonly kind: "reviewQr"; readonly qrId: string };
 
 export function transition(
@@ -53,91 +82,169 @@ export function transition(
   event: SheetEvent,
 ): SheetMachineState {
   if (event === "resume") {
-    return state.sheet.kind === "closed" && !state.closing
+    return state.stack.length === 0
       ? transition(state, { kind: "stashes" })
       : state;
   }
-  if (event === "dismissed") {
-    return {
-      presentation: state.presentation + 1,
-      sheet: state.pending ?? CLOSED,
-      closing: false,
-    };
-  }
   if (event === "close") {
-    return state.sheet.kind === "closed" ? state : { ...state, closing: true };
-  }
-  const history = state.history ?? [];
-  if (event === "back") {
-    if (state.closing) {
+    if (state.stack.length === 0 || state.stack[0].closing) {
       return state;
     }
-    const previous = history.at(-1);
-    return previous
-      ? { ...state, sheet: previous, history: history.slice(0, -1) }
-      : transition(state, "close");
-  }
-  if (event.kind === "reviewQr") {
-    if (state.closing || state.sheet.kind === "closed") {
-      return state;
-    }
-    const parents =
-      state.sheet.kind === "recent" || state.sheet.kind === "stashes"
-        ? [...history, state.sheet]
-        : history;
     return {
       ...state,
-      sheet: { kind: "qr", qrId: event.qrId, view: "edit" },
-      history: [
-        ...parents,
-        { kind: "qr", qrId: event.qrId, view: "details" },
+      stack: state.stack.map((entry, index) =>
+        index === 0 ? { ...entry, closing: true } : entry,
+      ),
+    };
+  }
+  if (event === "back") {
+    for (let i = state.stack.length - 1; i >= 0; i -= 1) {
+      if (!state.stack[i].closing) {
+        return {
+          ...state,
+          stack: state.stack.map((entry, index) =>
+            index === i ? { ...entry, closing: true } : entry,
+          ),
+        };
+      }
+    }
+    return state;
+  }
+  if (event.kind === "dismiss") {
+    const index = state.stack.findIndex((entry) => entry.id === event.id);
+    if (index < 0 || state.stack[index].closing) {
+      return state;
+    }
+    return {
+      ...state,
+      stack: state.stack.map((entry, i) =>
+        i === index ? { ...entry, closing: true } : entry,
+      ),
+    };
+  }
+  if (event.kind === "dismissed") {
+    const index = state.stack.findIndex((entry) => entry.id === event.id);
+    if (index < 0) {
+      return state;
+    }
+    const remaining = state.stack.slice(0, index);
+    if (state.pending) {
+      return {
+        nextId: state.nextId + 1,
+        stack: [
+          ...remaining,
+          { id: state.nextId, sheet: state.pending, closing: false },
+        ],
+      };
+    }
+    return {
+      ...state,
+      stack: remaining,
+    };
+  }
+  if (event.kind === "reviewQr") {
+    const top = state.stack.at(-1);
+    if (!top || top.closing || state.stack[0].closing) {
+      return state;
+    }
+    const details: ActiveSheet = {
+      kind: "qr",
+      qrId: event.qrId,
+      view: "details",
+    };
+    const edit: ActiveSheet = { kind: "qr", qrId: event.qrId, view: "edit" };
+    if (top.sheet.kind === "recent" || top.sheet.kind === "stashes") {
+      return {
+        ...state,
+        nextId: state.nextId + 2,
+        stack: [
+          ...state.stack,
+          { id: state.nextId, sheet: details, closing: false, animated: false },
+          { id: state.nextId + 1, sheet: edit, closing: false },
+        ],
+      };
+    }
+    return {
+      ...state,
+      nextId: state.nextId + 1,
+      stack: [
+        ...state.stack.slice(0, -1),
+        { ...top, sheet: details },
+        { id: state.nextId, sheet: edit, closing: false },
       ],
     };
   }
-  if (state.closing) {
+  if (state.stack.length > 0 && state.stack[0].closing) {
     return { ...state, pending: event };
+  }
+  const nextIdentity = sheetIdentity(event);
+  const existingIndex = state.stack.findIndex(
+    (entry) => !entry.closing && sheetIdentity(entry.sheet) === nextIdentity,
+  );
+  if (existingIndex >= 0) {
+    const aboveIndex = existingIndex + 1;
+    if (aboveIndex >= state.stack.length || state.stack[aboveIndex].closing) {
+      return state;
+    }
+    return {
+      ...state,
+      stack: state.stack.map((entry, index) =>
+        index === aboveIndex ? { ...entry, closing: true } : entry,
+      ),
+    };
+  }
+  const top = state.stack.at(-1);
+  if (top?.sheet.kind === "scanner") {
+    if (top.closing) {
+      return { ...state, pending: event };
+    }
+    return {
+      ...state,
+      stack: state.stack.map((entry, index) =>
+        index === state.stack.length - 1 ? { ...entry, closing: true } : entry,
+      ),
+      pending: event,
+    };
   }
   return {
     ...state,
-    sheet: event,
-    history:
-      state.sheet.kind === "closed"
-        ? []
-        : state.sheet.kind === "scanner"
-          ? history
-          : [...history, state.sheet],
+    nextId: state.nextId + 1,
+    stack: [...state.stack, { id: state.nextId, sheet: event, closing: false }],
   };
 }
 
 export function useSheet(initial: SheetState = CLOSED) {
-  const [{ sheet, closing, presentation, history }, dispatch] = useReducer(
-    transition,
-    {
-      presentation: 0,
-      sheet: initial,
-      closing: false,
-    },
+  const [{ stack }, dispatch] = useReducer(transition, initial, (first) =>
+    first.kind === "closed"
+      ? { nextId: 0, stack: [] }
+      : { nextId: 1, stack: [{ id: 0, sheet: first, closing: false }] },
   );
   const openSheet = useCallback((next: ActiveSheet) => dispatch(next), []);
   const resumeStashes = useCallback(() => dispatch("resume"), []);
   const close = useCallback(() => dispatch("close"), []);
-  const onDismiss = useCallback(() => dispatch("dismissed"), []);
   const back = useCallback(() => dispatch("back"), []);
+  const dismiss = useCallback(
+    (id: number) => dispatch({ kind: "dismiss", id }),
+    [],
+  );
+  const onDismiss = useCallback(
+    (id: number) => dispatch({ kind: "dismissed", id }),
+    [],
+  );
   const reviewQr = useCallback(
     (qrId: string) => dispatch({ kind: "reviewQr", qrId }),
     [],
   );
 
   return {
+    stack,
+    sheet: stack.at(-1)?.sheet ?? CLOSED,
     resumeStashes,
     back,
     reviewQr,
-    nested: Boolean(history?.length),
-    presentation,
-    sheet,
-    closing,
     openSheet,
     close,
+    dismiss,
     onDismiss,
   };
 }

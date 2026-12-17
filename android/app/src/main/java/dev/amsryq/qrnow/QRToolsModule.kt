@@ -90,7 +90,13 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
   }
 
-  override fun isMalay() = Locale.getDefault().language == "ms"
+  private val preferences by lazy { app.getSharedPreferences("appearance", 0) }
+
+  override fun isMalay() = preferences.getBoolean("malay", Locale.getDefault().language == "ms")
+
+  override fun setMalay(enabled: Boolean) {
+    preferences.edit().putBoolean("malay", enabled).apply()
+  }
 
   override fun getStorageKey(promise: Promise) =
     runIO(promise, "storage_key") { LibraryKeyProvider.sqlCipherKey(app) }

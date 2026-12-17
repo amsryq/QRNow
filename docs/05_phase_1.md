@@ -26,18 +26,15 @@ Use JDK 17, Android SDK 37, NDK 29.0.14206865 and CMake 3.22.1. The hoisted Bun 
 
 ```powershell
 bun install --frozen-lockfile
-bun run check
-bun test
-bun run test:ui
-bunx tsc -p tests/tsconfig.json --noEmit
-Set-Location android
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
-Set-Location ..
+bun run verify --all
+bun run android:dev build
 ```
+
+Individual commands (`bun run check`, `bun test`, `bun run test:ui`, `bunx tsc -p tests/tsconfig.json --noEmit`, and `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug` from `android/`) remain available.
 
 ### Build performance
 
-`reactNativeArchitectures` in `android/gradle.properties` builds all four ABIs, which multiplies native compile time. A phone-only build is roughly eight times faster; override the property per invocation:
+`android/settings.gradle` scopes default ABIs by build intent so debug builds compile one ABI (`qrnow.debugArchitectures=x86_64`, overridable in `android/local.properties` or via `-PreactNativeArchitectures=arm64-v8a`), while release tasks (`assembleRelease`, `bundleRelease`) keep all four ABIs (`qrnow.releaseArchitectures`). For a phone-only release build, override per invocation:
 
 ```powershell
 Set-Location android
@@ -45,7 +42,9 @@ Set-Location android
 Set-Location ..
 ```
 
-Gradle enables the build cache and the configuration cache, so a warm rebuild takes seconds instead of re-running configuration. Keep `org.gradle.configuration-cache.problems=warn` so a plugin that is not configuration-cache compatible degrades instead of failing the build.
+For Kotlin-only debug iteration, `bun run android:dev build` (and `deploy`) hashes native inputs (`package.json` dependencies/codegen, `bun.lock`, `NativeQRTools.ts`, Gradle scripts, and C/C++ sources) and passes `-Pqrnow.skipNative=true` when `.so` files for the target ABI already exist, skipping redundant CMake/Ninja tasks. Pass `--full` to force a CMake rebuild.
+
+Gradle enables the build cache, VFS watch, and configuration cache (`org.gradle.configuration-cache.problems=warn`), with `org.gradle.workers.max=4` and `CMAKE_BUILD_PARALLEL_LEVEL=4` (in `android:dev`) to keep CPU load bounded. `:app:dexBuilderDebug` and `:app:mergeProjectDexDebug` bypass the Gradle build cache locally (`<0.5s`) to prevent stale-cache missing-class APKs without ever needing `--no-build-cache`.
 
 Hard links from the Gradle transform cache only work when the Gradle user home is on the same volume as the project. A junctioned `~/.gradle` makes every prefab `.so` copy instead of link, which slows each native module.
 

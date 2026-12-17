@@ -11,9 +11,8 @@ import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
 import { space } from "../../theme/tokens";
 import { entryInitials } from "../presenters/libraryView";
-import { EntityRow } from "../primitives/Collection";
 import { TextField } from "../primitives/TextField";
-import { Action, Glyph, Label, Tap, useColors } from "../primitives/kit";
+import { Action, Avatar, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 export function ContactPickerSheet({
@@ -120,17 +119,25 @@ export function ContactPickerSheet({
 
   const renderContact = useCallback(
     ({ item }: ListRenderItemInfo<ContactRecord>) => (
-      <EntityRow
-        item={{
-          key: item.lookupKey,
-          testID: "contact-row",
-          title: item.displayName,
-          avatarText: entryInitials(item.displayName),
-          onPress: () => selectContact(item),
+      <Tap
+        testID="contact-row"
+        on={() => selectContact(item)}
+        style={{
+          ...row,
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          backgroundColor: c.surface,
+          borderRadius: space.inner,
         }}
-      />
+      >
+        <Avatar label={entryInitials(item.displayName)} />
+        <View style={{ flex: 1 }}>
+          <Label font="item">{item.displayName}</Label>
+        </View>
+      </Tap>
     ),
-    [selectContact],
+    [c.surface, selectContact],
   );
 
   return (

@@ -14,6 +14,6 @@ name: payees
 - waitForAnimationToEnd
 - takeScreenshot: edit-payee
 - tapOn:
-    id: sheet-back
+    id: close-sheet
 - assertVisible:
     id: payee-code

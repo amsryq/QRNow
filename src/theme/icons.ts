@@ -21,6 +21,9 @@ import Trash2 from "../assets/ui/Trash2.svg";
 import Check from "../assets/ui/Check.svg";
 import Contact from "../assets/ui/Contact.svg";
 import Download from "../assets/ui/Download.svg";
+import Maximize2 from "../assets/ui/Maximize2.svg";
+import Clock from "../assets/ui/Clock.svg";
+import Cloud from "../assets/ui/Cloud.svg";
 export const icons = {
   History,
   Settings,
@@ -45,4 +48,7 @@ export const icons = {
   Check,
   Contact,
   Download,
+  Maximize2,
+  Clock,
+  Cloud,
 };

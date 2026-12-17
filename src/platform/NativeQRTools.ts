@@ -6,6 +6,7 @@ export type ContactEntry = { lookupKey: string; displayName: string };
 
 export interface Spec extends TurboModule {
   isMalay(): boolean;
+  setMalay(enabled: boolean): void;
   importPhoto(uri: string): Promise<Array<string>>;
   searchContacts(query: string): Promise<Array<ContactEntry>>;
   getStorageKey(): Promise<string>;

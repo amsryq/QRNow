@@ -17,3 +17,75 @@ index 74041f028a3ec1e50e642ce4c296b489888a9adc..da4096f0011ef706b079a3352366f293
      },
 +  },
  };
+diff --git a/android/src/main/java/com/felipesoftware/backgesture/extensions/View.kt b/android/src/main/java/com/felipesoftware/backgesture/extensions/View.kt
+--- a/android/src/main/java/com/felipesoftware/backgesture/extensions/View.kt
++++ b/android/src/main/java/com/felipesoftware/backgesture/extensions/View.kt
+@@ -9,10 +9,10 @@
+
+ internal fun ScreenStack.topIndex(): Int = fragments.indexOfLast { it.screen === topScreen }
+
+-internal fun View.findVisibleSheet(): BottomSheetBehavior<*>? {
++internal fun View.findVisibleSheet(): Pair<View, BottomSheetBehavior<*>>? {
+   if (visibility != View.VISIBLE) return null
+   val behavior = (layoutParams as? CoordinatorLayout.LayoutParams)?.behavior as? BottomSheetBehavior<*>
+-  if (behavior != null && behavior.state != BottomSheetBehavior.STATE_HIDDEN) return behavior
++  if (behavior != null && behavior.state != BottomSheetBehavior.STATE_HIDDEN) return this to behavior
+   return firstFromTop { it.findVisibleSheet() }
+ }
+
+diff --git a/android/src/main/java/com/felipesoftware/backgesture/router/BackRouter.kt b/android/src/main/java/com/felipesoftware/backgesture/router/BackRouter.kt
+--- a/android/src/main/java/com/felipesoftware/backgesture/router/BackRouter.kt
++++ b/android/src/main/java/com/felipesoftware/backgesture/router/BackRouter.kt
+@@ -84,8 +84,8 @@
+     }
+     if (options.interceptsBack) return JsBackAnimation(event, emitter)
+     val root = activity.window.decorView
+-    root.findVisibleSheet()?.let { sheet ->
+-      return if (options.sheetAnimation && sheet.isHideable) SheetBackAnimation(sheet, event) else null
++    root.findVisibleSheet()?.let { (view, sheet) ->
++      return if (options.sheetAnimation && sheet.isHideable) SheetBackAnimation(view) else null
+     }
+     val style = options.stackAnimation ?: return null
+     val stack = root.findVisibleStack() ?: return null
+diff --git a/android/src/main/java/com/felipesoftware/backgesture/animations/SheetBackAnimation.kt b/android/src/main/java/com/felipesoftware/backgesture/animations/SheetBackAnimation.kt
+--- a/android/src/main/java/com/felipesoftware/backgesture/animations/SheetBackAnimation.kt
++++ b/android/src/main/java/com/felipesoftware/backgesture/animations/SheetBackAnimation.kt
+@@ -1,23 +1,29 @@
+ package com.felipesoftware.backgesture.animations
+
+-import android.os.Handler
+-import android.os.Looper
++import android.view.View
+ import androidx.activity.BackEventCompat
+-import com.google.android.material.bottomsheet.BottomSheetBehavior
+
+-private const val RESET_DELAY_MS = 500L
++internal class SheetBackAnimation(private val view: View) : BackAnimation {
++  private val start = view.translationY
++  private val travel = minOf(view.height * 0.24f, 96f * view.resources.displayMetrics.density)
+
+-internal class SheetBackAnimation(private val sheet: BottomSheetBehavior<*>, start: BackEventCompat) : BackAnimation {
+   init {
+-    sheet.startBackProgress(start)
++    view.animate().cancel()
+   }
+
+-  override fun update(event: BackEventCompat) = sheet.updateBackProgress(event)
++  override fun update(event: BackEventCompat) {
++    view.translationY = start + (travel - start) * event.progress
++  }
+
+-  override fun cancel() = sheet.cancelBackProgress()
++  override fun cancel() {
++    view.animate().translationY(0f).setDuration(180).start()
++  }
+
+   override fun finish(onDone: () -> Unit) {
++    // Hand the current position to BottomSheetBehavior before it settles to hidden.
++    val offset = view.translationY.toInt()
++    view.translationY = 0f
++    view.offsetTopAndBottom(offset)
+     onDone()
+-    Handler(Looper.getMainLooper()).postDelayed(sheet::cancelBackProgress, RESET_DELAY_MS)
+   }
+ }

@@ -16,21 +16,41 @@ const latestScreenshots = join(
 const flows = (await readdir(join(repoRoot, ".maestro", "flows")))
   .filter((file) => file.endsWith(".yaml"))
   .map((file) => basename(file, ".yaml"));
-const args = new Set(process.argv.slice(2));
-const baseline = args.delete("--baseline");
-const compare = args.delete("--compare");
-const requested = [...args];
+const rawArgs = process.argv.slice(2);
+let baseline = false;
+let compare = false;
+let help = false;
+let device;
+const requested = [];
+for (let i = 0; i < rawArgs.length; i++) {
+  const arg = rawArgs[i];
+  if (arg === "--baseline") {
+    baseline = true;
+  } else if (arg === "--compare") {
+    compare = true;
+  } else if (arg === "--help" || arg === "-h") {
+    help = true;
+  } else if ((arg === "--device" || arg === "--udid") && rawArgs[i + 1]) {
+    device = rawArgs[++i];
+  } else if (arg.startsWith("--device=")) {
+    device = arg.slice(9);
+  } else if (arg.startsWith("--udid=")) {
+    device = arg.slice(7);
+  } else {
+    requested.push(arg);
+  }
+}
 if (
   (baseline && compare) ||
-  requested.includes("--help") ||
+  help ||
   requested.some((name) => !flows.includes(name))
 ) {
   process.stdout.write(
-    "bun run test:maestro [flow ...] [--baseline | --compare]\nFlows: " +
+    "bun run test:maestro [flow ...] [--device <serial>] [--baseline | --compare]\nFlows: " +
       flows.join(", ") +
       "\n",
   );
-  process.exit(requested.includes("--help") ? 0 : 1);
+  process.exit(help ? 0 : 1);
 }
 const targets = requested.length
   ? requested.map((name) => ".maestro/flows/" + name + ".yaml")
@@ -39,16 +59,18 @@ await rm(latestScreenshots, { recursive: true, force: true });
 await mkdir(resultsRoot, { recursive: true });
 const previousRuns = new Set(await readdir(resultsRoot));
 
-const maestro = spawn(
-  "maestro",
-  ["test", "--test-output-dir=build/maestro-results", ...targets],
-  {
-    cwd: repoRoot,
-    env: process.env,
-    shell: process.platform === "win32",
-    stdio: ["inherit", "pipe", "pipe"],
-  },
-);
+const maestroArgs = [
+  "test",
+  "--test-output-dir=build/maestro-results",
+  ...(device ? ["--device", device] : []),
+  ...targets,
+];
+const maestro = spawn("maestro", maestroArgs, {
+  cwd: repoRoot,
+  env: process.env,
+  shell: process.platform === "win32",
+  stdio: ["inherit", "pipe", "pipe"],
+});
 
 let logTail = "";
 for (const stream of [maestro.stdout, maestro.stderr]) {
@@ -66,6 +88,11 @@ if (exitCode !== 0) {
   process.stderr.write(
     logTail.trim().split(/\r?\n/).slice(-18).join("\n") + "\n",
   );
+  if (/UiAutomationService/i.test(logTail)) {
+    process.stderr.write(
+      "Hint: close the active T3 Device panel session (device_close) to release Android UI automation, then rerun.\n",
+    );
+  }
   process.exit(exitCode);
 }
 

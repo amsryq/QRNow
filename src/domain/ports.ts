@@ -122,6 +122,7 @@ export type DirectoryPort = {
 
 export type SystemPort = {
   readonly isMalay: () => boolean;
+  readonly setMalay: (enabled: boolean) => void;
   readonly openListingUrl: (url: ListingUrl) => Promise<void>;
   readonly setColorScheme: (theme: ThemePreference) => void;
   readonly onForeground: (listener: () => void) => () => void;

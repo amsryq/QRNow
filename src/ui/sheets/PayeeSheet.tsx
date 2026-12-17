@@ -6,10 +6,8 @@ import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { formatQrSubtitle } from "../presenters/libraryView";
-import { Action, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
+import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
-import { Preview } from "./Preview";
 
 export function PayeeSheet({
   payeeId,
@@ -35,7 +33,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
   const messages = useMessages();
   const copy = messages.sheets.payee;
   const c = useColors();
-  const { state, engine, sheets, tell } = useApp();
+  const { state, sheets } = useApp();
 
   const entries = state.items.filter(
     (entry): entry is SavedQr =>
@@ -45,14 +43,117 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
   return (
     <>
       {state.connectedPayeeId === payee.id && (
-        <Label color={c.blue}>{copy.openedFromConnectedApp}</Label>
+        <View
+          style={{
+            alignSelf: "flex-start",
+            backgroundColor: c.selected,
+            borderRadius: 999,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+          }}
+        >
+          <Label font="meta" color={c.blue} style={{ fontWeight: "600" }}>
+            {copy.openedFromConnectedApp}
+          </Label>
+        </View>
       )}
-      <View style={{ ...row, marginTop: -10 }}>
-        <Label grow muted>
-          {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
-        </Label>
-        <Tap
+      {entries.length > 0 ? (
+        <>
+          <Label font="meta" muted style={{ fontWeight: "700", marginLeft: 4 }}>
+            {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
+          </Label>
+          <ListGroup>
+            {entries.map((entry) => {
+              const provider = inspectQrPayload(entry.payload).provider;
+              const tag = formatQrTag(entry.payload);
+              const typeLabel = messages.sheets.filters.groupLabel(
+                entry.qrType,
+              );
+              const favorite =
+                state.pendingFavoriteId === entry.id
+                  ? !entry.favorite
+                  : entry.favorite;
+              const secondaryLabel = [
+                provider ? tag : messages.library.unknownProvider,
+                typeLabel,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <Tap
+                  key={entry.id}
+                  testID="payee-code"
+                  accessibilityLabel={[
+                    provider ?? messages.library.unknownProvider,
+                    tag,
+                    typeLabel,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  on={() =>
+                    sheets.openSheet({
+                      kind: "qr",
+                      qrId: entry.id,
+                      view: "details",
+                    })
+                  }
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    backgroundColor: c.surface,
+                    paddingVertical: 13,
+                    paddingHorizontal: 14,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: provider ? c.selected : c.mist,
+                    }}
+                  >
+                    <Glyph
+                      name="ScanLine"
+                      size={19}
+                      color={provider ? c.blue : c.secondary}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Label font="item" style={{ fontWeight: "600" }} lines={1}>
+                      {provider ?? tag}
+                    </Label>
+                    <Label font="meta" muted lines={1}>
+                      {secondaryLabel}
+                    </Label>
+                  </View>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    {favorite && <Glyph name="Star" size={16} color={c.blue} />}
+                    <Glyph name="ChevronRight" size={18} color={c.secondary} />
+                  </View>
+                </Tap>
+              );
+            })}
+          </ListGroup>
+        </>
+      ) : (
+        <Label muted>{copy.empty}</Label>
+      )}
+      <ListGroup>
+        <Action
           testID="edit-payee"
+          icon="Pencil"
+          chevron
+          label={copy.edit}
           on={() =>
             sheets.openSheet({
               kind: "payee",
@@ -60,81 +161,8 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
               editing: true,
             })
           }
-          style={{ ...row, gap: 6, minHeight: 48, paddingHorizontal: 6 }}
-        >
-          <Glyph name="Pencil" size={16} color={c.blue} />
-          <Label color={c.blue} style={{ fontWeight: "600" }}>
-            {copy.edit}
-          </Label>
-        </Tap>
-      </View>
-      {!entries.length && <Label muted>{copy.empty}</Label>}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {entries.map((entry) => {
-          const { code } = inspectQrPayload(entry.payload);
-          const subtitle = formatQrSubtitle(entry.payload, messages);
-          const suffix = formatQrTag(entry.payload);
-          const name = code?.qrName || payeeDisplayName(payee);
-          return (
-            <Tap
-              key={entry.id}
-              testID="payee-code"
-              accessibilityLabel={[name, subtitle, suffix].join(", ")}
-              on={() =>
-                sheets.openSheet({
-                  kind: "qr",
-                  qrId: entry.id,
-                  view: "details",
-                })
-              }
-              style={{
-                flexBasis: "48%",
-                flexGrow: entries.length === 1 ? 1 : 0,
-                minWidth: 134,
-                alignItems: "center",
-                backgroundColor: c.surface,
-                borderRadius: 20,
-                paddingVertical: 18,
-                paddingHorizontal: 8,
-                gap: 5,
-              }}
-            >
-              <View
-                style={{
-                  borderRadius: 12,
-                  overflow: "hidden",
-                  marginBottom: 8,
-                }}
-              >
-                {code?.verdict === "eligible" ? (
-                  <Preview
-                    raw={entry.payload}
-                    size={112}
-                    renderQr={engine.renderQr}
-                    notice={tell}
-                  />
-                ) : (
-                  <Glyph name="ScanLine" size={60} />
-                )}
-              </View>
-              <View style={{ ...row, gap: 5 }}>
-                {entry.favorite && (
-                  <Glyph name="Star" size={15} color={c.blue} />
-                )}
-                <Label font="name" color={c.blue}>
-                  {suffix}
-                </Label>
-              </View>
-              <Label style={{ textAlign: "center", fontWeight: "500" }}>
-                {name}
-              </Label>
-              <Label muted font="meta" style={{ textAlign: "center" }}>
-                {subtitle}
-              </Label>
-            </Tap>
-          );
-        })}
-      </View>
+        />
+      </ListGroup>
     </>
   );
 }

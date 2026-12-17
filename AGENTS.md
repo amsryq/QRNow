@@ -1,29 +1,26 @@
 # QRNow
 
-Android-first React Native app for DuitNow QR codes. The legacy iOS project and Swift stub are deferred and unsupported.
+Android-first React Native app for DuitNow QR codes.
 
-## Commands
+## Workflow & Commands
 
-- Install with `bun install --frozen-lockfile`. Use Node 22.13+, 24.3+ or 26+ within a supported React Native engine range.
-- Verify with `bun run check`, `bunx tsc -p tests/tsconfig.json --noEmit` `bun test` and `bun run test:ui`.
-- Capture Android UI screenshots with `bun run test:maestro` on a disposable emulator; see [docs/05_phase_1.md](docs/05_phase_1.md#ui-screenshots-with-maestro).
-- Start Metro with `bun start`. Build from `android/` with `./gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. Gradle runs React Native Codegen for `src/platform/NativeQRTools.ts`. Never edit generated files.
-- Keep the existing application ID, signing identity, encrypted library format and WorkManager class names across upgrades.
+- Install: `bun install --frozen-lockfile` (Node 22.13+, 24.3+ or 26+).
+- Verify (compact output): `bun run verify` (lint, all 3 tsconfigs, `bun test`, UI smoke tests, plus Android unit tests when `android/` changed). Use `--js`, `--native`, or `--all`.
+- Android dev & deploy: `bun run android:dev doctor|build|deploy` — defaults debug builds to one ABI (`x86_64` or device ABI), skips CMake/Ninja automatically on Kotlin-only edits, verifies APK DEX integrity, and installs with `-r` (preserving SQLCipher data). Start Metro with `bun start`.
+- Direct Gradle: debug builds in `android/` auto-scope to `qrnow.debugArchitectures` (override with `-PreactNativeArchitectures=<abi>` or `android/local.properties`); release tasks keep all release ABIs. Gradle runs React Native Codegen for `src/platform/NativeQRTools.ts` — never edit generated files.
+- Maestro UI screenshots (disposable emulator only): `bun run test:maestro [flow ...] [--device <serial>] [--baseline | --compare]`.
+- For step-by-step build, deploy, emulator, WSA, and Maestro E2E workflows, load the `qrnow-testing` skill ([.agents/skills/qrnow-testing/SKILL.md](.agents/skills/qrnow-testing/SKILL.md)).
 
-## UI iteration
+## Guardrails
 
-- Reuse the running WSA test instance or a disposable emulator with test data. Use the debug app and Metro Fast Refresh for JavaScript edits. Rebuild only when native changes require it.
-- Read the affected components and relevant diffs first. Avoid repeated file dumps and show only concise failures from command logs.
-- Capture the affected screens before and after changes with `bun run test:maestro <flow ...>`. Choose from `library`, `recent`, `payees`, `qr-details`, `sharing`, `discovery` and `settings`. The payee, QR details and sharing flows need a payee with multiple reusable test QRs.
-- Before the first edit, capture a known-good local reference with `bun run test:maestro <flow ...> --baseline` if none exists. Keep the same device size, theme, locale and test data. Reuse existing references. Update them only after reviewing intended changes.
-- Run `bun run test:maestro <flow ...> --compare` after edits. Read the summary first. Skip unchanged images. For differences, review `build/maestro-screenshots/latest/contact-sheet.png` and inspect individual PNGs or `latest/diff/` only when needed. A nonzero exit can mean a visual difference or a failed flow. Never refresh references just to make a check pass.
-- Keep routine changes in one thread without subagents. Prefer one long wait over repeated polling and summarize passing checks. Start unrelated tasks in fresh threads when practical.
-- Run the full checks above and `bun run test:maestro` once at the end of UI work. Check which optional screens were captured before claiming coverage.
+- Keep the existing application ID (`dev.amsryq.qrnow`), signing identity, encrypted SQLCipher library format, and WorkManager class names across upgrades.
+- Reuse Metro Fast Refresh for JS/TS edits; rebuild the APK only for Kotlin, Android resource, or native dependency changes.
+- Keep routine changes in one thread without subagents; read affected files first and avoid noisy full-log dumps.
 
 ## Docs
 
 - [Architecture](docs/00_architecture.md)
-- [Android checks](docs/05_phase_1.md)
+- [Android checks & Maestro setup](docs/05_phase_1.md)
 - [DuitNow eligibility](docs/03_duitnow.md)
 - [Discover privacy and URL restrictions](docs/04_discovery.md)
 - [Migration and release gates](docs/06_react_native_migration.md)

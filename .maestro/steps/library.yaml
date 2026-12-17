@@ -24,10 +24,10 @@ name: library
           id: close-sheet
 - tapOn:
     id: add-qr
-- assertVisible:
-    id: close-sheet
-- takeScreenshot: add-qr-sheet
-- tapOn:
-    id: close-sheet
+- assertVisible: "Scan QR"
+- assertVisible: "Choose photo"
 - assertNotVisible:
     id: close-sheet
+- takeScreenshot: add-qr-menu
+- back
+- assertNotVisible: "Choose photo"

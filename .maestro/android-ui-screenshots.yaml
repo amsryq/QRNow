@@ -16,8 +16,15 @@ name: Android UI screenshots
       - runFlow: steps/open-qr.yaml
       - runFlow: steps/qr-details.yaml
       - runFlow: steps/sharing.yaml
-      - tapOn:
-          id: close-sheet
+      - repeat:
+          times: 5
+          while:
+            visible:
+              id: close-sheet
+          commands:
+            - tapOn:
+                id: close-sheet
+            - waitForAnimationToEnd
       - assertNotVisible:
           id: close-sheet
 - runFlow: steps/recent.yaml

@@ -52,6 +52,7 @@ function createTestAdapters(overrides?: {
     },
     system: {
       isMalay: () => false,
+      setMalay: () => {},
       openListingUrl: async () => {},
       setColorScheme: (theme) => {
         colorSchemes.push(theme);

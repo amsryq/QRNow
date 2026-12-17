@@ -17,7 +17,8 @@ import type { Spec } from "../../src/platform/NativeQRTools";
 import { LocalizationProvider } from "../../src/theme/Localization";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import { lightTheme } from "../../src/theme/tokens";
-import { FloatingButton, Label, Tap } from "../../src/ui/primitives/kit";
+import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
+import { Label, Tap } from "../../src/ui/primitives/kit";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { ContactPickerSheet } from "../../src/ui/sheets/ContactPickerSheet";
 import { Editor } from "../../src/ui/sheets/Editor";
@@ -49,11 +50,23 @@ jest.mock("react-native-vision-camera-barcode-scanner", () => ({
 jest.mock("react-native-back-gesture", () => ({
   BackGestureProvider: ({ children }: React.PropsWithChildren) => children,
 }));
-jest.mock("@lodev09/react-native-true-sheet", () =>
-  jest.requireActual<{ TrueSheet: unknown }>(
-    "@lodev09/react-native-true-sheet/mock",
-  ),
-);
+jest.mock("@lodev09/react-native-true-sheet", () => {
+  const actual = jest.requireActual<{
+    TrueSheet: new (
+      props: { onDidDismiss?: () => void },
+    ) => {
+      props: { onDidDismiss?: () => void };
+      dismiss: jest.Mock<Promise<void>, [boolean?]>;
+    };
+  }>("@lodev09/react-native-true-sheet/mock");
+  class MockTrueSheet extends actual.TrueSheet {
+    override dismiss = jest.fn(() => {
+      this.props.onDidDismiss?.();
+      return Promise.resolve();
+    });
+  }
+  return { ...actual, TrueSheet: MockTrueSheet };
+});
 jest.mock("react-native-safe-area-context", () => mockSafeAreaContext);
 
 function deferred<T>() {
@@ -194,6 +207,7 @@ function createPickerAdapters(options?: {
     directory: { search: jest.fn(async () => []) },
     system: {
       isMalay: () => false,
+      setMalay: jest.fn(),
       openListingUrl: jest.fn(async () => undefined),
       setColorScheme: jest.fn(),
       onForeground: () => () => undefined,
@@ -379,14 +393,13 @@ test("photo permission denial keeps Add QR open with notice without mounting Pho
     screen = create(<App adapters={adapters} />);
   });
   try {
-    const add = screen.root.findByType(FloatingButton);
+    const dock = propsOf(
+      screen.root.findByType(MaterialControl),
+      MaterialControl,
+    );
     await act(async () => {
-      invoke(add.props.on);
-    });
-    const choosePhoto = screen.root.findByProps({ label: "Choose photo" });
-    await act(async () => {
-      invoke(choosePhoto.props.on);
-      invoke(choosePhoto.props.on);
+      dock.onAction({ nativeEvent: { action: "photo", key: "" } });
+      dock.onAction({ nativeEvent: { action: "photo", key: "" } });
     });
     expect(listPhotos).not.toHaveBeenCalled();
     expect(screen.root.findAllByType(PhotoPickerSheet)).toHaveLength(0);
@@ -474,7 +487,10 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
     expect(linkPayeeContact).not.toHaveBeenCalled();
 
     await act(async () => {
-      invoke(screen.root.findByProps({ testID: "sheet-back" }).props.on);
+      const closeButtons = screen.root
+        .findAllByType(Tap)
+        .filter((node) => node.props.testID === "close-sheet");
+      invoke(closeButtons.at(-1)?.props.on);
     });
     await act(async () => {
       invoke(screen.root.findByProps({ label: "View payee" }).props.on);
@@ -482,14 +498,24 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
     await act(async () => {
       invoke(screen.root.findByProps({ testID: "edit-payee" }).props.on);
     });
-    const payeeInput = screen.root.findByType(PayeeSheet).findByType(TextInput);
+    const editingPayeeSheet = () => {
+      const sheet = screen.root
+        .findAllByType(PayeeSheet)
+        .find((node) => propsOf(node, PayeeSheet).editing);
+      if (!sheet) {
+        throw new Error("Missing editing PayeeSheet");
+      }
+      return sheet;
+    };
+    const payeeInput = editingPayeeSheet().findByType(TextInput);
     await act(async () => {
       typeText(payeeInput, "Unsaved Payee Rename");
     });
 
     await act(async () => {
       invoke(
-        screen.root.findByProps({ label: "Link phone contact" }).props.on,
+        editingPayeeSheet().findByProps({ label: "Link phone contact" }).props
+          .on,
       );
     });
     const payeePicker = screen.root.findByType(ContactPickerSheet);
@@ -500,14 +526,15 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
           .find((n) => n.props.testID === "close-sheet")?.props.on,
       );
     });
-    expect(
-      screen.root.findByType(PayeeSheet).findByType(TextInput).props.value,
-    ).toBe("Unsaved Payee Rename");
+    expect(editingPayeeSheet().findByType(TextInput).props.value).toBe(
+      "Unsaved Payee Rename",
+    );
     expect(linkPayeeContact).not.toHaveBeenCalled();
 
     await act(async () => {
       invoke(
-        screen.root.findByProps({ label: "Link phone contact" }).props.on,
+        editingPayeeSheet().findByProps({ label: "Link phone contact" }).props
+          .on,
       );
     });
     const payeePicker2 = screen.root.findByType(ContactPickerSheet);
@@ -531,6 +558,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
 test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, handles partial access, and maps contacts", async () => {
   const tools: Spec = {
     isMalay: () => false,
+    setMalay: () => undefined,
     importPhoto: jest
       .fn()
       .mockResolvedValueOnce([cases[0].raw])

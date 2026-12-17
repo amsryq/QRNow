@@ -4,5 +4,5 @@ name: open-qr
 - tapOn:
     id: payee-code
     index: 0
-- assertVisible: "Choose bank app"
+- assertVisible: "Open in your bank app"
 - waitForAnimationToEnd

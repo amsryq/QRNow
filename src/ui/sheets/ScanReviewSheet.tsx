@@ -42,13 +42,35 @@ export function ScanReviewSheet({
       code={code}
       preview={view === "preview"}
       previewName={code.qrName.trim() || messages.sheets.recent.unknown}
+      onOpenPreview={() =>
+        sheets.openSheet({
+          kind: "scan",
+          scanId: event.id,
+          view: "preview",
+        })
+      }
+      onHowItWorks={() => sheets.openSheet({ kind: "howItWorks" })}
+      footer={
+        onDismiss && (
+          <ListGroup>
+            <Action
+              variant="destructive"
+              icon="Trash2"
+              label={messages.sheets.entry.dismissScan}
+              on={onDismiss}
+            />
+          </ListGroup>
+        )
+      }
       handoffTarget={{ qrId: savedMatch?.id, payload: event.payload }}
       onDismiss={onDismiss}
     >
       <ListGroup>
         {!savedMatch && (
           <Action
+            variant="accent"
             icon="Bookmark"
+            chevron
             label={messages.sheets.entry.saveToLibrary}
             on={() => {
               void engine.saveScan(event.id).then((saved) => {
@@ -61,20 +83,17 @@ export function ScanReviewSheet({
         )}
         <Action
           icon="Share2"
+          chevron
           label={messages.sheets.entry.shareQr}
           on={() =>
-            sheets.openSheet({ kind: "scan", scanId: event.id, view: "preview" })
+            sheets.openSheet({
+              kind: "scan",
+              scanId: event.id,
+              view: "preview",
+            })
           }
         />
       </ListGroup>
-      {onDismiss && (
-        <Action
-          variant="destructive"
-          icon="Trash2"
-          label={messages.sheets.entry.dismissScan}
-          on={onDismiss}
-        />
-      )}
     </QrCodeShell>
   );
 }

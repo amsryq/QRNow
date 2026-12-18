@@ -42,6 +42,9 @@ android {
 
 react {
   autolinkLibrariesWithApp()
+  if (providers.gradleProperty("qrnow.bundleDebug").orNull?.toBoolean() == true) {
+    debuggableVariants.set(listOf("debugOptimized"))
+  }
 }
 
 android {

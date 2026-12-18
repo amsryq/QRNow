@@ -1,7 +1,15 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import {
+  closeSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  statSync,
+} from "node:fs";
+import {
+  copyFile,
   mkdir,
   readdir,
   readFile,
@@ -9,7 +17,9 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { createServer as createHttpServer } from "node:http";
+import { createConnection, createServer as createNetServer } from "node:net";
+import { basename, join, resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -23,6 +33,17 @@ const apkPath = join(
   "debug",
   "app-debug.apk",
 );
+const releaseApkPath = join(
+  androidDir,
+  "app",
+  "build",
+  "outputs",
+  "apk",
+  "release",
+  "app-release.apk",
+);
+const tailnetStageDir = join(repoRoot, "dist", "tailnet-apk");
+const tailnetServeStateFile = join(androidDir, "build", "tmp", "tailnet-serve.json");
 const nativeHashFile = join(androidDir, "app", "build", ".qrnow-native-hash");
 const mergedLibsRoot = join(
   androidDir,
@@ -72,9 +93,16 @@ function parseCli(argv) {
     abi: undefined,
     serial: undefined,
     full: false,
+    bundled: false,
     noBuild: false,
     launch: false,
     test: false,
+    serve: false,
+    release: false,
+    stop: false,
+    apk: undefined,
+    path: "/qrnow-dev",
+    port: undefined,
     help: false,
   };
   for (let i = 1; i < argv.length; i++) {
@@ -83,12 +111,20 @@ function parseCli(argv) {
       flags.help = true;
     } else if (arg === "--full") {
       flags.full = true;
+    } else if (arg === "--bundled") {
+      flags.bundled = true;
     } else if (arg === "--no-build") {
       flags.noBuild = true;
     } else if (arg === "--launch") {
       flags.launch = true;
     } else if (arg === "--test") {
       flags.test = true;
+    } else if (arg === "--serve" || arg === "--tailnet") {
+      flags.serve = true;
+    } else if (arg === "--release") {
+      flags.release = true;
+    } else if (arg === "--stop") {
+      flags.stop = true;
     } else if (arg === "--abi" && argv[i + 1]) {
       flags.abi = argv[++i];
     } else if (arg.startsWith("--abi=")) {
@@ -97,6 +133,18 @@ function parseCli(argv) {
       flags.serial = argv[++i];
     } else if (arg.startsWith("--serial=")) {
       flags.serial = arg.slice(9);
+    } else if (arg === "--apk" && argv[i + 1]) {
+      flags.apk = argv[++i];
+    } else if (arg.startsWith("--apk=")) {
+      flags.apk = arg.slice(6);
+    } else if (arg === "--path" && argv[i + 1]) {
+      flags.path = argv[++i];
+    } else if (arg.startsWith("--path=")) {
+      flags.path = arg.slice(7);
+    } else if (arg === "--port" && argv[i + 1]) {
+      flags.port = Number.parseInt(argv[++i], 10);
+    } else if (arg.startsWith("--port=")) {
+      flags.port = Number.parseInt(arg.slice(7), 10);
     } else {
       throw new Error(`Unknown option: ${arg}`);
     }
@@ -111,12 +159,14 @@ function printHelp() {
       "",
       "Commands:",
       "  doctor [--serial <id>]               Show devices, Metro, reverse port, APK and build mode.",
-      "  build  [--abi <abi>] [--serial <id>] [--full] [--test]",
+      "  build  [--abi <abi>] [--serial <id>] [--full] [--bundled] [--serve] [--path </p>] [--test]",
       "                                       Fast Kotlin-only debug build when native inputs unchanged,",
       "                                       full single-ABI CMake build when needed, plus DEX sanity check.",
-      "  deploy [--serial <id>] [--abi <abi>] [--no-build] [--full] [--launch]",
+      "  deploy [--serial <id>] [--abi <abi>] [--no-build] [--full] [--bundled] [--serve] [--launch]",
       "                                       Build (unless --no-build), install -r (preserves data),",
       "                                       ensure adb reverse tcp:8081, check Metro.",
+      "  serve  [--release | --apk <file>] [--path </qrnow-dev>] [--port <n>] [--stop]",
+      "                                       Serve the built APK on Tailscale tailnet and print its URL.",
       "  wsa-wake                             Wake WSA, adb connect 127.0.0.1:58526, reverse 8081.",
       "  wsa-focus                            Bring QRNow WSA window to foreground for ui_dump.",
       "",
@@ -420,7 +470,7 @@ async function resolveTargetDevice(requestedSerial) {
   );
 }
 
-async function runGradleBuild({ abi, skipNative, runTests }) {
+async function runGradleBuild({ abi, skipNative, runTests, bundled }) {
   const started = Date.now();
   const isWin = process.platform === "win32";
   const gradlewPath = join(androidDir, isWin ? "gradlew.bat" : "gradlew");
@@ -435,6 +485,9 @@ async function runGradleBuild({ abi, skipNative, runTests }) {
   ];
   if (skipNative) {
     gradleArgs.push("-Pqrnow.skipNative=true");
+  }
+  if (bundled) {
+    gradleArgs.push("-Pqrnow.bundleDebug=true");
   }
   const env = process.env.CMAKE_BUILD_PARALLEL_LEVEL
     ? process.env
@@ -488,6 +541,7 @@ async function cmdBuild(flags) {
     abi,
     skipNative: nativeCheck.skip,
     runTests: flags.test,
+    bundled: flags.bundled,
   });
   if (res.code !== 0) {
     const cleanErr = stripGradleNoise(`${res.stdout}\n${res.stderr}`);
@@ -527,7 +581,12 @@ async function cmdBuild(flags) {
         { recursive: true, force: true },
       ),
     ]);
-    res = await runGradleBuild({ abi, skipNative: true, runTests: false });
+    res = await runGradleBuild({
+      abi,
+      skipNative: true,
+      runTests: false,
+      bundled: flags.bundled,
+    });
     if (res.code !== 0) {
       process.stderr.write(
         `${stripGradleNoise(`${res.stdout}\n${res.stderr}`)}\n`,
@@ -549,9 +608,13 @@ async function cmdBuild(flags) {
 
   const apkStat = await stat(apkPath);
   const sizeMb = (apkStat.size / (1024 * 1024)).toFixed(1);
+  const modeLabel = flags.bundled ? `${mode}, bundled` : mode;
   process.stdout.write(
-    `OK build (${mode}, abi=${abi}, ${(res.ms / 1000).toFixed(1)}s, ${sizeMb}MB, dex=${dexCheck.dexes.join(",")})\n`,
+    `OK build (${modeLabel}, abi=${abi}, ${(res.ms / 1000).toFixed(1)}s, ${sizeMb}MB, dex=${dexCheck.dexes.join(",")})\n`,
   );
+  if (flags.serve) {
+    await cmdServe(flags);
+  }
   return { abi };
 }
 
@@ -613,6 +676,9 @@ async function cmdDeploy(flags) {
   process.stdout.write(
     `OK deploy -> ${device.serial} (${device.model}, ${deviceAbi}) | reverse:8081=ok | metro=${metroRunning ? "running" : "stopped (run 'bun start')"}\n`,
   );
+  if (flags.serve && flags.noBuild) {
+    await cmdServe(flags);
+  }
 }
 
 async function wakeWsa() {
@@ -772,36 +838,242 @@ async function cmdDoctor(flags) {
   );
 }
 
-try {
-  const { command, flags } = parseCli(process.argv.slice(2));
-  if (!command || flags.help || command === "--help" || command === "-h") {
-    printHelp();
+function runServeWorker(serveDir, port) {
+  const server = createHttpServer((req, res) => {
+    const reqPath = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    const rel = reqPath.replace(/^\/+/, "");
+    if (!rel || rel.includes("..") || rel.includes("/") || rel.includes("\\")) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const target = join(serveDir, rel);
+    try {
+      const info = statSync(target);
+      if (!info.isFile()) {
+        res.writeHead(404);
+        res.end("Not found");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Length": String(info.size),
+        "Content-Type": rel.endsWith(".apk")
+          ? "application/vnd.android.package-archive"
+          : "application/octet-stream",
+      });
+      if (req.method === "HEAD") {
+        res.end();
+        return;
+      }
+      createReadStream(target).pipe(res);
+    } catch {
+      res.writeHead(404);
+      res.end("Not found");
+    }
+  });
+  server.listen(port, "127.0.0.1");
+}
+
+function findFreePort() {
+  return new Promise((resolvePort, rejectPort) => {
+    const srv = createNetServer();
+    srv.unref();
+    srv.once("error", rejectPort);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = typeof addr === "object" && addr ? addr.port : 18_210;
+      srv.close(() => resolvePort(port));
+    });
+  });
+}
+
+async function waitForLocalPort(port, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ready = await new Promise((resolveReady) => {
+      const sock = createConnection({ host: "127.0.0.1", port });
+      sock.once("connect", () => {
+        sock.destroy();
+        resolveReady(true);
+      });
+      sock.once("error", () => {
+        sock.destroy();
+        resolveReady(false);
+      });
+    });
+    if (ready) {
+      return;
+    }
+    await new Promise((r) => {
+      setTimeout(r, 50);
+    });
+  }
+  throw new Error(`Local APK server did not listen on 127.0.0.1:${port} in time.`);
+}
+
+async function stopTrackedServeWorker() {
+  try {
+    const raw = await readFile(tailnetServeStateFile, "utf8");
+    const prev = JSON.parse(raw);
+    if (typeof prev.pid === "number") {
+      try {
+        process.kill(prev.pid);
+      } catch {
+        // Process already exited.
+      }
+    }
+    await rm(tailnetServeStateFile, { force: true });
+    return prev;
+  } catch {
+    return null;
+  }
+}
+
+async function getTailscaleDnsName() {
+  const res = await runCmd("tailscale", ["status", "--json"], {
+    shell: false,
+    timeoutMs: 5000,
+  });
+  if (res.code !== 0) {
+    throw new Error(
+      `tailscale status failed: ${res.stderr.trim() || res.stdout.trim() || "is Tailscale running?"}`,
+    );
+  }
+  const parsed = JSON.parse(res.stdout);
+  const dnsName = parsed?.Self?.DNSName?.replace(/\.$/, "");
+  if (!dnsName) {
+    throw new Error("Could not determine Tailscale DNSName from tailscale status.");
+  }
+  return dnsName;
+}
+
+async function cmdServe(flags) {
+  if (flags.stop) {
+    const prev = await stopTrackedServeWorker();
+    process.stdout.write(
+      prev
+        ? `OK serve stopped (pid=${prev.pid}, port=${prev.port})\n`
+        : "OK serve stopped (no active worker)\n",
+    );
+    return;
+  }
+
+  const sourceApk = flags.apk
+    ? resolve(flags.apk)
+    : flags.release
+      ? releaseApkPath
+      : apkPath;
+  if (!existsSync(sourceApk)) {
+    throw new Error(`APK not found at ${sourceApk}. Build it first.`);
+  }
+
+  const mountPath = flags.path.startsWith("/") ? flags.path : `/${flags.path}`;
+  const cleanMount = mountPath.replace(/\/+$/, "") || "/qrnow-dev";
+  const outName = flags.apk
+    ? basename(sourceApk)
+    : flags.release
+      ? "QRNow-release.apk"
+      : "QRNow-debug.apk";
+
+  await mkdir(tailnetStageDir, { recursive: true });
+  const stagedApk = join(tailnetStageDir, outName);
+  await copyFile(sourceApk, stagedApk);
+
+  await stopTrackedServeWorker();
+  const port =
+    Number.isInteger(flags.port) && flags.port > 0
+      ? flags.port
+      : await findFreePort();
+
+  const child = spawn(
+    process.execPath,
+    [
+      import.meta.filename,
+      "--serve-worker",
+      tailnetStageDir,
+      String(port),
+    ],
+    {
+      cwd: repoRoot,
+      detached: true,
+      windowsHide: true,
+      stdio: "ignore",
+    },
+  );
+  child.unref();
+  await waitForLocalPort(port);
+
+  await mkdir(join(androidDir, "build", "tmp"), { recursive: true });
+  await writeFile(
+    tailnetServeStateFile,
+    JSON.stringify({ pid: child.pid, port, path: cleanMount, file: outName }),
+    "utf8",
+  );
+
+  const tsRes = await runCmd(
+    "tailscale",
+    [
+      "serve",
+      "--bg",
+      "--yes",
+      "--set-path",
+      cleanMount,
+      `http://127.0.0.1:${port}`,
+    ],
+    { shell: false, timeoutMs: 10_000 },
+  );
+  if (tsRes.code !== 0) {
+    throw new Error(
+      `tailscale serve failed: ${tsRes.stderr.trim() || tsRes.stdout.trim()}`,
+    );
+  }
+
+  const dnsName = await getTailscaleDnsName();
+  const info = await stat(stagedApk);
+  const sizeMb = (info.size / (1024 * 1024)).toFixed(1);
+  const url = `https://${dnsName}${cleanMount}/${outName}`;
+  process.stdout.write(
+    `OK serve -> ${url} (${sizeMb}MB, local=127.0.0.1:${port})\n`,
+  );
+}
+
+if (process.argv[2] === "--serve-worker") {
+  runServeWorker(process.argv[3], Number.parseInt(process.argv[4], 10));
+} else {
+  try {
+    const { command, flags } = parseCli(process.argv.slice(2));
+    if (!command || flags.help || command === "--help" || command === "-h") {
+      printHelp();
+      process.exit(0);
+    }
+    switch (command) {
+      case "doctor":
+        await cmdDoctor(flags);
+        break;
+      case "build":
+        await cmdBuild(flags);
+        break;
+      case "deploy":
+        await cmdDeploy(flags);
+        break;
+      case "serve":
+        await cmdServe(flags);
+        break;
+      case "wsa-wake":
+        await wakeWsa();
+        break;
+      case "wsa-focus":
+        await focusWsa();
+        break;
+      default:
+        process.stderr.write(
+          `Unknown command: ${command}\nRun 'bun run android:dev --help'.\n`,
+        );
+        process.exit(1);
+    }
     process.exit(0);
+  } catch (error) {
+    process.stderr.write(`ERROR: ${error.message ?? error}\n`);
+    process.exit(1);
   }
-  switch (command) {
-    case "doctor":
-      await cmdDoctor(flags);
-      break;
-    case "build":
-      await cmdBuild(flags);
-      break;
-    case "deploy":
-      await cmdDeploy(flags);
-      break;
-    case "wsa-wake":
-      await wakeWsa();
-      break;
-    case "wsa-focus":
-      await focusWsa();
-      break;
-    default:
-      process.stderr.write(
-        `Unknown command: ${command}\nRun 'bun run android:dev --help'.\n`,
-      );
-      process.exit(1);
-  }
-  process.exit(0);
-} catch (error) {
-  process.stderr.write(`ERROR: ${error.message ?? error}\n`);
-  process.exit(1);
 }

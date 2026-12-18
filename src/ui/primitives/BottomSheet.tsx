@@ -9,6 +9,10 @@ export const QrSheetAnchor = createContext<
   ((center: number) => void) | undefined
 >(undefined);
 
+export const SheetPortalContext = createContext<
+  ((node: ReactNode) => void) | undefined
+>(undefined);
+
 type Props = {
   sheetId: number;
   animated?: boolean;
@@ -98,6 +102,7 @@ export function BottomSheet({
   const [headerHeight, setHeaderHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const [qrCenter, setQrCenter] = useState<number>();
+  const [portal, setPortal] = useState<ReactNode>(null);
   const ready =
     !centerQr ||
     (headerHeight > 0 && contentHeight > 0 && qrCenter !== undefined);
@@ -168,12 +173,15 @@ export function BottomSheet({
         }}
       >
         <View key={contentKey} style={{ gap: 12 }}>
-          <QrSheetAnchor.Provider value={centerQr ? setQrCenter : undefined}>
-            {children}
-          </QrSheetAnchor.Provider>
+          <SheetPortalContext.Provider value={setPortal}>
+            <QrSheetAnchor.Provider value={centerQr ? setQrCenter : undefined}>
+              {children}
+            </QrSheetAnchor.Provider>
+          </SheetPortalContext.Provider>
         </View>
       </ScrollView>
       {overlay}
+      {portal}
     </TrueSheet>
   );
 }

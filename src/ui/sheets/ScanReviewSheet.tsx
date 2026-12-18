@@ -45,6 +45,7 @@ export function ScanReviewSheet({
       itemId={`scan-${event.id}`}
       code={code}
       preview={view === "preview"}
+      providerOverride={savedMatch?.providerOverride}
       previewName={code.qrName.trim() || messages.sheets.recent.unknown}
       onOpenPreview={() =>
         sheets.openSheet({

@@ -12,11 +12,7 @@ import type {
 } from "./model";
 
 export type SavedFilterGroup =
-  | "All"
-  | "Personal"
-  | "Business"
-  | "Bookmarks"
-  | "Favorites";
+  "All" | "Personal" | "Business" | "Bookmarks" | "Favorites";
 
 export type DiscoverFilterGroup = "All" | InstitutionKind;
 
@@ -28,7 +24,10 @@ export type QrMetadata = {
   readonly cityHint: string | null;
 };
 
-export function inspectQrPayload(payload: string): QrMetadata {
+export function inspectQrPayload(
+  payload: string,
+  override?: string,
+): QrMetadata {
   const result = eligibility(payload);
   const code =
     result.verdict === "eligible" ||
@@ -36,10 +35,11 @@ export function inspectQrPayload(payload: string): QrMetadata {
     result.verdict === "dynamic"
       ? result
       : null;
-  const providerId = code?.providerId ?? null;
+  const selected = findProviderById(override);
+  const providerId = selected?.id ?? code?.providerId ?? null;
   return {
     code,
-    provider: code?.provider ?? null,
+    provider: selected?.name ?? code?.provider ?? null,
     providerId,
     providerInfo: findProviderById(providerId),
     cityHint: code?.cityHint ?? null,
@@ -69,9 +69,7 @@ export function isListingBookmarked(
   items: ReadonlyArray<LibraryItem>,
   listingId: string,
 ): boolean {
-  return items.some(
-    (item) => item.kind === "listing" && item.id === listingId,
-  );
+  return items.some((item) => item.kind === "listing" && item.id === listingId);
 }
 
 export function matchesSavedItem(
@@ -96,6 +94,7 @@ export function matchesSavedItem(
     const payee = payeesById.get(item.payeeId);
     const { code, provider, providerInfo, cityHint } = inspectQrPayload(
       item.payload,
+      item.providerOverride,
     );
     parts = [
       payee ? payeeDisplayName(payee) : undefined,

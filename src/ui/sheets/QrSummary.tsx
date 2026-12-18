@@ -11,6 +11,7 @@ import { useMessages } from "../../theme/Localization";
 import { IconStrip } from "../primitives/IconStrip";
 import { Button, Glyph, Label, Tap, useTheme } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
+import { Tooltip } from "../primitives/Tooltip";
 import { Preview } from "./Preview";
 
 export function QrCodeShell({
@@ -18,9 +19,8 @@ export function QrCodeShell({
   code,
   preview,
   previewName,
-  duplicate = false,
+  providerOverride,
   handoffTarget,
-  beforeBankPicker,
   footer,
   onOpenPreview,
   onHowItWorks,
@@ -30,10 +30,9 @@ export function QrCodeShell({
   readonly itemId: string;
   readonly code: RecognizedQr;
   readonly preview: boolean;
+  readonly providerOverride?: string;
   readonly previewName: string;
-  readonly duplicate?: boolean;
   readonly handoffTarget: { readonly qrId?: string; readonly payload: string };
-  readonly beforeBankPicker?: ReactNode;
   readonly footer?: ReactNode;
   readonly onOpenPreview: () => void;
   readonly onHowItWorks: () => void;
@@ -45,18 +44,14 @@ export function QrCodeShell({
   const { colors: c } = useTheme();
   const { engine, sheets, tell } = useApp();
   const eligible = code.verdict === "eligible";
-  const providerInfo = findProviderById(code.providerId);
+  const providerInfo = findProviderById(providerOverride ?? code.providerId);
 
   if (preview && eligible) {
-    const previewSubtitle = [previewName, providerInfo?.name]
-      .filter(Boolean)
-      .join(" · ");
     return (
       <Preview
         full
         name={previewName}
         provider={providerInfo}
-        subtitle={previewSubtitle}
         raw={code.raw}
         renderQr={engine.renderQr}
         notice={tell}
@@ -66,7 +61,6 @@ export function QrCodeShell({
 
   return (
     <>
-      {duplicate && <Label muted>{messages.sheets.entry.duplicateNote}</Label>}
       {code.amountSen !== null && (
         <Label font="brand">
           {messages.format.amountFromSen(code.amountSen)}
@@ -90,12 +84,14 @@ export function QrCodeShell({
         >
           <Preview
             key={itemId}
+            name={previewName}
             raw={code.raw}
             provider={providerInfo}
             renderQr={engine.renderQr}
             notice={tell}
             onExpand={onOpenPreview}
           />
+          {code.reference && <ReferenceRow reference={code.reference} />}
           <IconStrip
             title={messages.sheets.entry.bankPickerTitle}
             options={BANK_OPTIONS.map((bank) => ({
@@ -164,15 +160,6 @@ export function QrCodeShell({
           )}
         </View>
       )}
-      {beforeBankPicker}
-      {eligible && code.reference && (
-        <Label>
-          {messages.sheets.entry.referenceLabel + "\n" + code.reference}
-        </Label>
-      )}
-      {Boolean(code.sensitivePaths.length) && (
-        <Label>{messages.sheets.entry.sensitiveWarning}</Label>
-      )}
       {eligible ? (
         <>
           {children}
@@ -180,6 +167,9 @@ export function QrCodeShell({
         </>
       ) : (
         <>
+          {code.sensitivePaths.length > 0 && (
+            <Label>{messages.sheets.entry.sensitiveWarning}</Label>
+          )}
           <Label muted>
             {code.verdict === "dynamic"
               ? messages.sheets.entry.dynamicNotice
@@ -201,6 +191,42 @@ export function QrCodeShell({
         </>
       )}
     </>
+  );
+}
+
+function ReferenceRow({ reference }: { readonly reference: string }) {
+  const { entry } = useMessages().sheets;
+  const { colors: c } = useTheme();
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+      }}
+    >
+      <Tooltip
+        text={entry.referenceLabel}
+        accessibilityLabel={entry.referenceValueLabel}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Label muted font="meta">
+            {entry.referenceValueLabel}
+          </Label>
+          <Glyph name="Info" size={14} color={c.secondary} />
+        </View>
+      </Tooltip>
+      <Label
+        grow
+        font="meta"
+        style={{ textAlign: "right", fontVariant: ["tabular-nums"] }}
+      >
+        {reference}
+      </Label>
+    </View>
   );
 }
 
@@ -228,7 +254,15 @@ function InfoRow({
   );
 }
 
-export function QrInfoDetails({ code }: { readonly code: RecognizedQr }) {
+export function QrInfoDetails({
+  code,
+  duplicate,
+  linkedName,
+}: {
+  readonly code: RecognizedQr;
+  readonly duplicate?: boolean;
+  readonly linkedName?: string | null;
+}) {
   const messages = useMessages();
   const entry = messages.sheets.entry;
   const { colors: c } = useTheme();
@@ -256,7 +290,14 @@ export function QrInfoDetails({ code }: { readonly code: RecognizedQr }) {
       </View>
       <InfoRow label={entry.acquirerIdLabel} value={code.acquirer} tabular />
       <InfoRow label={entry.nameInQr} value={code.qrName} />
-      {code.cityHint && <InfoRow label={entry.cityLabel} value={code.cityHint} />}
+      {linkedName && (
+        <Label muted font="meta">
+          {entry.linkedPrefix + linkedName}
+        </Label>
+      )}
+      {code.cityHint && (
+        <InfoRow label={entry.cityLabel} value={code.cityHint} />
+      )}
       {code.category && (
         <InfoRow
           label={entry.categoryLabel}
@@ -268,13 +309,26 @@ export function QrInfoDetails({ code }: { readonly code: RecognizedQr }) {
         />
       )}
       {code.reference && (
-        <InfoRow
-          label={entry.referenceValueLabel}
-          value={code.reference}
-          tabular
-        />
+        <View style={{ gap: 4 }}>
+          <InfoRow
+            label={entry.referenceValueLabel}
+            value={code.reference}
+            tabular
+          />
+          <Label muted font="meta">
+            {entry.referenceLabel}
+          </Label>
+        </View>
       )}
       <InfoRow label={entry.qrTagLabel} value={formatQrTag(code.raw)} tabular />
+      {duplicate && (
+        <Label muted font="meta">
+          {entry.duplicateNote}
+        </Label>
+      )}
+      {code.sensitivePaths.length > 0 && (
+        <Label font="meta">{entry.sensitiveWarning}</Label>
+      )}
     </View>
   );
 }

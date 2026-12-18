@@ -52,13 +52,11 @@ test("discards a late preview after switching to an invalid payload", async () =
 test("shares a card labeled with the assigned payee", async () => {
   jest.useFakeTimers();
   let screen!: ReactTestRenderer;
-  const renderQr = jest.fn(
-    async (): Promise<RenderedQr> => ({
-      uri: "file:///card.png",
-      exportImage: jest.fn(async () => true),
-      release: jest.fn(),
-    }),
-  );
+  const renderQr = jest.fn(async (): Promise<RenderedQr> => ({
+    uri: "file:///card.png",
+    exportImage: jest.fn(async () => true),
+    release: jest.fn(),
+  }));
 
   try {
     await act(async () => {
@@ -75,7 +73,11 @@ test("shares a card labeled with the assigned payee", async () => {
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
-    expect(renderQr).toHaveBeenLastCalledWith(cases[0].raw, "Assigned name");
+    expect(renderQr).toHaveBeenCalledTimes(1);
+    expect(renderQr).toHaveBeenCalledWith(cases[0].raw);
+    expect(
+      screen.root.findAllByProps({ children: "Assigned name" }).length,
+    ).toBeGreaterThan(0);
     expect(screen.root.findByProps({ label: "Share" })).toBeDefined();
     expect(screen.root.findByProps({ label: "Save image" })).toBeDefined();
   } finally {

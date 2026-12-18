@@ -45,6 +45,7 @@ export type SaveQrInput = {
   readonly existingQrId?: string;
   readonly payload: string;
   readonly qrType: QrType;
+  readonly providerOverride?: string;
   readonly name: string;
   readonly payeeId?: string;
   readonly contact?: ContactRecord;
@@ -253,6 +254,7 @@ export function createLibraryEngine(
       id: existing?.id ?? input.existingQrId ?? createId("qr"),
       payload: input.payload,
       qrType: input.qrType,
+      providerOverride: input.providerOverride,
       payee,
       previousPayeeId: existing?.payeeId,
       fromScanId: !existing ? input.fromScanId : undefined,
@@ -555,14 +557,11 @@ export function createLibraryEngine(
       }
     },
 
-    renderQr: async (
-      raw: string,
-      label?: string,
-    ): Promise<RenderedQr | null> => {
+    renderQr: async (raw: string): Promise<RenderedQr | null> => {
       if (eligibility(raw).verdict !== "eligible") {
         return null;
       }
-      return adapters.qrMedia.renderQr(raw, label);
+      return adapters.qrMedia.renderQr(raw);
     },
   };
 }

@@ -13,6 +13,7 @@ import Compass from "../assets/ui/Compass.svg";
 import Plus from "../assets/ui/Plus.svg";
 import X from "../assets/ui/X.svg";
 import ScanLine from "../assets/ui/ScanLine.svg";
+import Info from "../assets/ui/Info.svg";
 import Image from "../assets/ui/Image.svg";
 import Camera from "../assets/ui/Camera.svg";
 import Share2 from "../assets/ui/Share2.svg";
@@ -40,6 +41,7 @@ export const icons = {
   Plus,
   X,
   ScanLine,
+  Info,
   Image,
   Camera,
   Share2,

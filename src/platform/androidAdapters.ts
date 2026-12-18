@@ -157,12 +157,12 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
         }
       },
 
-      renderQr: async (raw, label = "") => {
-        const rendered = await tools.renderCode(raw, label);
+      renderQr: async (raw) => {
+        const rendered = await tools.renderCode(raw);
         return {
           uri: rendered.uri,
-          exportImage: (mode) =>
-            tools.exportImage(rendered.id, mode === "share"),
+          exportImage: (mode, tag) =>
+            tools.exportImage(rendered.id, tag, mode === "share"),
           release: () => {
             tools.releaseImage(rendered.id);
           },

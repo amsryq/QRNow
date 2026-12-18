@@ -11,12 +11,7 @@ import type {
 import type { LibraryRepository, SaveQrCommand } from "../domain/ports";
 
 export type SqlScalar =
-  | string
-  | number
-  | boolean
-  | null
-  | ArrayBuffer
-  | ArrayBufferView;
+  string | number | boolean | null | ArrayBuffer | ArrayBufferView;
 
 export type SqlRow = Record<string, SqlScalar | undefined>;
 
@@ -63,6 +58,10 @@ const SCHEMA = [
     city TEXT,
     position INTEGER NOT NULL DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS qr_provider_overrides (
+    qr_id TEXT PRIMARY KEY NOT NULL REFERENCES qr_entries(id) ON DELETE CASCADE,
+    provider_id TEXT NOT NULL
+  )`,
   "CREATE INDEX IF NOT EXISTS qr_entries_payee_id ON qr_entries(payee_id)",
   "CREATE INDEX IF NOT EXISTS qr_entries_position ON qr_entries(position, id)",
   `CREATE TABLE IF NOT EXISTS scan_history (
@@ -105,16 +104,18 @@ export function createSqliteLibraryRepository(
   return {
     loadSnapshot: (historyLimit = 100) =>
       transaction(async (tx) => {
-        const [theme, payees, items, unhandledRow, history] = await Promise.all([
-          readTheme(tx),
-          readPrivatePayees(tx),
-          readLibraryItems(tx),
-          queryOne(
-            tx,
-            "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
-          ),
-          readScanPage(tx, historyLimit, 0),
-        ]);
+        const [theme, payees, items, unhandledRow, history] = await Promise.all(
+          [
+            readTheme(tx),
+            readPrivatePayees(tx),
+            readLibraryItems(tx),
+            queryOne(
+              tx,
+              "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
+            ),
+            readScanPage(tx, historyLimit, 0),
+          ],
+        );
         return {
           theme,
           payees,
@@ -171,8 +172,7 @@ export function createSqliteLibraryRepository(
         return saved;
       }),
 
-    saveBookmark: (listing) =>
-      transaction((tx) => upsertBookmark(tx, listing)),
+    saveBookmark: (listing) => transaction((tx) => upsertBookmark(tx, listing)),
 
     setFavorite: (itemId, favorite) =>
       transaction(async (tx) => {
@@ -422,7 +422,7 @@ async function syncPayeeQrNames(
 }
 
 const ITEM_SELECT =
-  "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position FROM qr_entries";
+  "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id FROM qr_entries LEFT JOIN qr_provider_overrides ON qr_id = qr_entries.id";
 
 async function readLibraryItems(
   executor: SqlExecutor,
@@ -512,8 +512,20 @@ async function upsertQrEntry(
     null,
     position,
   ]);
+  if (command.providerOverride) {
+    await executor.execute(
+      "INSERT OR REPLACE INTO qr_provider_overrides (qr_id, provider_id) VALUES (?, ?)",
+      [command.id, command.providerOverride],
+    );
+  } else if (existing) {
+    await executor.execute(
+      "DELETE FROM qr_provider_overrides WHERE qr_id = ?",
+      [command.id],
+    );
+  }
   return {
     kind: "qr",
+    providerOverride: command.providerOverride,
     id: command.id,
     payload: command.payload,
     payeeId: command.payee.id,
@@ -646,6 +658,8 @@ function mapLibraryItem(row: SqlRow): LibraryItem {
     id: stringValue(row.id),
     payload: stringValue(row.payload),
     payeeId: stringValue(row.payee_id),
+    providerOverride:
+      typeof row.provider_id === "string" ? row.provider_id : undefined,
     qrType: row.kind === "Business" ? "Business" : "Personal",
     favorite,
     lastUsedAt: row.used === null ? null : numberValue(row.used),

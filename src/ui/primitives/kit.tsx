@@ -72,10 +72,12 @@ export function Label({
 }
 
 export function Tap({
+  pressedOpacity = 0.65,
   on,
   children,
   ...props
 }: Omit<ComponentProps<typeof Pressable>, "onPress"> & {
+  pressedOpacity?: number;
   on: () => void;
 }) {
   return (
@@ -83,7 +85,7 @@ export function Tap({
       {...props}
       style={(state) => [
         typeof props.style === "function" ? props.style(state) : props.style,
-        state.pressed && { opacity: 0.65 },
+        state.pressed && { opacity: pressedOpacity },
       ]}
       onPress={on}
       accessibilityRole={props.accessibilityRole ?? "button"}

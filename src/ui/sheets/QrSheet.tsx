@@ -11,9 +11,11 @@ import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 export function QrSheet({
   qrId,
   view,
+  fromDuplicate,
 }: {
   readonly qrId: string;
   readonly view: QrSheetView;
+  readonly fromDuplicate?: boolean;
 }) {
   const messages = useMessages();
   const { state, engine, sheets, tell } = useApp();
@@ -70,7 +72,17 @@ export function QrSheet({
   }
 
   if (view === "info") {
-    return <QrInfoDetails code={code} />;
+    return (
+      <QrInfoDetails
+        code={code}
+        duplicate={fromDuplicate}
+        linkedName={
+          payee?.lookupKey && payee.cachedName !== payee.manualName
+            ? payee.cachedName
+            : null
+        }
+      />
+    );
   }
 
   if (view === "edit") {
@@ -97,8 +109,8 @@ export function QrSheet({
       itemId={item.id}
       code={code}
       preview={view === "preview"}
+      providerOverride={item.providerOverride}
       previewName={displayName}
-      duplicate={view === "duplicate"}
       onOpenPreview={() =>
         sheets.openSheet({ kind: "qr", qrId: item.id, view: "preview" })
       }
@@ -116,15 +128,6 @@ export function QrSheet({
         </ListGroup>
       }
       handoffTarget={{ qrId: item.id, payload: item.payload }}
-      beforeBankPicker={
-        payee?.lookupKey &&
-        payee.cachedName &&
-        payee.cachedName !== payee.manualName && (
-          <Label muted>
-            {messages.sheets.entry.linkedPrefix + payee.cachedName}
-          </Label>
-        )
-      }
     >
       <Label
         muted

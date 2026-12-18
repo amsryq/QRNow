@@ -6,7 +6,7 @@ import type {
   DiscoverFilterGroup,
   SavedFilterGroup,
 } from "../../domain/library";
-import { findSavedItemById, inspectQrPayload } from "../../domain/library";
+import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
@@ -52,23 +52,8 @@ function resolveSheetHeader(
   readonly subtitle?: string;
 } {
   switch (sheet.kind) {
-    case "qr": {
-      if (sheet.view === "details" || sheet.view === "duplicate") {
-        const item = findSavedItemById(items, sheet.qrId);
-        if (item?.kind === "qr") {
-          const payee = payees.find((p) => p.id === item.payeeId);
-          return {
-            title:
-              sheet.view === "details"
-                ? payee
-                  ? payeeDisplayName(payee)
-                  : messages.sheets.recent.unknown
-                : messages.sheets.titles.duplicate,
-          };
-        }
-      }
+    case "qr":
       return { title: messages.sheets.titles[sheet.view] };
-    }
     case "scan": {
       if (sheet.view === "preview" || sheet.view === "info") {
         return { title: messages.sheets.titles[sheet.view] };
@@ -178,6 +163,7 @@ export function AppSheet({
           >
             <SheetBody
               sheet={entry.sheet}
+              parent={sheets.stack[index - 1]?.sheet}
               closing={entry.closing}
               sort={sort}
               filters={filters}
@@ -191,11 +177,13 @@ export function AppSheet({
 
 function SheetBody({
   sheet,
+  parent,
   closing,
   sort,
   filters,
 }: {
   readonly sheet: ActiveSheet;
+  readonly parent?: ActiveSheet;
   readonly closing: boolean;
   readonly sort: SortConfig;
   readonly filters: SheetFilters;
@@ -244,7 +232,17 @@ function SheetBody({
         <FilterSheet config={filters.saved} />
       );
     case "qr":
-      return <QrSheet qrId={sheet.qrId} view={sheet.view} />;
+      return (
+        <QrSheet
+          qrId={sheet.qrId}
+          view={sheet.view}
+          fromDuplicate={
+            parent?.kind === "qr" &&
+            parent.qrId === sheet.qrId &&
+            parent.view === "duplicate"
+          }
+        />
+      );
     case "scan":
       return <ScanReviewSheet scanId={sheet.scanId} view={sheet.view} />;
     case "listing":

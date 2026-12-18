@@ -24,8 +24,9 @@ export function entryInitials(name: string): string {
 export function formatQrSubtitle(
   payload: string,
   messages: AppMessages,
+  override?: string,
 ): string {
-  const { code, providerInfo } = inspectQrPayload(payload);
+  const { code, providerInfo } = inspectQrPayload(payload, override);
   if (!code) {
     return messages.library.unavailableQr;
   }
@@ -175,7 +176,7 @@ export function presentSavedLibrary({
     (qr, title) => ({
       key: qr.id,
       title,
-      subtitle: formatQrSubtitle(qr.payload, messages),
+      subtitle: formatQrSubtitle(qr.payload, messages, qr.providerOverride),
       avatarText: entryInitials(title),
       trailingIcon: qr.favorite ? "Star" : "ChevronRight",
       trailingAccent: qr.favorite,

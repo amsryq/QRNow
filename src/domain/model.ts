@@ -30,6 +30,7 @@ export type SavedQr = {
   readonly payload: string;
   readonly payeeId: string;
   readonly qrType: QrType;
+  readonly providerOverride?: string;
   readonly favorite: boolean;
   readonly lastUsedAt: number | null;
   readonly position: number;

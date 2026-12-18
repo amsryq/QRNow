@@ -188,3 +188,18 @@ test("dismissScan reports all dismissed duplicates and bookmarks stay out of pay
   expect(snapshot.items).toHaveLength(1);
   expect(snapshot.items[0]?.kind).toBe("listing");
 });
+
+test("bank edits persist and reset without changing the QR payload", async () => {
+  const repo = createSqliteLibraryRepository(createInMemoryConnection());
+  await repo.loadSnapshot();
+  const qr = { id: "one", payload: "original", qrType: "Personal", payee: createPayee("Ali") } as const;
+  await repo.saveQr(qr);
+  await repo.saveQr({ ...qr, providerOverride: "cimb" });
+  expect((await repo.loadSnapshot()).items[0]).toMatchObject({
+    providerOverride: "cimb",
+    payload: "original",
+  });
+  await repo.saveQr(qr);
+  const entry = (await repo.loadSnapshot()).items[0];
+  expect(entry.kind === "qr" && entry.providerOverride).toBeUndefined();
+});

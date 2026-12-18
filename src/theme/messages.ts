@@ -213,10 +213,7 @@ export function createMessages(isMalay: boolean) {
         edit: t("Edit details", "Edit butiran"),
         info: t("QR info", "Maklumat QR"),
         preview: t("Share QR", "Kongsi QR"),
-        howItWorks: t(
-          "How opening your bank works",
-          "Cara membuka bank anda",
-        ),
+        howItWorks: t("How opening your bank works", "Cara membuka bank anda"),
       },
       add: {
         scanCamera: t("Scan QR", "Imbas QR"),
@@ -301,11 +298,7 @@ export function createMessages(isMalay: boolean) {
         groupLabel: (group: string) =>
           isMalay ? (malayGroups.get(group) ?? group) : group,
         typeHeading: t("Type", "Jenis"),
-        savedGroups: [
-          "All",
-          "Favorites",
-          "Bookmarks",
-        ] as const,
+        savedGroups: ["All", "Favorites", "Bookmarks"] as const,
         discoverGroups: ["All", "Masjid", "Surau"] as const,
         stateHeading: t("State", "Negeri"),
         allOption: t("All", "Semua"),
@@ -382,7 +375,13 @@ export function createMessages(isMalay: boolean) {
         removeFavorite: t("Remove from favorites", "Buang daripada kegemaran"),
       },
       editor: {
-        name: t("Name", "Nama"),
+        payee: t("Payee", "Penerima"),
+        bank: t("Bank", "Bank"),
+        detected: t("Use bank from QR", "Gunakan bank daripada QR"),
+        bankHint: t(
+          "Changing the bank label keeps the same payment destination.",
+          "Menukar label bank tidak mengubah destinasi bayaran.",
+        ),
         Personal: t("Personal", "Peribadi"),
         Business: t("Business", "Perniagaan"),
         saveChanges: t("Save changes", "Simpan perubahan"),

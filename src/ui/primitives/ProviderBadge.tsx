@@ -161,7 +161,6 @@ export function ProviderWordmark({
         accessible
         accessibilityLabel={provider.name}
         style={{
-          alignSelf: "flex-start",
           width,
           height: fittedHeight,
         }}

@@ -12,7 +12,15 @@ import { useMessages } from "../../theme/Localization";
 import { space } from "../../theme/tokens";
 import { entryInitials } from "../presenters/libraryView";
 import { TextField } from "../primitives/TextField";
-import { Action, Avatar, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
+import {
+  Button,
+  Avatar,
+  Glyph,
+  Label,
+  Tap,
+  row,
+  useColors,
+} from "../primitives/kit";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 export function ContactPickerSheet({
@@ -192,13 +200,18 @@ export function ContactPickerSheet({
             ) : error ? (
               <>
                 <Label muted>{messages.sheets.payee.contactFailed}</Label>
-                <Action label={pickersCopy.retry} on={retry} />
+                <Button
+                  variant="secondary"
+                  label={pickersCopy.retry}
+                  on={retry}
+                />
               </>
             ) : (
               <>
                 <Label muted>{pickersCopy.contactEmpty}</Label>
                 {query.trim().length > 0 && (
-                  <Action
+                  <Button
+                    variant="secondary"
                     label={pickersCopy.contactClearSearch}
                     on={clearSearch}
                   />

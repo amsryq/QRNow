@@ -1,9 +1,14 @@
 import { createContext, useContext } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import {
+  Animated,
+  useAnimatedValue,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { icons } from "../../theme/icons";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
-import { MaterialControl } from "./MaterialControl";
 import { space, type } from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
 
@@ -148,12 +153,91 @@ export function ListGroup({ children }: { children: ReactNode }) {
   );
 }
 
-export type ActionVariant =
-  | "row"
-  | "primary"
-  | "danger"
-  | "destructive"
-  | "accent";
+type ButtonProps = {
+  label: string;
+  icon?: IconName;
+  variant?: "primary" | "secondary" | "danger" | "ghost";
+  on: () => void;
+  testID?: string;
+  iconOnly?: boolean;
+  expanded?: boolean;
+};
+
+export function Button({
+  label,
+  icon,
+  variant = "primary",
+  on,
+  testID,
+  iconOnly,
+  expanded,
+}: ButtonProps) {
+  const c = useColors();
+  const scale = useAnimatedValue(1);
+  function animate(pressed: boolean) {
+    Animated.timing(scale, {
+      toValue: pressed ? (iconOnly ? 0.92 : 0.97) : 1,
+      duration: pressed ? 80 : 150,
+      useNativeDriver: true,
+    }).start();
+  }
+  const backgroundColor = {
+    primary: c.fill,
+    secondary: c.surface,
+    danger: c.danger,
+    ghost: "transparent",
+  }[variant];
+  const color =
+    variant === "ghost"
+      ? c.secondary
+      : variant === "secondary"
+        ? c.ink
+        : c.onFill;
+  return (
+    <Tap
+      testID={testID}
+      on={on}
+      accessibilityLabel={label}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      onPressIn={() => animate(true)}
+      onPressOut={() => animate(false)}
+    >
+      <Animated.View
+        style={{
+          ...row,
+          justifyContent: "center",
+          gap: 8,
+          minHeight: iconOnly ? 48 : 52,
+          width: iconOnly ? 48 : undefined,
+          paddingHorizontal: iconOnly ? 0 : 12,
+          paddingVertical: iconOnly ? 0 : 12,
+          borderRadius: iconOnly ? 24 : space.corner,
+          backgroundColor,
+          transform: [{ scale }],
+        }}
+      >
+        {icon && <Glyph name={icon} size={20} color={color} />}
+        {!iconOnly && (
+          <Label
+            font="item"
+            color={color}
+            style={{ textAlign: "center", includeFontPadding: false }}
+          >
+            {label}
+          </Label>
+        )}
+      </Animated.View>
+    </Tap>
+  );
+}
+
+export function IconButton(
+  props: Omit<ButtonProps, "iconOnly"> & { icon: IconName },
+) {
+  return <Button variant="ghost" {...props} iconOnly />;
+}
+
+type ListRowVariant = "row" | "destructive" | "accent";
 
 function ToggleSwitch({ value }: { value: boolean }) {
   const { dark, colors: c } = useTheme();
@@ -181,8 +265,8 @@ function ToggleSwitch({ value }: { value: boolean }) {
   );
 }
 
-function resolveActionAppearance(
-  variant: ActionVariant,
+function resolveRowAppearance(
+  variant: ListRowVariant,
   selected: boolean,
   grouped: boolean,
   c: PaletteColors,
@@ -203,7 +287,7 @@ function resolveActionAppearance(
   };
 }
 
-export function Action({
+export function ListRow({
   icon,
   label,
   on,
@@ -216,7 +300,7 @@ export function Action({
   icon?: IconName;
   label: string;
   on: () => void;
-  variant?: ActionVariant;
+  variant?: ListRowVariant;
   selected?: boolean;
   chevron?: boolean;
   checked?: boolean;
@@ -224,16 +308,7 @@ export function Action({
 }) {
   const c = useColors();
   const grouped = useContext(Grouped);
-  if (variant === "primary" || variant === "danger") {
-    return (
-      <MaterialControl
-        model={{ kind: "button", label, icon, danger: variant === "danger" }}
-        onAction={on}
-        style={{ height: 56, marginVertical: grouped ? 0 : 4 }}
-      />
-    );
-  }
-  const appearance = resolveActionAppearance(variant, selected, grouped, c);
+  const appearance = resolveRowAppearance(variant, selected, grouped, c);
   const isSwitch = checked !== undefined;
   return (
     <Tap

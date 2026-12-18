@@ -1,3 +1,5 @@
+import { findProviderById } from "./banks";
+import type { Provider, ProviderId } from "./banks";
 import { eligibility } from "./duitnow";
 import type { RecognizedQr } from "./duitnow";
 import { payeeDisplayName } from "./model";
@@ -21,6 +23,8 @@ export type DiscoverFilterGroup = "All" | InstitutionKind;
 export type QrMetadata = {
   readonly code: RecognizedQr | null;
   readonly provider: string | null;
+  readonly providerId: ProviderId | null;
+  readonly providerInfo: Provider | null;
   readonly cityHint: string | null;
 };
 
@@ -32,9 +36,12 @@ export function inspectQrPayload(payload: string): QrMetadata {
     result.verdict === "dynamic"
       ? result
       : null;
+  const providerId = code?.providerId ?? null;
   return {
     code,
     provider: code?.provider ?? null,
+    providerId,
+    providerInfo: findProviderById(providerId),
     cityHint: code?.cityHint ?? null,
   };
 }
@@ -87,10 +94,14 @@ export function matchesSavedItem(
   let parts: Array<string | null | undefined>;
   if (item.kind === "qr") {
     const payee = payeesById.get(item.payeeId);
-    const { code, provider, cityHint } = inspectQrPayload(item.payload);
+    const { code, provider, providerInfo, cityHint } = inspectQrPayload(
+      item.payload,
+    );
     parts = [
       payee ? payeeDisplayName(payee) : undefined,
       provider,
+      providerInfo?.appName,
+      ...(providerInfo?.aliases ?? []),
       code?.qrName,
       cityHint,
       item.qrType,

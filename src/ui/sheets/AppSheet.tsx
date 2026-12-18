@@ -2,7 +2,6 @@ import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
 import { sheetIdentity } from "../../app/sheetState";
 import type { ActiveSheet } from "../../app/sheetState";
-import { formatQrTag } from "../../domain/duitnow";
 import type {
   DiscoverFilterGroup,
   SavedFilterGroup,
@@ -14,7 +13,7 @@ import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
-import { Action, Label, ListGroup } from "../primitives/kit";
+import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
 import { HowItWorksSheet } from "./HowItWorksSheet";
 import { ListingSheet } from "./ListingSheet";
 import { PayeeSheet } from "./PayeeSheet";
@@ -42,25 +41,16 @@ type SortConfig = {
   readonly setRecent: (recent: boolean) => void;
 };
 
-function formatQrHeaderSubtitle(payload: string): string | undefined {
-  const { code, provider, cityHint } = inspectQrPayload(payload);
-  if (!code) {
-    return undefined;
-  }
-  const eligible = code.verdict === "eligible";
-  const subtitle = [provider, cityHint, eligible && formatQrTag(code.raw)]
-    .filter(Boolean)
-    .join(" · ");
-  return subtitle || undefined;
-}
-
 function resolveSheetHeader(
   sheet: ActiveSheet,
   payees: ReadonlyArray<Payee>,
   history: ReadonlyArray<ScanEvent>,
   items: ReturnType<typeof useApp>["state"]["items"],
   messages: AppMessages,
-): { readonly title: string; readonly subtitle?: string } {
+): {
+  readonly title: string;
+  readonly subtitle?: string;
+} {
   switch (sheet.kind) {
     case "qr": {
       if (sheet.view === "details" || sheet.view === "duplicate") {
@@ -72,17 +62,16 @@ function resolveSheetHeader(
               sheet.view === "details"
                 ? payee
                   ? payeeDisplayName(payee)
-                  : formatQrTag(item.payload)
+                  : messages.sheets.recent.unknown
                 : messages.sheets.titles.duplicate,
-            subtitle: formatQrHeaderSubtitle(item.payload),
           };
         }
       }
       return { title: messages.sheets.titles[sheet.view] };
     }
     case "scan": {
-      if (sheet.view === "preview") {
-        return { title: messages.sheets.titles.preview };
+      if (sheet.view === "preview" || sheet.view === "info") {
+        return { title: messages.sheets.titles[sheet.view] };
       }
       const event = history.find((item) => item.id === sheet.scanId);
       if (!event) {
@@ -97,7 +86,7 @@ function resolveSheetHeader(
             : event.status === "UNHANDLED"
               ? messages.sheets.titles.scan
               : messages.sheets.titles.scanned;
-      return { title, subtitle: formatQrHeaderSubtitle(event.payload) };
+      return { title };
     }
     case "listing":
       return { title: messages.sheets.titles.listing };
@@ -112,16 +101,9 @@ function resolveSheetHeader(
       const count = items.filter(
         (entry) => entry.kind === "qr" && entry.payeeId === payee.id,
       ).length;
-      const subtitle =
-        [
-          payee.lookupKey ? messages.sheets.payee.linkedContact : undefined,
-          count > 0 ? messages.library.qrCount(count) : undefined,
-        ]
-          .filter(Boolean)
-          .join(" · ") || undefined;
       return {
         title: payeeDisplayName(payee),
-        subtitle,
+        subtitle: count > 1 ? messages.library.qrCount(count) : undefined,
       };
     }
     case "scanner":
@@ -170,7 +152,8 @@ export function AppSheet({
                 (item): item is Extract<typeof item, { kind: "qr" }> =>
                   item.id === active.qrId && item.kind === "qr",
               )?.payload
-            : active.kind === "scan" && active.view !== "preview"
+            : active.kind === "scan" &&
+                (active.view === undefined || active.view === "review")
               ? state.history.find((event) => event.id === active.scanId)
                   ?.payload
               : undefined;
@@ -182,6 +165,7 @@ export function AppSheet({
             key={entry.id}
             sheetId={entry.id}
             centerQr={centerQr}
+            initialFraction={active.kind === "recent" ? 0.6 : undefined}
             animated={entry.animated}
             closeLabel={messages.sheets.close}
             overlay={isTop ? <StatusNotice text={message} /> : undefined}
@@ -224,15 +208,15 @@ function SheetBody({
       return closing ? null : <ScannerSheet />;
     case "add":
       return (
-        <ListGroup>
-          <Action
+        <>
+          <Button
             variant="primary"
-            icon="Camera"
+            icon="ScanLine"
             label={messages.sheets.add.scanCamera}
             on={() => sheets.openSheet({ kind: "scanner" })}
           />
-          <Action
-            variant="primary"
+          <Button
+            variant="secondary"
             icon="Image"
             label={messages.sheets.add.choosePhoto}
             on={() => {
@@ -243,7 +227,7 @@ function SheetBody({
               });
             }}
           />
-        </ListGroup>
+        </>
       );
     case "stashes":
       return <Stashes />;
@@ -283,7 +267,7 @@ function SortSheet({ recent, setRecent }: SortConfig) {
   return (
     <ListGroup>
       {options.map((option) => (
-        <Action
+        <ListRow
           key={option.label}
           label={option.label}
           selected={recent === option.recent}
@@ -312,7 +296,7 @@ function FilterSheet<G extends string>({
       <Label font="name">{messages.sheets.filters.typeHeading}</Label>
       <ListGroup>
         {config.groups.map((option) => (
-          <Action
+          <ListRow
             key={option}
             label={messages.sheets.filters.groupLabel(option)}
             selected={config.group === option}
@@ -325,7 +309,7 @@ function FilterSheet<G extends string>({
           <Label font="name">{config.categoryHeading}</Label>
           <ListGroup>
             {["", ...(config.categories ?? [])].map((category) => (
-              <Action
+              <ListRow
                 key={category}
                 label={category || messages.sheets.filters.allOption}
                 selected={config.category === category}
@@ -335,7 +319,7 @@ function FilterSheet<G extends string>({
           </ListGroup>
         </>
       )}
-      <Action
+      <Button
         variant="primary"
         label={messages.sheets.filters.apply}
         on={close}

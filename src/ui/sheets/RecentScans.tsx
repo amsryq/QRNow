@@ -1,25 +1,39 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useApp } from "../../app/AppProvider";
-import { eligibility, formatQrTag } from "../../domain/duitnow";
-import { findSavedQrByPayload } from "../../domain/library";
+import {
+  findSavedQrByPayload,
+  inspectQrPayload,
+} from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Action, Label, ListGroup, Tap, useColors } from "../primitives/kit";
+import {
+  Button,
+  IconButton,
+  Label,
+  row,
+  Tap,
+  useColors,
+} from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
 
 const PAGE_SIZE = 100;
 
 function HistoryRow({
   stashed = false,
   event,
+  expanded,
+  onToggle,
   payees,
   onOpen,
   onSave,
   onDismiss,
 }: {
   readonly stashed?: boolean;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
   readonly event: ScanEvent;
   readonly payees: ReadonlyArray<Payee>;
   readonly onOpen: () => void;
@@ -28,65 +42,92 @@ function HistoryRow({
 }) {
   const messages = useMessages();
   const colors = useColors();
-  const code = eligibility(event.payload);
+  const { code, providerInfo } = inspectQrPayload(event.payload);
   const payee = event.payeeId
     ? payees.find((item) => item.id === event.payeeId)
     : undefined;
-  const name =
-    ("qrName" in code && code.qrName.trim()) || messages.sheets.recent.unknown;
+  const qrName = code?.qrName.trim() || undefined;
   const contact = payee ? payeeDisplayName(payee) : undefined;
   const status = messages.sheets.recent.status[event.status];
+  const eligible = code?.verdict === "eligible";
+  const actionLabelTitle =
+    contact ??
+    providerInfo?.name ??
+    qrName ??
+    messages.sheets.recent.unknown;
 
+  const pending = event.status === "UNHANDLED";
+  const showActions = pending && (stashed || expanded);
   return (
     <View
       style={{
-        paddingHorizontal: 16,
-        backgroundColor:
-          !stashed && event.status === "UNHANDLED"
-            ? colors.selected
-            : colors.surface,
+        paddingHorizontal: 12,
+        backgroundColor: showActions ? colors.surface : colors.paper,
+        borderRadius: showActions ? 16 : 0,
+        borderBottomWidth: showActions ? 0 : StyleSheet.hairlineWidth,
+        borderBottomColor: colors.line,
       }}
     >
-      <Tap on={onOpen} style={{ gap: 6, paddingVertical: 16, minWidth: 0 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Label grow font={stashed ? "name" : "item"}>
-            {name}
-          </Label>
+      <View style={row}>
+        <Tap on={onOpen} style={{ ...row, flex: 1, paddingVertical: 16 }}>
           {!stashed && (
-            <Label
-              font="meta"
-              color={
-                event.status === "UNHANDLED" ? colors.blue : colors.secondary
-              }
-            >
-              {status}
-            </Label>
+            <View
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 4,
+                backgroundColor: pending ? colors.blue : "transparent",
+              }}
+            />
           )}
-        </View>
-        <Label muted font="meta">
-          {[
-            contact !== name && contact,
-            code.verdict === "eligible" && formatQrTag(event.payload),
-            messages.format.timestamp(event.timestamp),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </Label>
-      </Tap>
-      {event.status === "UNHANDLED" && (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            flexWrap: "wrap",
-            justifyContent: "flex-start",
-            gap: 12,
-            paddingBottom: 12,
-          }}
-        >
-          {code.verdict === "eligible" && (
+          <View style={{ flex: 1, gap: 5 }}>
+            {contact ? (
+              <>
+                <Label font={stashed ? "name" : "item"}>{contact}</Label>
+                {providerInfo && (
+                  <ProviderWordmark
+                    provider={providerInfo}
+                    height={18}
+                    maxWidth={140}
+                  />
+                )}
+              </>
+            ) : providerInfo ? (
+              <ProviderWordmark
+                provider={providerInfo}
+                height={22}
+                maxWidth={164}
+              />
+            ) : (
+              <Label font={stashed ? "name" : "item"}>
+                {qrName ?? messages.sheets.recent.unknown}
+              </Label>
+            )}
+            <Label muted font="meta">
+              {[messages.format.timestamp(event.timestamp), !pending && status]
+                .filter(Boolean)
+                .join(" · ")}
+            </Label>
+          </View>
+        </Tap>
+        {!stashed && pending && (
+          <View
+            style={{ transform: [{ rotate: expanded ? "-90deg" : "90deg" }] }}
+          >
+            <IconButton
+              icon="ChevronRight"
+              label={messages.sheets.recent.actions + " · " + actionLabelTitle}
+              expanded={expanded}
+              on={onToggle}
+            />
+          </View>
+        )}
+      </View>
+      {showActions && (
+        <View style={{ ...row, flexWrap: "wrap", paddingBottom: 12 }}>
+          {eligible && (
             <View style={{ flexGrow: 1, minWidth: 160 }}>
-              <Action
+              <Button
                 variant="primary"
                 icon="Bookmark"
                 label={messages.sheets.recent.save}
@@ -94,17 +135,11 @@ function HistoryRow({
               />
             </View>
           )}
-          <Tap
-            style={{
-              paddingHorizontal: 16,
-              minHeight: 48,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
+          <Button
+            variant="ghost"
+            label={messages.sheets.recent.dismiss}
             on={onDismiss}
-          >
-            <Label muted>{messages.sheets.recent.dismiss}</Label>
-          </Tap>
+          />
         </View>
       )}
     </View>
@@ -151,6 +186,13 @@ function ScanList({
 }) {
   const messages = useMessages();
   const { state, engine, sheets } = useApp();
+  const colors = useColors();
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const pending = events.filter((event) => event.status === "UNHANDLED");
+  const [expandedId, setExpandedId] = useState<number | undefined>(
+    pending[0]?.id,
+  );
+  const visible = reviewOnly ? pending : events;
   const {
     loading,
     hasMore: pageHasMore,
@@ -161,11 +203,57 @@ function ScanList({
     <>
       {lead && <Label muted>{lead}</Label>}
       {events.length > 0 && (
-        <ListGroup>
-          {events.map((event) => (
+        <View style={{ gap: 4 }}>
+          {!stashed && (
+            <View
+              style={{
+                ...row,
+                gap: 20,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: colors.line,
+              }}
+            >
+              {[false, true].map((review) => (
+                <Tap
+                  key={String(review)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: review === reviewOnly }}
+                  on={() => setReviewOnly(review)}
+                  style={{
+                    minHeight: 48,
+                    justifyContent: "center",
+                    borderBottomWidth: 2,
+                    borderBottomColor:
+                      review === reviewOnly ? colors.blue : "transparent",
+                  }}
+                >
+                  <Label
+                    font="item"
+                    color={
+                      review === reviewOnly ? colors.blue : colors.secondary
+                    }
+                  >
+                    {review
+                      ? messages.sheets.recent.status.UNHANDLED +
+                        " · " +
+                        state.unhandledScanCount
+                      : messages.sheets.recent.all}
+                  </Label>
+                </Tap>
+              ))}
+            </View>
+          )}
+          {reviewOnly && !state.unhandledScanCount && (
+            <Label muted>{messages.sheets.stashes.done}</Label>
+          )}
+          {visible.map((event) => (
             <HistoryRow
               key={event.id}
               event={event}
+              expanded={event.id === expandedId}
+              onToggle={() =>
+                setExpandedId(event.id === expandedId ? undefined : event.id)
+              }
               payees={state.payees}
               stashed={stashed}
               onOpen={() => {
@@ -197,10 +285,13 @@ function ScanList({
               }}
             />
           ))}
-        </ListGroup>
+        </View>
       )}
-      {(hasMore ?? pageHasMore) && (
-        <Action
+      {(reviewOnly
+        ? pending.length < state.unhandledScanCount && pageHasMore
+        : (hasMore ?? pageHasMore)) && (
+        <Button
+          variant="secondary"
           label={
             loading ? messages.app.working : messages.sheets.recent.loadMore
           }
@@ -257,7 +348,7 @@ export function RecentScans() {
       events={state.history}
       lead={state.history.length ? undefined : messages.sheets.recent.empty}
       footer={
-        <Action
+        <Button
           variant="primary"
           label={messages.sheets.recent.addQr}
           on={() => sheets.openSheet({ kind: "add" })}

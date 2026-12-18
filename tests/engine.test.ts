@@ -113,7 +113,7 @@ test("engine separates invalid QR missing-field notice from missing MAE app noti
     // Attempting to hand off an invalid payload is blocked by domain policy
     const blocked = await engine.handoffToBank(
       { payload: missingFieldCase!.raw },
-      "mae",
+      "maybank",
     );
     expect(blocked).toBe("blocked");
     expect(handedOffPayloads).toHaveLength(0);
@@ -125,7 +125,7 @@ test("engine separates invalid QR missing-field notice from missing MAE app noti
     // Valid eligible payload reaches bank adapter and preserves missing_app notice
     const missingApp = await engine.handoffToBank(
       { payload: cases[0].raw },
-      "mae",
+      "maybank",
     );
     expect(missingApp).toBe("missing_app");
     expect(handedOffPayloads).toEqual([cases[0].raw]);

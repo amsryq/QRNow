@@ -1,15 +1,15 @@
 import { useApp } from "../../app/AppProvider";
 import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
 import { useMessages } from "../../theme/Localization";
-import { Action, Label, ListGroup } from "../primitives/kit";
-import { QrCodeShell } from "./QrSummary";
+import { ListRow, Label, ListGroup } from "../primitives/kit";
+import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
 export function ScanReviewSheet({
   scanId,
   view = "review",
 }: {
   readonly scanId: number;
-  readonly view?: "review" | "preview";
+  readonly view?: "review" | "preview" | "info";
 }) {
   const messages = useMessages();
   const { state, engine, sheets } = useApp();
@@ -22,6 +22,10 @@ export function ScanReviewSheet({
   const { code } = inspectQrPayload(event.payload);
   if (!code) {
     return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
+  }
+
+  if (view === "info") {
+    return <QrInfoDetails code={code} />;
   }
 
   const savedMatch = findSavedQrByPayload(state.items, event.payload);
@@ -53,7 +57,7 @@ export function ScanReviewSheet({
       footer={
         onDismiss && (
           <ListGroup>
-            <Action
+            <ListRow
               variant="destructive"
               icon="Trash2"
               label={messages.sheets.entry.dismissScan}
@@ -67,7 +71,7 @@ export function ScanReviewSheet({
     >
       <ListGroup>
         {!savedMatch && (
-          <Action
+          <ListRow
             variant="accent"
             icon="Bookmark"
             chevron
@@ -81,7 +85,7 @@ export function ScanReviewSheet({
             }}
           />
         )}
-        <Action
+        <ListRow
           icon="Share2"
           chevron
           label={messages.sheets.entry.shareQr}
@@ -90,6 +94,18 @@ export function ScanReviewSheet({
               kind: "scan",
               scanId: event.id,
               view: "preview",
+            })
+          }
+        />
+        <ListRow
+          icon="SlidersHorizontal"
+          chevron
+          label={messages.sheets.entry.qrInfo}
+          on={() =>
+            sheets.openSheet({
+              kind: "scan",
+              scanId: event.id,
+              view: "info",
             })
           }
         />

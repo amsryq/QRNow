@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { useApp } from "../../app/AppProvider";
 import { useMessages } from "../../theme/Localization";
-import { Action, Glyph, Label, useTheme } from "../primitives/kit";
+import { Button, Glyph, Label, useTheme } from "../primitives/kit";
 import type { IconName } from "../primitives/kit";
 
 export function HowItWorksSheet() {
@@ -65,15 +65,11 @@ export function HowItWorksSheet() {
         <View style={{ marginTop: 2 }}>
           <Glyph name="Cloud" size={16} color={dark ? "#F2C265" : "#B07800"} />
         </View>
-        <Label
-          font="meta"
-          color={dark ? "#F7DFAD" : "#6B4A00"}
-          grow
-        >
+        <Label font="meta" color={dark ? "#F7DFAD" : "#6B4A00"} grow>
           {copy.cloudWarning}
         </Label>
       </View>
-      <Action variant="primary" label={copy.gotIt} on={sheets.back} />
+      <Button variant="primary" label={copy.gotIt} on={sheets.back} />
     </>
   );
 }

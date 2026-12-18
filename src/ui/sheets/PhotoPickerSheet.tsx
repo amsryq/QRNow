@@ -11,7 +11,7 @@ import type { ListRenderItemInfo } from "react-native";
 import type { CaptureResult, PhotoAsset, PhotoPage } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
 import { radii } from "../../theme/tokens";
-import { Action, Label, Tap, useColors } from "../primitives/kit";
+import { Button, Label, Tap, useColors } from "../primitives/kit";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 const CANCELLED: CaptureResult = { kind: "cancelled" };
@@ -250,7 +250,11 @@ export function PhotoPickerSheet({
               ) : error ? (
                 <>
                   <Label muted>{messages.sheets.pickers.photoFailed}</Label>
-                  <Action label={messages.sheets.pickers.retry} on={retry} />
+                  <Button
+                    variant="secondary"
+                    label={messages.sheets.pickers.retry}
+                    on={retry}
+                  />
                 </>
               ) : (
                 <Label muted>{messages.sheets.pickers.photoEmpty}</Label>

@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { Camera } from "react-native-vision-camera";
 import cases from "../../docs/qr-cases.json";
 import { ScannerSheet } from "../../src/ui/sheets/ScannerSheet";
-import { Action } from "../../src/ui/primitives/kit";
+import { Button } from "../../src/ui/primitives/kit";
 
 let mockRetry: () => void;
 let mockStartupFailure = false;
@@ -37,7 +37,7 @@ jest.mock("react-native-vision-camera-barcode-scanner", () => ({
 }));
 jest.mock("../../src/ui/primitives/kit", () => ({
   Label: () => null,
-  Action: ({ on }: { on: () => void }) => {
+  Button: ({ on }: { on: () => void }) => {
     mockRetry = on;
     return null;
   },
@@ -56,7 +56,7 @@ test("recovers from a native scanner creation error on retry", async () => {
     await act(async () => {
       screen = create(<ScannerSheet />);
     });
-    const retry = screen.root.findByType(Action);
+    const retry = screen.root.findByType(Button);
     expect(retry.props.label).toBe("Camera unavailable. Try again");
     mockStartupFailure = false;
 

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import cases from "../docs/qr-cases.json";
+import { crc16 } from "../src/domain/duitnow";
 import { parseListingUrl } from "../src/domain/model";
 import type { BookmarkedListing, DirectoryListing } from "../src/domain/model";
 import { createMessages } from "../src/theme/messages";
@@ -79,6 +80,7 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
   expect(presented.rows[0]).toMatchObject({
     key: "q1",
     title: "Kak Long",
+    subtitle: "Unknown",
     avatarText: "KL",
     trailingIcon: "Star",
     trailingAccent: true,
@@ -145,6 +147,41 @@ test("keeps rejection, handoff, and unavailable messages distinct and localized"
     copyEn.handoffNotices.missing_app,
   );
   expect(copyEn.handoffNotices.blocked).toBe(copyEn.qrRejections.format);
+  expect(formatQrSubtitle(cases[0].raw, copyEn)).toBe("Unknown");
+  const tngBody = cases[0].raw.slice(0, -4).replace("0106000000", "0106890053");
+  expect(formatQrSubtitle(tngBody + crc16(tngBody), copyEn)).toBe(
+    "Touch 'n Go eWallet",
+  );
   expect(formatQrSubtitle("invalid", copyEn)).toBe("Unavailable");
   expect(formatQrSubtitle("invalid", copyMs)).toBe("Tidak tersedia");
+});
+
+test("single-QR library rows omit QR tags even when two payees share a name", () => {
+  const firstBody = cases[0].raw.slice(0, -4).replace("0106000000", "0106588734");
+  const secondBody = cases[1].raw.slice(0, -4).replace("0106000000", "0106890053");
+  const firstRaw = firstBody + crc16(firstBody);
+  const secondRaw = secondBody + crc16(secondBody);
+  const payees = [makePayee("p1", "Ali"), makePayee("p2", "Ali")];
+  const items = [
+    makeQr("q1", "p1", firstRaw),
+    makeQr("q2", "p2", secondRaw, { position: 1 }),
+  ];
+
+  const presented = presentSavedLibrary({
+    items,
+    payees,
+    query: "",
+    group: "All",
+    recent: false,
+    messages: copyEn,
+    onOpenQr: () => {},
+    onOpenPayee: () => {},
+    onOpenListing: () => {},
+  });
+
+  expect(presented.rows[0]?.subtitle).toBe("Maybank");
+  expect(presented.rows[1]?.subtitle).toBe("Touch 'n Go eWallet");
+  expect(presented.rows.some((row) => row.subtitle?.includes("QR #"))).toBe(
+    false,
+  );
 });

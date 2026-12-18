@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import type { Permission } from "react-native";
 import { CameraRoll } from "@react-native-camera-roll/camera-roll";
+import { getProvider } from "../domain/banks";
 import type { BankHandoffResult } from "../domain/duitnow";
 import type {
   AppAdapters,
@@ -169,7 +170,7 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
       },
 
       openBankApp: async (bankId, raw) =>
-        bankId === "mae"
+        getProvider(bankId).androidPackage === "com.maybank2u.life"
           ? (BANK_HANDOFF_RESULTS.get(await tools.openMAE(raw)) ??
             "unavailable")
           : "unavailable",

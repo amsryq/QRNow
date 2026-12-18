@@ -1,12 +1,20 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useApp } from "../../app/AppProvider";
-import { formatQrTag } from "../../domain/duitnow";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
+import {
+  Button,
+  ListRow,
+  Glyph,
+  Label,
+  ListGroup,
+  Tap,
+  useColors,
+} from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { TextField } from "../primitives/TextField";
 
 export function PayeeSheet({
@@ -39,6 +47,16 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
     (entry): entry is SavedQr =>
       entry.kind === "qr" && entry.payeeId === payee.id,
   );
+  const inspected = entries.map((entry) => ({
+    entry,
+    meta: inspectQrPayload(entry.payload),
+  }));
+  const providerCounts = new Map<string, number>();
+  for (const { meta } of inspected) {
+    const key = meta.providerId ?? "__unknown__";
+    providerCounts.set(key, (providerCounts.get(key) ?? 0) + 1);
+  }
+  const seenPerProvider = new Map<string, number>();
 
   return (
     <>
@@ -63,31 +81,27 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
             {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
           </Label>
           <ListGroup>
-            {entries.map((entry) => {
-              const provider = inspectQrPayload(entry.payload).provider;
-              const tag = formatQrTag(entry.payload);
-              const typeLabel = messages.sheets.filters.groupLabel(
-                entry.qrType,
-              );
+            {inspected.map(({ entry, meta }) => {
+              const providerInfo = meta.providerInfo;
+              const key = meta.providerId ?? "__unknown__";
+              const ordinal = (seenPerProvider.get(key) ?? 0) + 1;
+              seenPerProvider.set(key, ordinal);
+              const totalForProvider = providerCounts.get(key) ?? 1;
+              const providerName =
+                providerInfo?.name ?? messages.library.unknownProvider;
+              const duplicateLabel =
+                totalForProvider > 1
+                  ? copy.duplicateBankIndex(ordinal)
+                  : undefined;
               const favorite =
                 state.pendingFavoriteId === entry.id
                   ? !entry.favorite
                   : entry.favorite;
-              const secondaryLabel = [
-                provider ? tag : messages.library.unknownProvider,
-                typeLabel,
-              ]
-                .filter(Boolean)
-                .join(" · ");
               return (
                 <Tap
                   key={entry.id}
                   testID="payee-code"
-                  accessibilityLabel={[
-                    provider ?? messages.library.unknownProvider,
-                    tag,
-                    typeLabel,
-                  ]
+                  accessibilityLabel={[providerName, duplicateLabel]
                     .filter(Boolean)
                     .join(", ")}
                   on={() =>
@@ -102,33 +116,22 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                     alignItems: "center",
                     gap: 12,
                     backgroundColor: c.surface,
-                    paddingVertical: 13,
+                    paddingVertical: 14,
                     paddingHorizontal: 14,
                   }}
                 >
-                  <View
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: provider ? c.selected : c.mist,
-                    }}
-                  >
-                    <Glyph
-                      name="ScanLine"
-                      size={19}
-                      color={provider ? c.blue : c.secondary}
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <ProviderWordmark
+                      provider={providerInfo}
+                      height={24}
+                      maxWidth={180}
+                      fallbackLabel={messages.library.unknownProvider}
                     />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Label font="item" style={{ fontWeight: "600" }} lines={1}>
-                      {provider ?? tag}
-                    </Label>
-                    <Label font="meta" muted lines={1}>
-                      {secondaryLabel}
-                    </Label>
+                    {duplicateLabel && (
+                      <Label font="meta" muted lines={1}>
+                        {duplicateLabel}
+                      </Label>
+                    )}
                   </View>
                   <View
                     style={{
@@ -149,7 +152,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
         <Label muted>{copy.empty}</Label>
       )}
       <ListGroup>
-        <Action
+        <ListRow
           testID="edit-payee"
           icon="Pencil"
           chevron
@@ -194,7 +197,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
         <Label muted>{messages.sheets.payee.linkedContact}</Label>
         <Label font="heading">{payeeDisplayName(payee)}</Label>
         <Label muted>{messages.sheets.payee.linkedHint}</Label>
-        <Action
+        <ListRow
           icon="Contact"
           variant="destructive"
           label={messages.sheets.payee.unlinkContact}
@@ -214,7 +217,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
         value={manualName}
         onChangeText={setManualName}
       />
-      <Action
+      <Button
         variant="primary"
         label={messages.sheets.payee.saveName}
         on={() => {
@@ -226,7 +229,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
           void engine.renamePayee(payee.id, nextName);
         }}
       />
-      <Action
+      <ListRow
         icon="Contact"
         label={messages.sheets.payee.linkContact}
         on={() => void linkContact()}

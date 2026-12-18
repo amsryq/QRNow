@@ -3,13 +3,14 @@ import { QrSheetAnchor } from "../primitives/BottomSheet";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useApp } from "../../app/AppProvider";
-import { BANK_OPTIONS } from "../../domain/banks";
+import { BANK_OPTIONS, findProviderById } from "../../domain/banks";
 import { formatQrTag } from "../../domain/duitnow";
 import type { RecognizedQr } from "../../domain/duitnow";
 import { bankIcons } from "../../theme/bankIcons";
 import { useMessages } from "../../theme/Localization";
 import { IconStrip } from "../primitives/IconStrip";
-import { Action, Glyph, Label, Tap, useTheme } from "../primitives/kit";
+import { Button, Glyph, Label, Tap, useTheme } from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { Preview } from "./Preview";
 
 export function QrCodeShell({
@@ -44,16 +45,17 @@ export function QrCodeShell({
   const { colors: c } = useTheme();
   const { engine, sheets, tell } = useApp();
   const eligible = code.verdict === "eligible";
+  const providerInfo = findProviderById(code.providerId);
 
   if (preview && eligible) {
-    const previewSubtitle = [previewName, code.provider, formatQrTag(code.raw)]
+    const previewSubtitle = [previewName, providerInfo?.name]
       .filter(Boolean)
       .join(" · ");
     return (
       <Preview
         full
         name={previewName}
-        qrName={code.qrName}
+        provider={providerInfo}
         subtitle={previewSubtitle}
         raw={code.raw}
         renderQr={engine.renderQr}
@@ -89,7 +91,7 @@ export function QrCodeShell({
           <Preview
             key={itemId}
             raw={code.raw}
-            qrName={code.qrName}
+            provider={providerInfo}
             renderQr={engine.renderQr}
             notice={tell}
             onExpand={onOpenPreview}
@@ -141,15 +143,32 @@ export function QrCodeShell({
             padding: 14,
             backgroundColor: c.surface,
             borderRadius: 18,
-            gap: 3,
+            gap: 8,
           }}
         >
-          <Label font="name">{code.qrName}</Label>
+          <ProviderWordmark
+            provider={providerInfo}
+            height={24}
+            maxWidth={172}
+            fallbackLabel={messages.library.unknownProvider}
+          />
+          {code.reference && (
+            <View style={{ gap: 2 }}>
+              <Label muted font="meta">
+                {messages.sheets.entry.referenceLabel}
+              </Label>
+              <Label style={{ fontVariant: ["tabular-nums"] }}>
+                {code.reference}
+              </Label>
+            </View>
+          )}
         </View>
       )}
       {beforeBankPicker}
-      {code.reference && (
-        <Label>{messages.sheets.entry.referencePrefix + code.reference}</Label>
+      {eligible && code.reference && (
+        <Label>
+          {messages.sheets.entry.referenceLabel + "\n" + code.reference}
+        </Label>
       )}
       {Boolean(code.sensitivePaths.length) && (
         <Label>{messages.sheets.entry.sensitiveWarning}</Label>
@@ -166,14 +185,15 @@ export function QrCodeShell({
               ? messages.sheets.entry.dynamicNotice
               : messages.sheets.entry.fixedNotice}
           </Label>
-          <Action
+          <Button
             variant="primary"
+            icon="ScanLine"
             label={messages.sheets.entry.tryAnotherQr}
             on={() => sheets.openSheet({ kind: "add" })}
           />
           {onDismiss && (
-            <Action
-              variant="danger"
+            <Button
+              variant="secondary"
               label={messages.sheets.entry.dismissScan}
               on={onDismiss}
             />
@@ -181,5 +201,80 @@ export function QrCodeShell({
         </>
       )}
     </>
+  );
+}
+
+function InfoRow({
+  label,
+  value,
+  tabular = false,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly tabular?: boolean;
+}) {
+  return (
+    <View style={{ gap: 2 }}>
+      <Label muted font="meta">
+        {label}
+      </Label>
+      <Label
+        font="item"
+        style={tabular ? { fontVariant: ["tabular-nums"] } : undefined}
+      >
+        {value}
+      </Label>
+    </View>
+  );
+}
+
+export function QrInfoDetails({ code }: { readonly code: RecognizedQr }) {
+  const messages = useMessages();
+  const entry = messages.sheets.entry;
+  const { colors: c } = useTheme();
+  const providerInfo = findProviderById(code.providerId);
+
+  return (
+    <View
+      style={{
+        backgroundColor: c.surface,
+        borderRadius: 18,
+        padding: 16,
+        gap: 14,
+      }}
+    >
+      <View style={{ gap: 4 }}>
+        <Label muted font="meta">
+          {entry.providerLabel}
+        </Label>
+        <ProviderWordmark
+          provider={providerInfo}
+          height={24}
+          maxWidth={172}
+          fallbackLabel={messages.library.unknownProvider}
+        />
+      </View>
+      <InfoRow label={entry.acquirerIdLabel} value={code.acquirer} tabular />
+      <InfoRow label={entry.nameInQr} value={code.qrName} />
+      {code.cityHint && <InfoRow label={entry.cityLabel} value={code.cityHint} />}
+      {code.category && (
+        <InfoRow
+          label={entry.categoryLabel}
+          value={
+            code.category === "0000"
+              ? entry.personalCategory
+              : entry.merchantCategory(code.category)
+          }
+        />
+      )}
+      {code.reference && (
+        <InfoRow
+          label={entry.referenceValueLabel}
+          value={code.reference}
+          tabular
+        />
+      )}
+      <InfoRow label={entry.qrTagLabel} value={formatQrTag(code.raw)} tabular />
+    </View>
   );
 }

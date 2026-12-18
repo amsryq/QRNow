@@ -2,7 +2,7 @@ import { useApp } from "../../app/AppProvider";
 import { isListingBookmarked } from "../../domain/library";
 import type { BookmarkedListing, DirectoryListing } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Action, Label } from "../primitives/kit";
+import { Button, Label } from "../primitives/kit";
 
 export function ListingSheet({
   listing,
@@ -21,14 +21,15 @@ export function ListingSheet({
           .filter(Boolean)
           .join(" · ")}
       </Label>
-      <Action
+      <Button
         variant="primary"
         label={messages.sheets.entry.openListing}
         on={() => {
           void engine.openListingUrl(listing.url);
         }}
       />
-      <Action
+      <Button
+        variant="secondary"
         icon="Bookmark"
         label={
           bookmarked

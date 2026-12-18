@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { TrueSheet } from "@lodev09/react-native-true-sheet";
 import { radii } from "../../theme/tokens";
-import { Glyph, Label, Tap, row, useColors } from "./kit";
+import { IconButton, Label, row, useColors } from "./kit";
 
 export const QrSheetAnchor = createContext<
   ((center: number) => void) | undefined
@@ -13,9 +13,11 @@ type Props = {
   sheetId: number;
   animated?: boolean;
   centerQr?: boolean;
+  initialFraction?: number;
   contentKey?: string;
   title: string;
   subtitle?: string;
+  subtitleNode?: ReactNode;
   closeLabel: string;
   closing: boolean;
   onClose: (id: number) => void;
@@ -27,12 +29,14 @@ type Props = {
 export function SheetHeader({
   title,
   subtitle,
+  subtitleNode,
   closeLabel,
   onClose,
   onHeightChange,
 }: {
   readonly title: string;
   readonly subtitle?: string;
+  readonly subtitleNode?: ReactNode;
   readonly closeLabel: string;
   readonly onClose: () => void;
   readonly onHeightChange?: (height: number) => void;
@@ -52,33 +56,23 @@ export function SheetHeader({
       }}
     >
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Label
-          font="brand"
-          style={{ fontSize: 21, lineHeight: 27 }}
-          lines={2}
-        >
+        <Label font="brand" style={{ fontSize: 21, lineHeight: 27 }} lines={2}>
           {title}
         </Label>
-        {subtitle ? (
+        {subtitleNode ? (
+          <View style={{ marginTop: 2 }}>{subtitleNode}</View>
+        ) : subtitle ? (
           <Label muted font="meta" lines={1}>
             {subtitle}
           </Label>
         ) : null}
       </View>
-      <Tap
+      <IconButton
+        icon="X"
         testID="close-sheet"
         on={onClose}
-        accessibilityLabel={closeLabel}
-        style={{
-          width: 48,
-          height: 48,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: 24,
-        }}
-      >
-        <Glyph name="X" />
-      </Tap>
+        label={closeLabel}
+      />
     </View>
   );
 }
@@ -87,9 +81,11 @@ export function BottomSheet({
   sheetId,
   animated = true,
   centerQr = false,
+  initialFraction,
   contentKey,
   title,
   subtitle,
+  subtitleNode,
   closeLabel,
   closing,
   onClose,
@@ -133,7 +129,13 @@ export function BottomSheet({
       initialDetentIndex={ready ? 0 : -1}
       initialDetentAnimated={animated}
       detents={
-        centerQr ? (openingDetent < 1 ? [openingDetent, 1] : [1]) : ["auto"]
+        initialFraction
+          ? [initialFraction, 1]
+          : centerQr
+            ? openingDetent < 1
+              ? [openingDetent, 1]
+              : [1]
+            : ["auto"]
       }
       grabber
       cornerRadius={radii.sheet}
@@ -146,6 +148,7 @@ export function BottomSheet({
         <SheetHeader
           title={title}
           subtitle={subtitle}
+          subtitleNode={subtitleNode}
           closeLabel={closeLabel}
           onClose={() => onClose(sheetId)}
           onHeightChange={setHeaderHeight}

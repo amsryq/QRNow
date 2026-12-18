@@ -211,6 +211,7 @@ export function createMessages(isMalay: boolean) {
         temporary: t("Temporary QR", "QR sementara"),
         delete: t("Delete QR?", "Padam QR?"),
         edit: t("Edit details", "Edit butiran"),
+        info: t("QR info", "Maklumat QR"),
         preview: t("Share QR", "Kongsi QR"),
         howItWorks: t(
           "How opening your bank works",
@@ -247,6 +248,8 @@ export function createMessages(isMalay: boolean) {
         close: t("Done", "Selesai"),
       },
       recent: {
+        all: t("All scans", "Semua imbasan"),
+        actions: t("Scan actions", "Tindakan imbasan"),
         empty: t(
           "No scans yet. Scanned codes and their status appear here.",
           "Belum ada imbasan. Kod yang diimbas dan statusnya akan dipaparkan di sini.",
@@ -283,6 +286,7 @@ export function createMessages(isMalay: boolean) {
         ),
         qrCodes: t("QR codes", "Kod QR"),
         chooseQr: t("Choose a QR code", "Pilih kod QR"),
+        duplicateBankIndex: (index: number) => `QR ${index}`,
         blankName: t("Enter a payee name", "Masukkan nama penerima"),
         contactFailed: t(
           "Could not open contacts",
@@ -299,10 +303,8 @@ export function createMessages(isMalay: boolean) {
         typeHeading: t("Type", "Jenis"),
         savedGroups: [
           "All",
-          "Personal",
-          "Business",
-          "Bookmarks",
           "Favorites",
+          "Bookmarks",
         ] as const,
         discoverGroups: ["All", "Masjid", "Surau"] as const,
         stateHeading: t("State", "Negeri"),
@@ -328,9 +330,9 @@ export function createMessages(isMalay: boolean) {
           "Padanan tepat. Butiran tersimpan tidak berubah.",
         ),
         nameInQr: t("Name in QR", "Nama dalam kod QR"),
-        referencePrefix: t(
-          "Check this reference before reuse · ",
-          "Semak rujukan ini sebelum digunakan semula � ",
+        referenceLabel: t(
+          "Check this reference before reuse",
+          "Semak rujukan ini sebelum digunakan semula",
         ),
         sensitiveWarning: t(
           "This QR includes private contact information.",
@@ -363,6 +365,16 @@ export function createMessages(isMalay: boolean) {
         ),
         saveToLibrary: t("Save to library", "Simpan ke pustaka"),
         editDetails: t("Edit details", "Edit butiran"),
+        qrInfo: t("QR info", "Maklumat QR"),
+        providerLabel: t("Bank / Provider", "Bank / Penyedia"),
+        acquirerIdLabel: t("Provider ID", "ID Penyedia"),
+        cityLabel: t("City", "Bandar"),
+        qrTagLabel: t("QR tag", "Tag QR"),
+        categoryLabel: t("Category", "Kategori"),
+        personalCategory: t("Personal (P2P)", "Peribadi (P2P)"),
+        merchantCategory: (mcc: string) =>
+          t(`Merchant (${mcc})`, `Peniaga (${mcc})`),
+        referenceValueLabel: t("Reference", "Rujukan"),
         managePayee: t("View payee", "Lihat penerima"),
         shareQr: t("Share QR", "Kongsi QR"),
         dismissScan: t("Dismiss scan", "Tolak imbasan"),

@@ -17,6 +17,7 @@ type Props = {
   contentKey?: string;
   title: string;
   subtitle?: string;
+  subtitleNode?: ReactNode;
   closeLabel: string;
   closing: boolean;
   onClose: (id: number) => void;
@@ -28,12 +29,14 @@ type Props = {
 export function SheetHeader({
   title,
   subtitle,
+  subtitleNode,
   closeLabel,
   onClose,
   onHeightChange,
 }: {
   readonly title: string;
   readonly subtitle?: string;
+  readonly subtitleNode?: ReactNode;
   readonly closeLabel: string;
   readonly onClose: () => void;
   readonly onHeightChange?: (height: number) => void;
@@ -56,7 +59,9 @@ export function SheetHeader({
         <Label font="brand" style={{ fontSize: 21, lineHeight: 27 }} lines={2}>
           {title}
         </Label>
-        {subtitle ? (
+        {subtitleNode ? (
+          <View style={{ marginTop: 2 }}>{subtitleNode}</View>
+        ) : subtitle ? (
           <Label muted font="meta" lines={1}>
             {subtitle}
           </Label>
@@ -80,6 +85,7 @@ export function BottomSheet({
   contentKey,
   title,
   subtitle,
+  subtitleNode,
   closeLabel,
   closing,
   onClose,
@@ -142,6 +148,7 @@ export function BottomSheet({
         <SheetHeader
           title={title}
           subtitle={subtitle}
+          subtitleNode={subtitleNode}
           closeLabel={closeLabel}
           onClose={() => onClose(sheetId)}
           onHeightChange={setHeaderHeight}

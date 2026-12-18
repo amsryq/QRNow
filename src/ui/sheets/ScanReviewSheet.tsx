@@ -2,14 +2,14 @@ import { useApp } from "../../app/AppProvider";
 import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
 import { useMessages } from "../../theme/Localization";
 import { ListRow, Label, ListGroup } from "../primitives/kit";
-import { QrCodeShell } from "./QrSummary";
+import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
 export function ScanReviewSheet({
   scanId,
   view = "review",
 }: {
   readonly scanId: number;
-  readonly view?: "review" | "preview";
+  readonly view?: "review" | "preview" | "info";
 }) {
   const messages = useMessages();
   const { state, engine, sheets } = useApp();
@@ -22,6 +22,10 @@ export function ScanReviewSheet({
   const { code } = inspectQrPayload(event.payload);
   if (!code) {
     return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
+  }
+
+  if (view === "info") {
+    return <QrInfoDetails code={code} />;
   }
 
   const savedMatch = findSavedQrByPayload(state.items, event.payload);
@@ -90,6 +94,18 @@ export function ScanReviewSheet({
               kind: "scan",
               scanId: event.id,
               view: "preview",
+            })
+          }
+        />
+        <ListRow
+          icon="SlidersHorizontal"
+          chevron
+          label={messages.sheets.entry.qrInfo}
+          on={() =>
+            sheets.openSheet({
+              kind: "scan",
+              scanId: event.id,
+              view: "info",
             })
           }
         />

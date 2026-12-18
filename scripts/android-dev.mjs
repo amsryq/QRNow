@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   closeSync,
   createReadStream,
   existsSync,
@@ -839,36 +840,141 @@ async function cmdDoctor(flags) {
 }
 
 function runServeWorker(serveDir, port) {
+  const logDir = join(androidDir, "build", "tmp");
+  const logFile = join(logDir, "tailnet-serve.log");
+  const log = (message) => {
+    try {
+      mkdirSync(logDir, { recursive: true });
+      appendFileSync(logFile, `${new Date().toISOString()} ${message}\n`);
+    } catch {
+      // Logging must never take down the worker.
+    }
+  };
+
+  log(`worker start pid=${process.pid} port=${port} dir=${serveDir}`);
+  process.on("uncaughtException", (error) => {
+    log(`uncaughtException ${error?.stack ?? error}`);
+    process.exit(1);
+  });
+  process.on("unhandledRejection", (reason) => {
+    log(`unhandledRejection ${reason?.stack ?? reason}`);
+  });
+
   const server = createHttpServer((req, res) => {
-    const reqPath = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    const remote = req.socket.remoteAddress ?? "?";
+    log(
+      `req ${remote} ${req.method} ${req.url} range=${req.headers.range ?? "-"} ua=${req.headers["user-agent"] ?? "-"}`,
+    );
+    res.on("finish", () => log(`res ${remote} ${res.statusCode}`));
+    // A dropped mobile connection must never take down the worker.
+    res.on("error", (error) => log(`res error ${remote} ${error?.message ?? error}`));
+    req.on("error", (error) => log(`req error ${remote} ${error?.message ?? error}`));
+
+    let reqPath;
+    try {
+      reqPath = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    } catch {
+      log(`bad path ${remote} ${req.url}`);
+      res.writeHead(400);
+      res.end("Bad request");
+      return;
+    }
     const rel = reqPath.replace(/^\/+/, "");
     if (!rel || rel.includes("..") || rel.includes("/") || rel.includes("\\")) {
+      log(`reject ${remote} ${reqPath}`);
       res.writeHead(404);
       res.end("Not found");
       return;
     }
     const target = join(serveDir, rel);
+    let info;
     try {
-      const info = statSync(target);
-      if (!info.isFile()) {
-        res.writeHead(404);
-        res.end("Not found");
+      info = statSync(target);
+    } catch {
+      log(`missing ${remote} ${rel}`);
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    if (!info.isFile()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { Allow: "GET, HEAD" });
+      res.end("Method not allowed");
+      return;
+    }
+
+    const headers = {
+      "Content-Length": String(info.size),
+      "Content-Type": rel.endsWith(".apk")
+        ? "application/vnd.android.package-archive"
+        : "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${rel.replaceAll(/["\\]/g, "_")}"`,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-store",
+    };
+
+    const rangeHeader =
+      typeof req.headers.range === "string" ? req.headers.range.trim() : "";
+    const rangeMatch = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+    if (rangeMatch && (rangeMatch[1] || rangeMatch[2])) {
+      let start;
+      let end;
+      if (rangeMatch[1]) {
+        start = Number.parseInt(rangeMatch[1], 10);
+        end = rangeMatch[2]
+          ? Number.parseInt(rangeMatch[2], 10)
+          : info.size - 1;
+      } else {
+        const suffix = Number.parseInt(rangeMatch[2], 10);
+        start = Math.max(0, info.size - suffix);
+        end = info.size - 1;
+      }
+      if (
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start < 0 ||
+        end >= info.size ||
+        start > end
+      ) {
+        res.writeHead(416, { "Content-Range": `bytes */${info.size}` });
+        res.end();
         return;
       }
-      res.writeHead(200, {
-        "Content-Length": String(info.size),
-        "Content-Type": rel.endsWith(".apk")
-          ? "application/vnd.android.package-archive"
-          : "application/octet-stream",
+      res.writeHead(206, {
+        ...headers,
+        "Content-Length": String(end - start + 1),
+        "Content-Range": `bytes ${start}-${end}/${info.size}`,
       });
       if (req.method === "HEAD") {
         res.end();
         return;
       }
-      createReadStream(target).pipe(res);
-    } catch {
-      res.writeHead(404);
-      res.end("Not found");
+      const stream = createReadStream(target, { start, end });
+      stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy());
+      stream.pipe(res);
+      return;
+    }
+
+    res.writeHead(200, headers);
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    const stream = createReadStream(target);
+    stream.on("error", () => res.destroy());
+    res.on("close", () => stream.destroy());
+    stream.pipe(res);
+  });
+  server.on("clientError", (_error, socket) => {
+    if (socket.writable) {
+      socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+    } else {
+      socket.destroy();
     }
   });
   server.listen(port, "127.0.0.1");

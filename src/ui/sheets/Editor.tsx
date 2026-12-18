@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
 import type { SaveQrInput } from "../../app/libraryEngine";
-import { formatQrTag } from "../../domain/duitnow";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
-import type { Payee, QrType, SavedQr } from "../../domain/model";
+import type { Payee, SavedQr } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
 import { formatQrSubtitle } from "../presenters/libraryView";
 import { Button, Glyph, Label, Tap, useColors } from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { TextField } from "../primitives/TextField";
 
 export function Editor({
@@ -33,17 +33,15 @@ export function Editor({
   const currentPayee = payees.find((item) => item.id === qr.payeeId);
   const initialName = currentPayee
     ? payeeDisplayName(currentPayee)
-    : formatQrTag(qr.payload);
+    : messages.sheets.recent.unknown;
   const linkedPayee = currentPayee?.lookupKey ? currentPayee : undefined;
 
   const [name, setName] = useState(initialName);
   const [payeeId, setPayeeId] = useState<string | undefined>(qr.payeeId);
   const [contact, setContact] = useState<ContactRecord | undefined>();
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [qrType, setQrType] = useState<QrType>(qr.qrType);
 
-  const { code } = inspectQrPayload(qr.payload);
-  const subtitle = formatQrSubtitle(qr.payload, messages);
+  const { code, providerInfo } = inspectQrPayload(qr.payload);
   const query = name.trim().toLowerCase();
   const matches = payees.filter(
     (item) =>
@@ -69,13 +67,12 @@ export function Editor({
 
   return (
     <>
-      <Label muted>
-        {(code?.qrName ?? initialName) +
-          " · " +
-          subtitle +
-          " · " +
-          formatQrTag(qr.payload)}
-      </Label>
+      <ProviderWordmark
+        provider={providerInfo}
+        height={24}
+        maxWidth={172}
+        fallbackLabel={messages.library.unknownProvider}
+      />
       <Label font="name">{sheets.editor.name}</Label>
       <View style={{ gap: 16 }}>
         {linkedPayee ? (
@@ -120,44 +117,6 @@ export function Editor({
             }
           />
         )}
-        <View
-          style={{
-            flexDirection: "row",
-            backgroundColor: c.surface,
-            borderRadius: 14,
-            padding: 4,
-          }}
-        >
-          {(["Personal", "Business"] as const).map((option) => (
-            <Tap
-              key={option}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: qrType === option }}
-              on={() => {
-                Keyboard.dismiss();
-                setShowSuggestions(false);
-                setQrType(option);
-              }}
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                gap: 6,
-                justifyContent: "center",
-                alignItems: "center",
-                minHeight: 44,
-                borderRadius: 10,
-                backgroundColor: qrType === option ? c.selected : c.surface,
-              }}
-            >
-              {qrType === option && (
-                <Glyph name="Check" size={18} color={c.blue} />
-              )}
-              <Label color={qrType === option ? c.blue : c.ink}>
-                {sheets.editor[option]}
-              </Label>
-            </Tap>
-          ))}
-        </View>
         <Button
           variant="primary"
           label={sheets.editor.saveChanges}
@@ -166,7 +125,7 @@ export function Editor({
             onSave({
               existingQrId: qr.id,
               payload: qr.payload,
-              qrType,
+              qrType: qr.qrType,
               name: value,
               payeeId,
               contact,
@@ -193,9 +152,10 @@ export function Editor({
           >
             {matches.map((candidate) => {
               const label = payeeDisplayName(candidate);
-              const sample = savedQrs.find(
+              const candidateQrs = savedQrs.filter(
                 (item) => item.payeeId === candidate.id,
               );
+              const sample = candidateQrs[0];
               return (
                 <Tap
                   key={candidate.id}
@@ -213,13 +173,15 @@ export function Editor({
                   }}
                 >
                   <Label font="item">{label}</Label>
-                  {sample && (
+                  {candidateQrs.length > 1 ? (
                     <Label font="meta" muted>
-                      {formatQrSubtitle(sample.payload, messages) +
-                        " · " +
-                        formatQrTag(sample.payload)}
+                      {messages.library.qrCount(candidateQrs.length)}
                     </Label>
-                  )}
+                  ) : sample ? (
+                    <Label font="meta" muted>
+                      {formatQrSubtitle(sample.payload, messages)}
+                    </Label>
+                  ) : null}
                 </Tap>
               );
             })}

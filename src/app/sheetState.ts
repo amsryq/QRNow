@@ -6,7 +6,8 @@ export type QrSheetView =
   | "duplicate"
   | "edit"
   | "preview"
-  | "delete";
+  | "delete"
+  | "info";
 
 export type SheetState =
   | { readonly kind: "closed" }
@@ -21,7 +22,7 @@ export type SheetState =
   | {
       readonly kind: "scan";
       readonly scanId: number;
-      readonly view?: "review" | "preview";
+      readonly view?: "review" | "preview" | "info";
     }
   | {
       readonly kind: "listing";

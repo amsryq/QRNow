@@ -2,8 +2,10 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useApp } from "../../app/AppProvider";
-import { eligibility, formatQrTag } from "../../domain/duitnow";
-import { findSavedQrByPayload } from "../../domain/library";
+import {
+  findSavedQrByPayload,
+  inspectQrPayload,
+} from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
@@ -15,6 +17,7 @@ import {
   Tap,
   useColors,
 } from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
 
 const PAGE_SIZE = 100;
 
@@ -39,14 +42,19 @@ function HistoryRow({
 }) {
   const messages = useMessages();
   const colors = useColors();
-  const code = eligibility(event.payload);
+  const { code, providerInfo } = inspectQrPayload(event.payload);
   const payee = event.payeeId
     ? payees.find((item) => item.id === event.payeeId)
     : undefined;
-  const name =
-    ("qrName" in code && code.qrName.trim()) || messages.sheets.recent.unknown;
+  const qrName = code?.qrName.trim() || undefined;
   const contact = payee ? payeeDisplayName(payee) : undefined;
   const status = messages.sheets.recent.status[event.status];
+  const eligible = code?.verdict === "eligible";
+  const actionLabelTitle =
+    contact ??
+    providerInfo?.name ??
+    qrName ??
+    messages.sheets.recent.unknown;
 
   const pending = event.status === "UNHANDLED";
   const showActions = pending && (stashed || expanded);
@@ -73,14 +81,30 @@ function HistoryRow({
             />
           )}
           <View style={{ flex: 1, gap: 5 }}>
-            <Label font={stashed ? "name" : "item"}>{name}</Label>
+            {contact ? (
+              <>
+                <Label font={stashed ? "name" : "item"}>{contact}</Label>
+                {providerInfo && (
+                  <ProviderWordmark
+                    provider={providerInfo}
+                    height={18}
+                    maxWidth={140}
+                  />
+                )}
+              </>
+            ) : providerInfo ? (
+              <ProviderWordmark
+                provider={providerInfo}
+                height={22}
+                maxWidth={164}
+              />
+            ) : (
+              <Label font={stashed ? "name" : "item"}>
+                {qrName ?? messages.sheets.recent.unknown}
+              </Label>
+            )}
             <Label muted font="meta">
-              {[
-                contact !== name && contact,
-                code.verdict === "eligible" && formatQrTag(event.payload),
-                messages.format.timestamp(event.timestamp),
-                !pending && status,
-              ]
+              {[messages.format.timestamp(event.timestamp), !pending && status]
                 .filter(Boolean)
                 .join(" · ")}
             </Label>
@@ -92,7 +116,7 @@ function HistoryRow({
           >
             <IconButton
               icon="ChevronRight"
-              label={messages.sheets.recent.actions + " · " + name}
+              label={messages.sheets.recent.actions + " · " + actionLabelTitle}
               expanded={expanded}
               on={onToggle}
             />
@@ -101,7 +125,7 @@ function HistoryRow({
       </View>
       {showActions && (
         <View style={{ ...row, flexWrap: "wrap", paddingBottom: 12 }}>
-          {code.verdict === "eligible" && (
+          {eligible && (
             <View style={{ flexGrow: 1, minWidth: 160 }}>
               <Button
                 variant="primary"

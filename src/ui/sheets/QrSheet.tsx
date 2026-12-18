@@ -1,13 +1,12 @@
 import { useApp } from "../../app/AppProvider";
 import type { QrSheetView } from "../../app/sheetState";
-import { formatQrTag } from "../../domain/duitnow";
 import { findSavedItemById, inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
 import { Editor } from "./Editor";
-import { QrCodeShell } from "./QrSummary";
+import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
 export function QrSheet({
   qrId,
@@ -27,7 +26,7 @@ export function QrSheet({
   const payee = state.payees.find((candidate) => candidate.id === item.payeeId);
   const displayName = payee
     ? payeeDisplayName(payee)
-    : formatQrTag(item.payload);
+    : messages.sheets.recent.unknown;
   const favorite =
     state.pendingFavoriteId === item.id ? !item.favorite : item.favorite;
   const savedQrs = state.items.filter(
@@ -68,6 +67,10 @@ export function QrSheet({
         />
       </>
     );
+  }
+
+  if (view === "info") {
+    return <QrInfoDetails code={code} />;
   }
 
   if (view === "edit") {
@@ -151,6 +154,14 @@ export function QrSheet({
           label={messages.sheets.entry.shareQr}
           on={() =>
             sheets.openSheet({ kind: "qr", qrId: item.id, view: "preview" })
+          }
+        />
+        <ListRow
+          icon="SlidersHorizontal"
+          chevron
+          label={messages.sheets.entry.qrInfo}
+          on={() =>
+            sheets.openSheet({ kind: "qr", qrId: item.id, view: "info" })
           }
         />
         <ListRow

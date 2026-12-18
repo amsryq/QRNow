@@ -1,16 +1,5 @@
+import { findProviderByAcquirerId } from "../banks";
 import { read } from "./reader";
-
-// PayNet merchant-presented QR acquirer table, 2026-12-14. Partial offline list.
-const providers = new Map(
-  Object.entries({
-    "501664": "Affin Bank",
-    "603346": "Bank Islam",
-    "501854": "CIMB Bank",
-    "588734": "Maybank",
-    "564162": "Public Bank",
-    "564160": "RHB Bank",
-  }),
-);
 
 function sen(text: string | undefined) {
   if (!text || text.length > 13 || !/^\d+(?:\.\d{0,2})?$/.test(text)) {
@@ -55,6 +44,7 @@ export function inspect(raw: string) {
   if (get("82")) {
     flags.push("integrityPresent");
   }
+  const matchedProvider = findProviderByAcquirerId(acquirer);
   const channel = get("62.11");
   return {
     raw,
@@ -68,7 +58,8 @@ export function inspect(raw: string) {
     category: get("52"),
     acquirer,
     qrId,
-    provider: providers.get(acquirer) ?? null,
+    providerId: matchedProvider?.id ?? null,
+    provider: matchedProvider?.name ?? null,
     amountText,
     amountSen,
     deviations,

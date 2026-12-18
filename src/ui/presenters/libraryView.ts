@@ -1,4 +1,3 @@
-import { formatQrTag } from "../../domain/duitnow";
 import { inspectQrPayload, matchesSavedItem } from "../../domain/library";
 import type { SavedFilterGroup } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
@@ -26,11 +25,11 @@ export function formatQrSubtitle(
   payload: string,
   messages: AppMessages,
 ): string {
-  const { code, provider, cityHint } = inspectQrPayload(payload);
+  const { code, providerInfo } = inspectQrPayload(payload);
   if (!code) {
     return messages.library.unavailableQr;
   }
-  return provider ?? cityHint ?? messages.library.unknownProvider;
+  return providerInfo?.name ?? messages.library.unknownProvider;
 }
 
 export function presentDirectoryListingRow(
@@ -86,19 +85,12 @@ export function presentSavedLibrary({
   const payeesById = new Map(payees.map((payee) => [payee.id, payee]));
 
   const qrsByPayee = new Map<string, Array<SavedQr>>();
-  const nameCounts = new Map<string, number>();
   for (const item of items) {
-    let label: string;
     if (item.kind === "qr") {
       const existing = qrsByPayee.get(item.payeeId) ?? [];
       existing.push(item);
       qrsByPayee.set(item.payeeId, existing);
-      const payee = payeesById.get(item.payeeId);
-      label = payee ? payeeDisplayName(payee) : formatQrTag(item.payload);
-    } else {
-      label = item.name;
     }
-    nameCounts.set(label, (nameCounts.get(label) ?? 0) + 1);
   }
 
   function mapGrouped<T>(
@@ -180,25 +172,16 @@ export function presentSavedLibrary({
       ...presentDirectoryListingRow(item, onOpenListing, item.favorite),
       actions: listingActions?.(item),
     }),
-    (qr, title) => {
-      const { code } = inspectQrPayload(qr.payload);
-      const duplicate = (nameCounts.get(title) ?? 0) > 1;
-      return {
-        key: qr.id,
-        title,
-        subtitle: [
-          formatQrSubtitle(qr.payload, messages),
-          duplicate && code ? formatQrTag(code.raw) : undefined,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        avatarText: entryInitials(title),
-        trailingIcon: qr.favorite ? "Star" : "ChevronRight",
-        trailingAccent: qr.favorite,
-        actions: qrActions?.(qr),
-        onPress: () => onOpenQr(qr.id),
-      };
-    },
+    (qr, title) => ({
+      key: qr.id,
+      title,
+      subtitle: formatQrSubtitle(qr.payload, messages),
+      avatarText: entryInitials(title),
+      trailingIcon: qr.favorite ? "Star" : "ChevronRight",
+      trailingAccent: qr.favorite,
+      actions: qrActions?.(qr),
+      onPress: () => onOpenQr(qr.id),
+    }),
     (payeeId, count, title) => ({
       key: payeeId,
       testID: "multi-qr-payee",

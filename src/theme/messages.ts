@@ -234,6 +234,9 @@ export function createMessages(isMalay: boolean) {
         contactSearch: t("Search contacts", "Cari kenalan"),
         contactClearSearch: t("Clear search", "Kosongkan carian"),
         contactEmpty: t("No contacts found", "Tiada kenalan ditemui"),
+        bankTitle: t("Choose bank", "Pilih bank"),
+        bankSearch: t("Search banks", "Cari bank"),
+        bankEmpty: t("No banks found", "Tiada bank ditemui"),
       },
       stashes: {
         subtitle: t(

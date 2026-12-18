@@ -1,10 +1,28 @@
-import { TextInput } from "react-native";
+import { TextInput, View } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
 import cases from "../../docs/qr-cases.json";
 import { Tap } from "../../src/ui/primitives/kit";
+import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
+import { BankPickerSheet } from "../../src/ui/sheets/BankPickerSheet";
 import { Editor } from "../../src/ui/sheets/Editor";
 import { makePayee, makeQr } from "../factories";
+
+jest.mock("@lodev09/react-native-true-sheet", () => {
+  const actual = jest.requireActual<{
+    TrueSheet: new (props: { onDidDismiss?: () => void }) => {
+      props: { onDidDismiss?: () => void };
+      dismiss: jest.Mock<Promise<void>, [boolean?]>;
+    };
+  }>("@lodev09/react-native-true-sheet/mock");
+  class MockTrueSheet extends actual.TrueSheet {
+    override dismiss = jest.fn(() => {
+      this.props.onDidDismiss?.();
+      return Promise.resolve();
+    });
+  }
+  return { ...actual, TrueSheet: MockTrueSheet };
+});
 
 function isHandler(value: unknown): value is (name?: string) => void {
   return typeof value === "function";
@@ -52,13 +70,28 @@ test("only an explicit choice links an existing name, and typing clears the choi
       press(screen.root.findByProps({ label: "Save changes" }).props.on);
     expect(input.props.value).toBe("Test");
     expect(input.props.accessibilityLabel).toBe("Payee");
+    expect(screen.root.findAllByType(BankPickerSheet)).toHaveLength(0);
     await act(async () => {
       press(screen.root.findByProps({ accessibilityLabel: "Bank, Unknown" }).props.on);
     });
-    const cimb = screen.root.findAllByType(Tap).find(
-      (tap) => tap.findAllByProps({ children: "CIMB Bank" }).length > 0,
-    );
-    await act(async () => press(cimb?.props.on));
+    const bankSheet = screen.root.findByType(BankPickerSheet);
+    const searchInput = bankSheet.findByProps({
+      accessibilityLabel: "Search banks",
+    });
+    const searchBanks: unknown = searchInput.props.onChangeText;
+    if (!isHandler(searchBanks)) {
+      throw new Error("Missing bank search handler");
+    }
+    await act(async () => {
+      searchBanks("cimb");
+    });
+    const cimb = bankSheet.findByProps({ testID: "bank-option-cimb" });
+    await act(async () => press(cimb.props.on));
+    expect(screen.root.findAllByType(BankPickerSheet)).toHaveLength(0);
+    const wordmarkView = screen.root
+      .findByType(ProviderWordmark)
+      .findByType(View);
+    expect(wordmarkView.props.style).not.toHaveProperty("alignSelf");
     await act(async () => commit());
     expect(onSave).toHaveBeenLastCalledWith(
       expect.objectContaining({

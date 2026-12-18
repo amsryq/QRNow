@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
 import type { SaveQrInput } from "../../app/libraryEngine";
-import { PROVIDERS, findProviderById } from "../../domain/banks";
+import { findProviderById } from "../../domain/banks";
 import { radii } from "../../theme/tokens";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
@@ -12,6 +12,7 @@ import { formatQrSubtitle } from "../presenters/libraryView";
 import { Button, Glyph, Label, Tap, useColors } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { TextField } from "../primitives/TextField";
+import { BankPickerSheet } from "./BankPickerSheet";
 
 export function Editor({
   qr,
@@ -45,7 +46,7 @@ export function Editor({
 
   const { code, providerInfo } = inspectQrPayload(qr.payload);
   const [bank, setBank] = useState(qr.providerOverride);
-  const [open, setOpen] = useState(false);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const selected = findProviderById(bank) ?? providerInfo;
   const query = name.trim().toLowerCase();
   const matches = payees.filter(
@@ -83,7 +84,7 @@ export function Editor({
           on={() => {
             Keyboard.dismiss();
             setShowSuggestions(false);
-            setOpen(!open);
+            setBankPickerOpen(true);
           }}
           style={{
             flexDirection: "row",
@@ -93,7 +94,7 @@ export function Editor({
             height: 50,
             backgroundColor: c.mist,
             borderRadius: radii.field,
-            borderColor: open ? c.blue : c.line,
+            borderColor: c.line,
             borderWidth: 1,
           }}
         >
@@ -103,50 +104,9 @@ export function Editor({
             maxWidth={180}
             fallbackLabel={messages.library.unknownProvider}
           />
-          <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
-            <Glyph name="ChevronRight" color={c.secondary} size={18} />
-          </View>
+          <Glyph name="ChevronRight" color={c.secondary} size={18} />
         </Tap>
-        {open && (
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            style={{
-              maxHeight: 220,
-              backgroundColor: c.mist,
-              borderRadius: radii.field,
-            }}
-          >
-            <Tap
-              style={{ padding: 14 }}
-              on={() => {
-                setBank(undefined);
-                setOpen(false);
-              }}
-            >
-              <Label>{sheets.editor.detected}</Label>
-            </Tap>
-            {PROVIDERS.map((provider) => (
-              <Tap
-                key={provider.id}
-                style={{
-                  padding: 14,
-                  backgroundColor:
-                    selected?.id === provider.id ? c.surface : c.mist,
-                }}
-                on={() => {
-                  setBank(
-                    provider.id === providerInfo?.id ? undefined : provider.id,
-                  );
-                  setOpen(false);
-                }}
-              >
-                <Label>{provider.name}</Label>
-              </Tap>
-            ))}
-          </ScrollView>
-        )}
-        {(bank || open) && (
+        {bank && (
           <Label muted font="meta">
             {sheets.editor.bankHint}
           </Label>
@@ -170,7 +130,7 @@ export function Editor({
               borderColor: showSuggestions ? c.blue : c.line,
             }}
             onFocus={() => {
-              setOpen(false);
+              setBankPickerOpen(false);
               setShowSuggestions(true);
             }}
             onBlur={() => setShowSuggestions(false)}
@@ -275,6 +235,18 @@ export function Editor({
           </ScrollView>
         )}
       </View>
+      {bankPickerOpen && (
+        <BankPickerSheet
+          selectedProviderId={bank}
+          detectedProvider={providerInfo}
+          onSettle={(result) => {
+            setBankPickerOpen(false);
+            if (result.kind === "picked") {
+              setBank(result.providerId);
+            }
+          }}
+        />
+      )}
     </>
   );
 }

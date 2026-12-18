@@ -22,6 +22,7 @@ import {
 } from "../../src/ui/primitives/kit";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
+import { Preview } from "../../src/ui/sheets/Preview";
 import { QrSheet } from "../../src/ui/sheets/QrSheet";
 import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
 import { ScanReviewSheet } from "../../src/ui/sheets/ScanReviewSheet";
@@ -757,6 +758,33 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
         ?.id,
     ).toBe("tng");
     expect(rows[2].findAllByType(Label)).toHaveLength(0);
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
+test("QrSheet renders the name inside the QR on the DuitNow card rather than the payee name", async () => {
+  const payee = makePayee("p1", "Custom Payee Name");
+  const item = makeQr("q1", payee.id, cases[0].raw);
+  const { adapters } = createFakeAdapters({
+    items: [item],
+    payees: [payee],
+  });
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={adapters} />);
+  });
+  try {
+    const library = propsOf(
+      screen.root.findByType(LibraryScreen),
+      LibraryScreen,
+    );
+    await act(async () => {
+      library.list.items[0]?.onPress();
+    });
+    const preview = propsOf(screen.root.findByType(Preview), Preview);
+    expect(preview.name).toBe(cases[0].qrName);
+    expect(preview.name).not.toBe("Custom Payee Name");
   } finally {
     await act(async () => screen.unmount());
   }

@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../../app/AppProvider";
 import type { ThemePreference } from "../../domain/model";
 import { useLanguage, useMessages } from "../../theme/Localization";
-import { Action, Label, ListGroup, useColors } from "../primitives/kit";
+import { ListRow, Label, ListGroup, useColors } from "../primitives/kit";
 import type { IconName } from "../primitives/kit";
 
 const THEME_OPTIONS: ReadonlyArray<{
@@ -43,7 +43,7 @@ export function SettingsScreen() {
         <Label font="heading">{messages.settings.appearance}</Label>
         <ListGroup>
           {THEME_OPTIONS.map((option) => (
-            <Action
+            <ListRow
               key={option.value}
               label={messages.settings.themes[option.value]}
               icon={option.icon}
@@ -58,12 +58,12 @@ export function SettingsScreen() {
           {messages.settings.language}
         </Label>
         <ListGroup>
-          <Action
+          <ListRow
             label="English"
             selected={!isMalay}
             on={() => setMalay?.(false)}
           />
-          <Action
+          <ListRow
             label="Bahasa Melayu"
             selected={isMalay}
             on={() => setMalay?.(true)}
@@ -73,7 +73,7 @@ export function SettingsScreen() {
           {messages.settings.temporary}
         </Label>
         <Label muted>{messages.settings.copyHint}</Label>
-        <Action
+        <ListRow
           variant="destructive"
           icon="Trash2"
           label={messages.settings.removeCopy}

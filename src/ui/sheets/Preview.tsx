@@ -3,7 +3,7 @@ import { useRenderedQr } from "../../app/useRenderedQr";
 import DuitNowQrLogo from "../../assets/ui/DuitNowQrLogo.svg";
 import type { RenderedQr } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
-import { Action, Glyph, Label, Tap } from "../primitives/kit";
+import { Button, Glyph, Label, Tap } from "../primitives/kit";
 
 const DUITNOW_PINK = "#ED2E67";
 
@@ -152,7 +152,10 @@ export function Preview({
   readonly name?: string;
   readonly qrName?: string;
   readonly subtitle?: string;
-  readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr | null>;
+  readonly renderQr: (
+    raw: string,
+    label?: string,
+  ) => Promise<RenderedQr | null>;
   readonly notice: (message: string) => void;
   readonly onExpand?: () => void;
 }) {
@@ -209,16 +212,17 @@ export function Preview({
         </Label>
       )}
       {full && exportRendered && (
-        <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Action
+            <Button
+              variant="secondary"
               icon="Download"
               label={messages.sheets.preview.saveImage}
               on={() => send("save")}
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Action
+            <Button
               variant="primary"
               icon="Share2"
               label={messages.sheets.preview.share}

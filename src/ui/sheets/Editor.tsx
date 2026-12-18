@@ -8,7 +8,7 @@ import type { Payee, QrType, SavedQr } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
 import { formatQrSubtitle } from "../presenters/libraryView";
-import { Action, Glyph, Label, Tap, useColors } from "../primitives/kit";
+import { Button, Glyph, Label, Tap, useColors } from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
 
 export function Editor({
@@ -158,7 +158,7 @@ export function Editor({
             </Tap>
           ))}
         </View>
-        <Action
+        <Button
           variant="primary"
           label={sheets.editor.saveChanges}
           on={() => {

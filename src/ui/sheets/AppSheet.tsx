@@ -14,7 +14,7 @@ import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
-import { Action, Label, ListGroup } from "../primitives/kit";
+import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
 import { HowItWorksSheet } from "./HowItWorksSheet";
 import { ListingSheet } from "./ListingSheet";
 import { PayeeSheet } from "./PayeeSheet";
@@ -182,6 +182,7 @@ export function AppSheet({
             key={entry.id}
             sheetId={entry.id}
             centerQr={centerQr}
+            initialFraction={active.kind === "recent" ? 0.6 : undefined}
             animated={entry.animated}
             closeLabel={messages.sheets.close}
             overlay={isTop ? <StatusNotice text={message} /> : undefined}
@@ -224,15 +225,15 @@ function SheetBody({
       return closing ? null : <ScannerSheet />;
     case "add":
       return (
-        <ListGroup>
-          <Action
+        <>
+          <Button
             variant="primary"
-            icon="Camera"
+            icon="ScanLine"
             label={messages.sheets.add.scanCamera}
             on={() => sheets.openSheet({ kind: "scanner" })}
           />
-          <Action
-            variant="primary"
+          <Button
+            variant="secondary"
             icon="Image"
             label={messages.sheets.add.choosePhoto}
             on={() => {
@@ -243,7 +244,7 @@ function SheetBody({
               });
             }}
           />
-        </ListGroup>
+        </>
       );
     case "stashes":
       return <Stashes />;
@@ -283,7 +284,7 @@ function SortSheet({ recent, setRecent }: SortConfig) {
   return (
     <ListGroup>
       {options.map((option) => (
-        <Action
+        <ListRow
           key={option.label}
           label={option.label}
           selected={recent === option.recent}
@@ -312,7 +313,7 @@ function FilterSheet<G extends string>({
       <Label font="name">{messages.sheets.filters.typeHeading}</Label>
       <ListGroup>
         {config.groups.map((option) => (
-          <Action
+          <ListRow
             key={option}
             label={messages.sheets.filters.groupLabel(option)}
             selected={config.group === option}
@@ -325,7 +326,7 @@ function FilterSheet<G extends string>({
           <Label font="name">{config.categoryHeading}</Label>
           <ListGroup>
             {["", ...(config.categories ?? [])].map((category) => (
-              <Action
+              <ListRow
                 key={category}
                 label={category || messages.sheets.filters.allOption}
                 selected={config.category === category}
@@ -335,7 +336,7 @@ function FilterSheet<G extends string>({
           </ListGroup>
         </>
       )}
-      <Action
+      <Button
         variant="primary"
         label={messages.sheets.filters.apply}
         on={close}

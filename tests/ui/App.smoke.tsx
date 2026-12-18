@@ -9,7 +9,8 @@ import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
 import { BottomSheet } from "../../src/ui/primitives/BottomSheet";
 import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
 import {
-  Action,
+  Button,
+  ListRow,
   Glyph,
   Label,
   ListGroup,
@@ -36,9 +37,7 @@ jest.mock("react-native-back-gesture", () => ({
 }));
 jest.mock("@lodev09/react-native-true-sheet", () => {
   const actual = jest.requireActual<{
-    TrueSheet: new (
-      props: { onDidDismiss?: () => void },
-    ) => {
+    TrueSheet: new (props: { onDidDismiss?: () => void }) => {
       props: { onDidDismiss?: () => void };
       dismiss: jest.Mock<Promise<void>, [boolean?]>;
     };
@@ -275,8 +274,8 @@ test.each([0, 1])(
         .map((node) => propsOf(node, Label).children);
       expect(
         stashes
-          .findAllByType(Action)
-          .filter((node) => propsOf(node, Action).label === "Save to library"),
+          .findAllByType(Button)
+          .filter((node) => propsOf(node, Button).label === "Save to library"),
       ).toHaveLength(2);
       expect(labels).not.toContain("Saved");
       expect(labels).not.toContain("Dismissed");
@@ -371,8 +370,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
         "wallet",
       );
       const favAction = screen.root
-        .findAllByType(Action)
-        .map((node) => propsOf(node, Action))
+        .findAllByType(ListRow)
+        .map((node) => propsOf(node, ListRow))
         .find((item) => item.label === "Favorite");
       expect(favAction?.checked).toBe(true);
       const expandTap = propsOf(
@@ -419,7 +418,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(howLabels).toContain("We clean up");
       const gotItAction = propsOf(
         screen.root.findByProps({ label: "Got it" }),
-        Action,
+        Button,
       );
       await act(async () => {
         gotItAction.on();
@@ -464,6 +463,44 @@ test("a native row menu targets its QR by key and asks before deleting", async (
   }
 });
 
+test("recent scans opens partially and expands only one pending scan at a time", async () => {
+  const { adapters } = createFakeAdapters({ getPendingCount: () => 2 });
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={adapters} />);
+  });
+  try {
+    await act(async () => {
+      propsOf(
+        screen.root.findByType(LibraryScreen),
+        LibraryScreen,
+      ).headerActions.onOpenRecent();
+    });
+    const recent = screen.root.findByType(RecentScans);
+    const sheet = screen.root
+      .findAllByType(BottomSheet)
+      .find((node) => node.findAllByType(RecentScans).length > 0);
+    expect(sheet?.props.initialFraction).toBe(0.6);
+    const toggles = () =>
+      recent
+        .findAllByType(Button)
+        .map((node) => propsOf(node, Button))
+        .filter((button) => button.expanded !== undefined);
+    expect(toggles().map((button) => button.expanded)).toEqual([true, false]);
+    await act(async () => toggles()[1].on());
+    expect(toggles().map((button) => button.expanded)).toEqual([false, true]);
+    expect(
+      recent
+        .findAllByType(Button)
+        .filter((node) => node.props.label === "Save to library"),
+    ).toHaveLength(1);
+    await act(async () => toggles()[1].on());
+    expect(toggles().map((button) => button.expanded)).toEqual([false, false]);
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
 test("recent scan sheet renders DuitNow card, bank strip, and actions", async () => {
   const { adapters } = createFakeAdapters({ getPendingCount: () => 1 });
   let screen!: ReactTestRenderer;
@@ -486,8 +523,8 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
     expect(labels).toContain("How it works");
     expect(labels).not.toContain("Name in QR");
     const actions = scanReview
-      .findAllByType(Action)
-      .map((node) => propsOf(node, Action));
+      .findAllByType(ListRow)
+      .map((node) => propsOf(node, ListRow));
     expect(actions.find((a) => a.label === "Save to library")?.variant).toBe(
       "accent",
     );
@@ -554,17 +591,13 @@ test("PayeeSheet renders header subtitle, connected badge, grouped QR rows, and 
       .filter((node) => propsOf(node, Tap).testID === "payee-code");
     expect(rows).toHaveLength(2);
     expect(
-      rows[0]
-        .findAllByType(Glyph)
-        .map((node) => propsOf(node, Glyph).name),
+      rows[0].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["ScanLine", "Star", "ChevronRight"]);
     expect(
-      rows[1]
-        .findAllByType(Glyph)
-        .map((node) => propsOf(node, Glyph).name),
+      rows[1].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["ScanLine", "ChevronRight"]);
 
-    const editAction = propsOf(groups[1].findByType(Action), Action);
+    const editAction = propsOf(groups[1].findByType(ListRow), ListRow);
     expect(editAction).toMatchObject({
       testID: "edit-payee",
       icon: "Pencil",

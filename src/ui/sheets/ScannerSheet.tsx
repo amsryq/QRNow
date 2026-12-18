@@ -10,7 +10,7 @@ import type { TargetBarcodeFormat } from "react-native-vision-camera-barcode-sca
 import { useApp } from "../../app/AppProvider";
 import { eligibility } from "../../domain/duitnow";
 import { useMessages } from "../../theme/Localization";
-import { Action, Label } from "../primitives/kit";
+import { Button, Label } from "../primitives/kit";
 
 const formats: Array<TargetBarcodeFormat> = ["qr-code"];
 
@@ -35,7 +35,8 @@ export function ScannerSheet() {
   }, [canRequestPermission, requestPermission]);
   if (failed) {
     return (
-      <Action
+      <Button
+        variant="secondary"
         label={t(
           "Camera unavailable. Try again",
           "Kamera tidak tersedia. Cuba lagi",
@@ -46,7 +47,8 @@ export function ScannerSheet() {
   }
   if (!hasPermission) {
     return canRequestPermission ? (
-      <Action
+      <Button
+        variant="secondary"
         label={t(
           "Allow camera access to scan",
           "Benarkan akses kamera untuk mengimbas",
@@ -56,7 +58,8 @@ export function ScannerSheet() {
         }}
       />
     ) : (
-      <Action
+      <Button
+        variant="secondary"
         label={t(
           "Allow camera access in settings",
           "Benarkan akses kamera dalam tetapan",

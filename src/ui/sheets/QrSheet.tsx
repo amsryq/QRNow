@@ -5,7 +5,7 @@ import { findSavedItemById, inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Action, Label, ListGroup } from "../primitives/kit";
+import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
 import { Editor } from "./Editor";
 import { QrCodeShell } from "./QrSummary";
 
@@ -38,7 +38,7 @@ export function QrSheet({
     return (
       <>
         <Label>{messages.sheets.entry.deletePrompt(displayName)}</Label>
-        <Action
+        <Button
           variant="danger"
           label={messages.sheets.entry.deleteConfirm}
           on={() => {
@@ -58,7 +58,7 @@ export function QrSheet({
     return (
       <>
         <Label>{messages.sheets.entry.qrUnavailable}</Label>
-        <Action
+        <ListRow
           variant="destructive"
           icon="Trash2"
           label={messages.sheets.entry.deleteConfirm}
@@ -102,7 +102,7 @@ export function QrSheet({
       onHowItWorks={() => sheets.openSheet({ kind: "howItWorks" })}
       footer={
         <ListGroup>
-          <Action
+          <ListRow
             variant="destructive"
             icon="Trash2"
             label={messages.sheets.entry.deleteConfirm}
@@ -131,7 +131,7 @@ export function QrSheet({
         {messages.sheets.entry.manageHeading}
       </Label>
       <ListGroup>
-        <Action
+        <ListRow
           icon="Pencil"
           chevron
           label={messages.sheets.entry.editDetails}
@@ -139,13 +139,13 @@ export function QrSheet({
             sheets.openSheet({ kind: "qr", qrId: item.id, view: "edit" })
           }
         />
-        <Action
+        <ListRow
           icon="Contact"
           chevron
           label={messages.sheets.entry.managePayee}
           on={() => sheets.openSheet({ kind: "payee", payeeId: item.payeeId })}
         />
-        <Action
+        <ListRow
           icon="Share2"
           chevron
           label={messages.sheets.entry.shareQr}
@@ -153,7 +153,7 @@ export function QrSheet({
             sheets.openSheet({ kind: "qr", qrId: item.id, view: "preview" })
           }
         />
-        <Action
+        <ListRow
           icon="Star"
           label={messages.sheets.entry.favorite}
           checked={favorite}

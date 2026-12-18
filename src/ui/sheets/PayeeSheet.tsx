@@ -6,7 +6,15 @@ import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Action, Glyph, Label, ListGroup, Tap, useColors } from "../primitives/kit";
+import {
+  Button,
+  ListRow,
+  Glyph,
+  Label,
+  ListGroup,
+  Tap,
+  useColors,
+} from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
 
 export function PayeeSheet({
@@ -149,7 +157,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
         <Label muted>{copy.empty}</Label>
       )}
       <ListGroup>
-        <Action
+        <ListRow
           testID="edit-payee"
           icon="Pencil"
           chevron
@@ -194,7 +202,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
         <Label muted>{messages.sheets.payee.linkedContact}</Label>
         <Label font="heading">{payeeDisplayName(payee)}</Label>
         <Label muted>{messages.sheets.payee.linkedHint}</Label>
-        <Action
+        <ListRow
           icon="Contact"
           variant="destructive"
           label={messages.sheets.payee.unlinkContact}
@@ -214,7 +222,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
         value={manualName}
         onChangeText={setManualName}
       />
-      <Action
+      <Button
         variant="primary"
         label={messages.sheets.payee.saveName}
         on={() => {
@@ -226,7 +234,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
           void engine.renamePayee(payee.id, nextName);
         }}
       />
-      <Action
+      <ListRow
         icon="Contact"
         label={messages.sheets.payee.linkContact}
         on={() => void linkContact()}

@@ -247,6 +247,8 @@ export function createMessages(isMalay: boolean) {
         close: t("Done", "Selesai"),
       },
       recent: {
+        all: t("All scans", "Semua imbasan"),
+        actions: t("Scan actions", "Tindakan imbasan"),
         empty: t(
           "No scans yet. Scanned codes and their status appear here.",
           "Belum ada imbasan. Kod yang diimbas dan statusnya akan dipaparkan di sini.",
@@ -328,9 +330,9 @@ export function createMessages(isMalay: boolean) {
           "Padanan tepat. Butiran tersimpan tidak berubah.",
         ),
         nameInQr: t("Name in QR", "Nama dalam kod QR"),
-        referencePrefix: t(
-          "Check this reference before reuse · ",
-          "Semak rujukan ini sebelum digunakan semula � ",
+        referenceLabel: t(
+          "Check this reference before reuse",
+          "Semak rujukan ini sebelum digunakan semula",
         ),
         sensitiveWarning: t(
           "This QR includes private contact information.",

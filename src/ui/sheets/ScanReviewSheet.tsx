@@ -1,7 +1,7 @@
 import { useApp } from "../../app/AppProvider";
 import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
 import { useMessages } from "../../theme/Localization";
-import { Action, Label, ListGroup } from "../primitives/kit";
+import { ListRow, Label, ListGroup } from "../primitives/kit";
 import { QrCodeShell } from "./QrSummary";
 
 export function ScanReviewSheet({
@@ -53,7 +53,7 @@ export function ScanReviewSheet({
       footer={
         onDismiss && (
           <ListGroup>
-            <Action
+            <ListRow
               variant="destructive"
               icon="Trash2"
               label={messages.sheets.entry.dismissScan}
@@ -67,7 +67,7 @@ export function ScanReviewSheet({
     >
       <ListGroup>
         {!savedMatch && (
-          <Action
+          <ListRow
             variant="accent"
             icon="Bookmark"
             chevron
@@ -81,7 +81,7 @@ export function ScanReviewSheet({
             }}
           />
         )}
-        <Action
+        <ListRow
           icon="Share2"
           chevron
           label={messages.sheets.entry.shareQr}

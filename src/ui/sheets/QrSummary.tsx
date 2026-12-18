@@ -9,7 +9,7 @@ import type { RecognizedQr } from "../../domain/duitnow";
 import { bankIcons } from "../../theme/bankIcons";
 import { useMessages } from "../../theme/Localization";
 import { IconStrip } from "../primitives/IconStrip";
-import { Action, Glyph, Label, Tap, useTheme } from "../primitives/kit";
+import { Button, Glyph, Label, Tap, useTheme } from "../primitives/kit";
 import { Preview } from "./Preview";
 
 export function QrCodeShell({
@@ -141,15 +141,27 @@ export function QrCodeShell({
             padding: 14,
             backgroundColor: c.surface,
             borderRadius: 18,
-            gap: 3,
+            gap: 8,
           }}
         >
           <Label font="name">{code.qrName}</Label>
+          {code.reference && (
+            <View style={{ gap: 2 }}>
+              <Label muted font="meta">
+                {messages.sheets.entry.referenceLabel}
+              </Label>
+              <Label style={{ fontVariant: ["tabular-nums"] }}>
+                {code.reference}
+              </Label>
+            </View>
+          )}
         </View>
       )}
       {beforeBankPicker}
-      {code.reference && (
-        <Label>{messages.sheets.entry.referencePrefix + code.reference}</Label>
+      {eligible && code.reference && (
+        <Label>
+          {messages.sheets.entry.referenceLabel + "\n" + code.reference}
+        </Label>
       )}
       {Boolean(code.sensitivePaths.length) && (
         <Label>{messages.sheets.entry.sensitiveWarning}</Label>
@@ -166,14 +178,15 @@ export function QrCodeShell({
               ? messages.sheets.entry.dynamicNotice
               : messages.sheets.entry.fixedNotice}
           </Label>
-          <Action
+          <Button
             variant="primary"
+            icon="ScanLine"
             label={messages.sheets.entry.tryAnotherQr}
             on={() => sheets.openSheet({ kind: "add" })}
           />
           {onDismiss && (
-            <Action
-              variant="danger"
+            <Button
+              variant="secondary"
               label={messages.sheets.entry.dismissScan}
               on={onDismiss}
             />

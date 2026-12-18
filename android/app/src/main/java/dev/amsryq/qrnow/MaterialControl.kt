@@ -191,7 +191,12 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
               )
               Row(
                 modifier = Modifier.weight(1f).height(44.dp).clip(CircleShape)
-                  .selectable(active, role = Role.Tab) { send(tab) },
+                  .selectable(
+                    selected = active,
+                    interactionSource = null,
+                    indication = null,
+                    role = Role.Tab,
+                  ) { send(tab) },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
               ) {

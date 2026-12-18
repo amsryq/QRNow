@@ -3,7 +3,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Mark from "../../assets/ui/Mark.svg";
 import { MaterialControl } from "../primitives/MaterialControl";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
-import { Action, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
+import {
+  Button,
+  IconButton,
+  Glyph,
+  Label,
+  Tap,
+  row,
+  useColors,
+} from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
 
 export type LibraryScreenProps = {
@@ -62,29 +70,24 @@ function Header({
   onOpenRecent,
   onOpenSettings,
 }: LibraryScreenProps["headerActions"] & { readonly brandTitle: string }) {
-  const c = useColors();
   return (
     <View style={{ ...row, gap: 9, marginBottom: 14 }}>
       <Mark width={28} height={28} />
       <Label grow font="brand">
         {brandTitle}
       </Label>
-      <Tap
-        accessibilityLabel={recentLabel}
+      <IconButton
+        icon="History"
+        label={recentLabel}
         testID="open-recent"
         on={onOpenRecent}
-        style={{ ...row, padding: 11 }}
-      >
-        <Glyph name="History" color={c.ink} />
-      </Tap>
-      <Tap
-        accessibilityLabel={settingsLabel}
+      />
+      <IconButton
+        icon="Settings"
+        label={settingsLabel}
         testID="open-settings"
         on={onOpenSettings}
-        style={{ padding: 11, marginRight: -10 }}
-      >
-        <Glyph name="Settings" color={c.ink} />
-      </Tap>
+      />
     </View>
   );
 }
@@ -125,14 +128,15 @@ function SearchSection({
         }
       />
       {search.submitLabel && search.onSubmit && (
-        <Action
+        <Button
           variant="primary"
           label={search.submitLabel}
           on={search.onSubmit}
         />
       )}
       {search.filtered && search.activeFilterLabel && (
-        <Action
+        <Button
+          variant="secondary"
           icon="X"
           label={search.activeFilterLabel}
           on={search.onClearFilters}
@@ -243,7 +247,7 @@ export function LibraryScreen({
             <View style={{ padding: 24, alignItems: "center" }}>
               <Label muted>{emptyState.message}</Label>
               {emptyState.clearLabel && emptyState.onClear && (
-                <Action
+                <Button
                   variant="primary"
                   label={emptyState.clearLabel}
                   on={emptyState.onClear}

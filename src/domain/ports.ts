@@ -17,6 +17,7 @@ export type SaveQrCommand = {
   readonly id: string;
   readonly payload: string;
   readonly qrType: QrType;
+  readonly providerOverride?: string;
   readonly payee: Payee;
   readonly previousPayeeId?: string;
   readonly fromScanId?: number;
@@ -75,7 +76,10 @@ export type PhotoPage = {
 
 export type RenderedQr = {
   readonly uri: string;
-  readonly exportImage: (mode: "save" | "share") => Promise<boolean>;
+  readonly exportImage: (
+    mode: "save" | "share",
+    tag: number,
+  ) => Promise<boolean>;
   readonly release: () => void;
 };
 
@@ -85,7 +89,7 @@ export type QrMediaPort = {
   readonly isPartialPhotoAccess?: () => Promise<boolean>;
   readonly listPhotos?: (cursor?: string) => Promise<PhotoPage>;
   readonly decodePhoto?: (uri: string) => Promise<CaptureResult>;
-  readonly renderQr: (raw: string, label?: string) => Promise<RenderedQr>;
+  readonly renderQr: (raw: string) => Promise<RenderedQr>;
   readonly openBankApp: (
     bankId: BankId,
     raw: string,

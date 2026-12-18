@@ -1,3 +1,6 @@
+import { isValidElement } from "react";
+import Popover from "react-native-popover-view";
+import { Tooltip } from "../../src/ui/primitives/Tooltip";
 import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
@@ -322,9 +325,16 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
     lookupKey: "contact",
     cachedName: "Ali",
   });
+  const referenceQr = cases.find((item) => item.id === "merchant-reference");
+  if (!referenceQr) {
+    throw new Error("Missing reference fixture");
+  }
   const items: Array<LibraryItem> = [
     makeQr("bank", payee.id, "bank", { favorite: true }),
-    makeQr("wallet", payee.id, cases[0].raw, { favorite: true, position: 1 }),
+    makeQr("wallet", payee.id, referenceQr.raw, {
+      favorite: true,
+      position: 1,
+    }),
   ];
   const { adapters } = createFakeAdapters({ items, payees: [payee] });
   let screen!: ReactTestRenderer;
@@ -351,7 +361,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(
         screen.root.findAllByProps({ label: "Unlink contact" }),
       ).toHaveLength(0);
-      const suffix = "QR #" + cases[0].raw.slice(-4);
+      const suffix = "QR #" + referenceQr.raw.slice(-4);
       expect(choices[1]?.accessibilityLabel).toBe("Unknown, QR 2");
       await act(async () => {
         choices[1]?.on();
@@ -365,9 +375,40 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(labels).toContain("Temporary gallery copy");
       expect(labels).toContain("How it works");
       expect(labels).toContain("Manage");
+      const topSheet = screen.root.findAllByType(BottomSheet).at(-1);
+      if (!topSheet) {
+        throw new Error("Missing QR sheet");
+      }
+      expect(propsOf(topSheet, BottomSheet).title).toBe("QR details");
+      expect(labels).toContain("Reference");
+      expect(labels).toContain("SAMPLE");
+      const helper = "Check this reference before reuse";
+      expect(labels).not.toContain(helper);
+      const tooltip = topSheet.findByType(Tooltip);
+      const trigger = tooltip.findByType(Tap);
+      expect(topSheet.findAllByType(Popover)).toHaveLength(0);
+      await act(async () => {
+        propsOf(trigger, Tap).on();
+      });
+      const popover = topSheet.findByType(Popover);
+      expect(propsOf(popover, Popover).isVisible).toBe(true);
+      const popoverChild = propsOf(popover, Popover).children;
+      expect(isValidElement(popoverChild)).toBe(true);
+      if (isValidElement<{ children?: unknown }>(popoverChild)) {
+        expect(popoverChild.props.children).toBe(helper);
+      }
+      await act(async () => {
+        propsOf(popover, Popover).onRequestClose?.();
+      });
+      expect(topSheet.findAllByType(Popover)).toHaveLength(0);
+      expect(propsOf(trigger, Tap).accessibilityState).toEqual({
+        expanded: false,
+      });
       expect(labels).not.toContain("Name in QR");
       expect(labels).not.toContain("BANGI");
-      expect(labels.some((label) => String(label).includes(suffix))).toBe(false);
+      expect(labels.some((label) => String(label).includes(suffix))).toBe(
+        false,
+      );
       expect(propsOf(screen.root.findByType(QrSheet), QrSheet).qrId).toBe(
         "wallet",
       );
@@ -398,6 +439,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(infoLabels).toContain("City");
       expect(infoLabels).toContain("QR tag");
       expect(infoLabels).toContain(suffix);
+      expect(infoLabels).toContain(helper);
       const closeAfterInfo = screen.root
         .findAllByType(Tap)
         .map((node) => propsOf(node, Tap))
@@ -661,8 +703,12 @@ test("PayeeSheet renders header subtitle, connected badge, grouped QR rows, and 
 });
 
 test("PayeeSheet distinguishes multiple QRs from the same provider without showing QR tags", async () => {
-  const mbb1Body = cases[0].raw.slice(0, -4).replace("0106000000", "0106588734");
-  const mbb2Body = cases[1].raw.slice(0, -4).replace("0106000000", "0106588734");
+  const mbb1Body = cases[0].raw
+    .slice(0, -4)
+    .replace("0106000000", "0106588734");
+  const mbb2Body = cases[1].raw
+    .slice(0, -4)
+    .replace("0106000000", "0106588734");
   const tngBody = cases[0].raw.slice(0, -4).replace("0106000000", "0106890053");
   const payee = makePayee("ali", "Ali");
   const items: Array<LibraryItem> = [

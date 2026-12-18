@@ -21,14 +21,10 @@ import java.io.ByteArrayInputStream
 @Config(sdk = [34], application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class QrCodecTest {
-  @Test fun brandedCardKeepsPayloadAndRendersAssignedName() {
-    val first = QrCodec.checkedPng("TEST-CARD", "Nur Aina")
-    val second = QrCodec.checkedPng("TEST-CARD", "Different name")
-    val card = BitmapFactory.decodeByteArray(first, 0, first.size)
-    assertEquals(1160, card.width)
-    assertEquals(0xffc50058.toInt(), card.getPixel(0, 0))
-    assertFalse(first.contentEquals(second))
-    card.recycle()
+  @Test fun previewInkScansAndExportRejectsDifferentPayload() {
+    val png = QrCodec.checkedPng("TEST-CARD", preview = true)
+    val card = BitmapFactory.decodeByteArray(png, 0, png.size)
+    assertThrows(IllegalStateException::class.java) { QrCodec.checkedCard("OTHER", card) }
   }
 
   @Test fun multipleCodesRequireACrop() {

@@ -56,45 +56,29 @@ internal object QrCodec {
     return arrayOf(result.text)
   }
 
-  fun checkedPng(raw: String, name: String = ""): ByteArray {
+  fun checkedPng(raw: String, preview: Boolean = false): ByteArray {
     require(raw.length in 1..2048 && raw.all { it in ' '..'~' })
     val size = 1024
     val matrix = QRCodeWriter().encode(raw, BarcodeFormat.QR_CODE, size, size, mapOf(
       EncodeHintType.MARGIN to 4, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M
     ))
-    val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) -0x1000000 else -1 }
+    val ink = if (preview) 0xffed2e67.toInt() else -0x1000000
+    val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) ink else -1 }
     val qr = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
-    val bitmap = if (name.isEmpty()) qr else {
-      val width = 1160
-      val pink = 0xffc50058.toInt()
-      Bitmap.createBitmap(width, 1380, Bitmap.Config.ARGB_8888).also {
-        val canvas = android.graphics.Canvas(it)
-        canvas.drawColor(-1)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-          color = pink
-          textAlign = android.graphics.Paint.Align.CENTER
-          typeface = android.graphics.Typeface.DEFAULT_BOLD
-          textSize = 64f
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), 144f, paint)
-        paint.color = -1
-        canvas.drawText("DuitNow QR", width / 2f, 94f, paint)
-        canvas.drawBitmap(qr, (width - size) / 2f, 168f, null)
-        qr.recycle()
-        val label = name.filterNot { c -> c.isISOControl() }.trim()
-        paint.color = 0xff14213d.toInt()
-        val measured = paint.measureText(label)
-        if (measured > width - 96) paint.textSize *= (width - 96) / measured
-        canvas.drawText(label, width / 2f, 1292f, paint)
-      }
-    }
+    return checkedCard(raw, qr)
+  }
+
+  fun readPreview(bytes: ByteArray): String =
+    decode(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).single()
+
+  fun checkedCard(raw: String, bitmap: Bitmap): ByteArray {
     val bytes = try {
       ByteArrayOutputStream().use {
         check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
         it.toByteArray()
       }
     } finally { bitmap.recycle() }
-    check(decode(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).single() == raw)
+    check(readPreview(bytes) == raw)
     return bytes
   }
 }

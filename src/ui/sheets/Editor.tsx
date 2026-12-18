@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
 import type { SaveQrInput } from "../../app/libraryEngine";
+import { PROVIDERS, findProviderById } from "../../domain/banks";
+import { radii } from "../../theme/tokens";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, SavedQr } from "../../domain/model";
@@ -42,6 +44,9 @@ export function Editor({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const { code, providerInfo } = inspectQrPayload(qr.payload);
+  const [bank, setBank] = useState(qr.providerOverride);
+  const [open, setOpen] = useState(false);
+  const selected = findProviderById(bank) ?? providerInfo;
   const query = name.trim().toLowerCase();
   const matches = payees.filter(
     (item) =>
@@ -67,13 +72,87 @@ export function Editor({
 
   return (
     <>
-      <ProviderWordmark
-        provider={providerInfo}
-        height={24}
-        maxWidth={172}
-        fallbackLabel={messages.library.unknownProvider}
-      />
-      <Label font="name">{sheets.editor.name}</Label>
+      <View style={{ gap: 8 }}>
+        <Label font="name">{sheets.editor.bank}</Label>
+        <Tap
+          accessibilityLabel={
+            sheets.editor.bank +
+            ", " +
+            (selected?.name ?? messages.library.unknownProvider)
+          }
+          on={() => {
+            Keyboard.dismiss();
+            setShowSuggestions(false);
+            setOpen(!open);
+          }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingHorizontal: 14,
+            height: 50,
+            backgroundColor: c.mist,
+            borderRadius: radii.field,
+            borderColor: open ? c.blue : c.line,
+            borderWidth: 1,
+          }}
+        >
+          <ProviderWordmark
+            provider={selected}
+            height={22}
+            maxWidth={180}
+            fallbackLabel={messages.library.unknownProvider}
+          />
+          <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
+            <Glyph name="ChevronRight" color={c.secondary} size={18} />
+          </View>
+        </Tap>
+        {open && (
+          <ScrollView
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            style={{
+              maxHeight: 220,
+              backgroundColor: c.mist,
+              borderRadius: radii.field,
+            }}
+          >
+            <Tap
+              style={{ padding: 14 }}
+              on={() => {
+                setBank(undefined);
+                setOpen(false);
+              }}
+            >
+              <Label>{sheets.editor.detected}</Label>
+            </Tap>
+            {PROVIDERS.map((provider) => (
+              <Tap
+                key={provider.id}
+                style={{
+                  padding: 14,
+                  backgroundColor:
+                    selected?.id === provider.id ? c.surface : c.mist,
+                }}
+                on={() => {
+                  setBank(
+                    provider.id === providerInfo?.id ? undefined : provider.id,
+                  );
+                  setOpen(false);
+                }}
+              >
+                <Label>{provider.name}</Label>
+              </Tap>
+            ))}
+          </ScrollView>
+        )}
+        {(bank || open) && (
+          <Label muted font="meta">
+            {sheets.editor.bankHint}
+          </Label>
+        )}
+      </View>
+      <Label font="name">{sheets.editor.payee}</Label>
       <View style={{ gap: 16 }}>
         {linkedPayee ? (
           <View style={{ gap: 6 }}>
@@ -85,12 +164,15 @@ export function Editor({
         ) : (
           <TextField
             value={name}
-            accessibilityLabel={sheets.editor.name}
+            accessibilityLabel={sheets.editor.payee}
             style={{
               borderWidth: 1,
               borderColor: showSuggestions ? c.blue : c.line,
             }}
-            onFocus={() => setShowSuggestions(true)}
+            onFocus={() => {
+              setOpen(false);
+              setShowSuggestions(true);
+            }}
             onBlur={() => setShowSuggestions(false)}
             onChangeText={(text) => {
               setName(text);
@@ -126,6 +208,7 @@ export function Editor({
               existingQrId: qr.id,
               payload: qr.payload,
               qrType: qr.qrType,
+              providerOverride: bank,
               name: value,
               payeeId,
               contact,
@@ -179,7 +262,11 @@ export function Editor({
                     </Label>
                   ) : sample ? (
                     <Label font="meta" muted>
-                      {formatQrSubtitle(sample.payload, messages)}
+                      {formatQrSubtitle(
+                        sample.payload,
+                        messages,
+                        sample.providerOverride,
+                      )}
                     </Label>
                   ) : null}
                 </Tap>

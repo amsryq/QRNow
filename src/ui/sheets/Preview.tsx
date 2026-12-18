@@ -1,10 +1,12 @@
-import { Image, Text, View } from "react-native";
+import { useRef } from "react";
+import type { ComponentRef, Ref } from "react";
+import { findNodeHandle, Image, Text, View } from "react-native";
 import { useRenderedQr } from "../../app/useRenderedQr";
 import DuitNowQrLogo from "../../assets/ui/DuitNowQrLogo.svg";
 import type { Provider } from "../../domain/banks";
 import type { RenderedQr } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
-import { Button, Glyph, Label, Tap } from "../primitives/kit";
+import { Button, Glyph, Tap } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 
 const DUITNOW_PINK = "#ED2E67";
@@ -12,12 +14,16 @@ const DUITNOW_PINK = "#ED2E67";
 function DuitNowCard({
   full,
   qrUri,
+  name,
+  cardRef,
   provider,
   expandLabel,
   onExpand,
   onImageError,
 }: {
   readonly full: boolean;
+  readonly name?: string;
+  readonly cardRef: Ref<ComponentRef<typeof View>>;
   readonly qrUri?: string;
   readonly provider?: Provider | null;
   readonly expandLabel: string;
@@ -34,6 +40,8 @@ function DuitNowCard({
 
   const content = (
     <View
+      ref={cardRef}
+      collapsable={false}
       style={{
         backgroundColor: DUITNOW_PINK,
         paddingTop: framePadding,
@@ -80,23 +88,37 @@ function DuitNowCard({
             width: qrSize,
             height: qrSize,
             marginTop: full ? 8 : 4,
-            backgroundColor: qrUri ? DUITNOW_PINK : "#FFFFFF",
-            isolation: "isolate",
+            backgroundColor: "#FFFFFF",
           }}
         >
           {qrUri && (
             <Image
               source={{ uri: qrUri }}
+              fadeDuration={0}
               onError={onImageError}
               resizeMode="contain"
               style={{
                 width: qrSize,
                 height: qrSize,
-                mixBlendMode: "screen",
               }}
             />
           )}
         </View>
+        {name && (
+          <Text
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            style={{
+              color: "#14213D",
+              fontWeight: "700",
+              fontSize: full ? 18 : 15,
+              textAlign: "center",
+              marginTop: 4,
+            }}
+          >
+            {name}
+          </Text>
+        )}
         {provider ? (
           <View style={{ marginTop: full ? 10 : 8, alignItems: "center" }}>
             <ProviderWordmark
@@ -126,7 +148,11 @@ function DuitNowCard({
 
   if (!full && onExpand) {
     return (
-      <Tap on={onExpand} accessibilityLabel={expandLabel}>
+      <Tap
+        pressedOpacity={1}
+        on={onExpand}
+        accessibilityLabel={expandLabel}
+      >
         {content}
       </Tap>
     );
@@ -139,7 +165,6 @@ export function Preview({
   full = false,
   name,
   provider,
-  subtitle,
   renderQr,
   notice,
   onExpand,
@@ -147,39 +172,26 @@ export function Preview({
   readonly raw: string;
   readonly full?: boolean;
   readonly name?: string;
-  readonly qrName?: string;
   readonly provider?: Provider | null;
-  readonly subtitle?: string;
-  readonly renderQr: (
-    raw: string,
-    label?: string,
-  ) => Promise<RenderedQr | null>;
+  readonly renderQr: (raw: string) => Promise<RenderedQr | null>;
   readonly notice: (message: string) => void;
   readonly onExpand?: () => void;
 }) {
   const messages = useMessages();
+  const cardRef = useRef<ComponentRef<typeof View>>(null);
   const qrRendered = useRenderedQr({
     raw,
-    full: false,
     renderQr,
     onRenderError: () => notice(messages.sheets.preview.renderFailed),
   });
-  const exportRendered = useRenderedQr({
-    raw,
-    name,
-    full: true,
-    enabled: full,
-    renderQr,
-    onRenderError: () => notice(messages.sheets.preview.renderFailed),
-  });
-
   function send(mode: "save" | "share") {
-    if (!exportRendered) {
+    const tag = findNodeHandle(cardRef.current);
+    if (!qrRendered || typeof tag !== "number") {
       return;
     }
     const share = mode === "share";
-    void exportRendered
-      .exportImage(mode)
+    void qrRendered
+      .exportImage(mode, tag)
       .then((ok) =>
         notice(
           ok
@@ -197,17 +209,14 @@ export function Preview({
       <DuitNowCard
         full={full}
         qrUri={qrRendered?.uri}
+        cardRef={cardRef}
+        name={name}
         provider={provider}
         expandLabel={messages.sheets.preview.expandQr}
         onExpand={onExpand}
         onImageError={() => notice(messages.sheets.preview.renderFailed)}
       />
-      {full && Boolean(subtitle) && (
-        <Label muted font="meta" style={{ textAlign: "center" }}>
-          {subtitle ?? ""}
-        </Label>
-      )}
-      {full && exportRendered && (
+      {full && qrRendered && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Button

@@ -13,11 +13,8 @@ export interface Spec extends TurboModule {
   resolveContact(lookupKey: string): Promise<Array<string> | null>;
   syncConnectedApps(linksJson: string): Promise<boolean>;
   consumeConnectedAppLink(): Promise<string | null>;
-  renderCode(
-    raw: string,
-    name: string,
-  ): Promise<RenderedImage>;
-  exportImage(id: string, share: boolean): Promise<boolean>;
+  renderCode(raw: string): Promise<RenderedImage>;
+  exportImage(id: string, tag: number, share: boolean): Promise<boolean>;
   releaseImage(id: string): void;
   openMAE(raw: string): Promise<string>;
   removeCopy(): Promise<boolean>;

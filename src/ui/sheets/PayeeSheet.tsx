@@ -49,7 +49,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
   );
   const inspected = entries.map((entry) => ({
     entry,
-    meta: inspectQrPayload(entry.payload),
+    meta: inspectQrPayload(entry.payload, entry.providerOverride),
   }));
   const providerCounts = new Map<string, number>();
   for (const { meta } of inspected) {

@@ -51,6 +51,22 @@ test("only an explicit choice links an existing name, and typing clears the choi
     const commit = () =>
       press(screen.root.findByProps({ label: "Save changes" }).props.on);
     expect(input.props.value).toBe("Test");
+    expect(input.props.accessibilityLabel).toBe("Payee");
+    await act(async () => {
+      press(screen.root.findByProps({ accessibilityLabel: "Bank, Unknown" }).props.on);
+    });
+    const cimb = screen.root.findAllByType(Tap).find(
+      (tap) => tap.findAllByProps({ children: "CIMB Bank" }).length > 0,
+    );
+    await act(async () => press(cimb?.props.on));
+    await act(async () => commit());
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        providerOverride: "cimb",
+        payload: qr.payload,
+        payeeId: qr.payeeId,
+      }),
+    );
 
     await act(async () => {
       typeName("Ali");

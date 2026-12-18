@@ -120,9 +120,9 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
   override fun consumeConnectedAppLink(promise: Promise) =
     runIO(promise) { ConnectedApps.consume(app) }
 
-  override fun renderCode(raw: String, name: String, promise: Promise) =
+  override fun renderCode(raw: String, promise: Promise) =
     runIO(promise, "render") {
-      val (id, file) = previews.create(QrCodec.checkedPng(raw, name))
+      val (id, file) = previews.create(QrCodec.checkedPng(raw, preview = true))
       Arguments.createMap().apply {
         putString("id", id)
         putString("uri", Uri.fromFile(file).toString())
@@ -133,10 +133,27 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     qrIO.execute { previews.release(id) }
   }
 
-  override fun exportImage(id: String, share: Boolean, promise: Promise) {
+  override fun exportImage(id: String, tag: Double, share: Boolean, promise: Promise) {
+    main.post {
+      try {
+        val viewTag = tag.toInt()
+        val manager = com.facebook.react.uimanager.UIManagerHelper.getUIManagerForReactTag(context, viewTag)
+        val view = requireNotNull(manager?.resolveView(viewTag))
+        require(view.width > 0 && view.height > 0)
+        val scale = 1440f / view.width
+        val height = (view.height * scale).toInt()
+        require(height in 1..4096)
+        val card = android.graphics.Bitmap.createBitmap(1440, height, android.graphics.Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(card).apply { scale(scale, scale) })
+        exportCard(id, card, share, promise)
+      } catch (_: Exception) { promise.resolve(false) }
+    }
+  }
+
+  private fun exportCard(id: String, card: android.graphics.Bitmap, share: Boolean, promise: Promise) {
     qrIO.execute {
       try {
-        val bytes = previews.read(id)
+        val bytes = QrCodec.checkedCard(QrCodec.readPreview(previews.read(id)), card)
         if (!share) promise.resolve(Images.save(app, bytes))
         else {
           val chooser = Images.share(app, bytes)

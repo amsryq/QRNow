@@ -46,7 +46,9 @@ Choose the cheapest path matching your edits:
   ```powershell
   bun run android:dev deploy --full --serial <id>
   ```
-- **Build without installing:** `bun run android:dev build [--abi <abi>] [--full] [--test]`.
+- **Build without installing:** `bun run android:dev build [--abi <abi>] [--full] [--bundled] [--serve] [--test]`.
+- **Standalone debug APK (no Metro required):** Pass `--bundled` (`-Pqrnow.bundleDebug=true`) to `build` or `deploy` to embed `index.android.bundle` into `app-debug.apk` without R8 minification. If Metro is running, it still connects to Metro; if Metro is stopped, it falls back to the embedded bundle.
+- **Share APK over Tailscale tailnet:** Pass `--serve` to `build`/`deploy`, or run `bun run android:dev serve [--release | --apk <file>] [--path </qrnow-dev>] [--port <n>] [--stop]` to host the APK on `127.0.0.1` via `tailscale serve` and print its `https://<tailnet-dns>/...` URL.
 
 Never pass `--no-build-cache` to Gradle — `:app:dexBuilderDebug` and `:app:mergeProjectDexDebug` already bypass build cache locally (`<0.5s`) while keeping cache enabled for all expensive tasks.
 

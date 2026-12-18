@@ -138,6 +138,8 @@ export function BottomSheet({
       grabber
       cornerRadius={radii.sheet}
       backgroundColor={c.paper}
+      // Keep the viewport within the space left below the fixed header.
+      style={{ flex: 1 }}
       scrollableRef={scroll}
       onDidDismiss={() => onDismiss(sheetId)}
       header={
@@ -152,6 +154,7 @@ export function BottomSheet({
     >
       <ScrollView
         ref={scroll}
+        style={{ flex: 1 }}
         onContentSizeChange={(_width, height) => setContentHeight(height)}
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"

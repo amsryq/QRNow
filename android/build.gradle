@@ -25,11 +25,13 @@ apply plugin: "com.facebook.react.rootproject"
 if (System.getProperty("os.name").startsWith("Windows")) {
     subprojects { proj ->
         if (proj.name != "app" && proj.projectDir.absolutePath.length() > 90) {
-            proj.plugins.withId("com.android.library") {
-                def cmake = proj.android.externalNativeBuild.cmake
-                if (cmake.path != null) {
-                    def shortKey = Integer.toHexString(proj.path.hashCode())
-                    cmake.buildStagingDirectory = rootProject.file(".cxx/${shortKey}")
+            proj.afterEvaluate {
+                if (proj.plugins.hasPlugin("com.android.library")) {
+                    def cmake = proj.android.externalNativeBuild.cmake
+                    if (cmake.path != null) {
+                        def shortKey = Integer.toHexString(proj.path.hashCode())
+                        cmake.buildStagingDirectory = rootProject.file(".cxx/${shortKey}")
+                    }
                 }
             }
         }

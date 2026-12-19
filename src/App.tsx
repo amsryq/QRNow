@@ -35,6 +35,8 @@ import { StatusNotice, useNotice } from "./ui/primitives/StatusNotice";
 import { LibraryScreen } from "./ui/screens/LibraryScreen";
 import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
+import { MotionPreference } from "./ui/primitives/MotionPreference";
+import { DeleteQrDialog } from "./ui/sheets/DeleteQrDialog";
 import { AppSheet } from "./ui/sheets/AppSheet";
 import { PickerHost, useInAppPickers } from "./ui/sheets/useInAppPickers";
 import type {
@@ -64,6 +66,7 @@ function SavedTabScreen({
     engine,
     sheets: { openSheet, resumeStashes },
   } = useApp();
+  const [deleteId, setDeleteId] = useState<string>();
   const presented = useMemo(
     () =>
       presentSavedLibrary({
@@ -93,8 +96,7 @@ function SavedTabScreen({
           },
           {
             label: messages.sheets.entry.deleteConfirm,
-            onPress: () =>
-              openSheet({ kind: "qr", qrId: qr.id, view: "delete" }),
+            onPress: () => setDeleteId(qr.id),
           },
         ],
         payeeActions: (payeeId) => [
@@ -136,63 +138,68 @@ function SavedTabScreen({
   );
 
   return (
-    <LibraryScreen
-      brandTitle={messages.app.brand}
-      scrollKey={saved.revision}
-      bottomPadding={104}
-      headerActions={sharedHeader}
-      attention={
-        library.unhandledScanCount
-          ? {
-              title: messages.library.unhandledScans(
-                library.unhandledScanCount,
-              ),
-              onPress: resumeStashes,
-            }
-          : undefined
-      }
-      search={{
-        placeholder: messages.library.searchSavedPlaceholder,
-        filtersLabel: messages.sheets.titles.filters,
-        onQueryChange: saved.setQuery,
-        filtered: saved.filtered,
-        activeFilterLabel: messages.sheets.filters.groupLabel(saved.group),
-        onOpenFilters: () => openSheet({ kind: "filters", scope: "saved" }),
-        onClearFilters: saved.clearFilters,
-      }}
-      favorites={{
-        title: messages.library.favorites,
-        items: presented.favorites,
-      }}
-      list={{
-        heading:
-          saved.query || saved.filtered
-            ? messages.library.resultsHeading
-            : messages.library.payeesHeading,
-        items: presented.rows,
-        sort: {
-          label: saved.recent
-            ? messages.library.sortRecentlyUsed
-            : messages.library.sortNewest,
-          onPress: () => openSheet({ kind: "sort" }),
-        },
-      }}
-      emptyState={
-        presented.isEmpty
-          ? {
-              message: !presented.hasAnyItems
-                ? messages.library.emptySaved
-                : messages.library.noMatches,
-              clearLabel:
-                saved.query || saved.filtered
-                  ? messages.library.clearSearch
-                  : undefined,
-              onClear:
-                saved.query || saved.filtered ? saved.clearSearch : undefined,
-            }
-          : undefined
-      }
-    />
+    <>
+      <LibraryScreen
+        brandTitle={messages.app.brand}
+        scrollKey={saved.revision}
+        bottomPadding={104}
+        headerActions={sharedHeader}
+        attention={
+          library.unhandledScanCount
+            ? {
+                title: messages.library.unhandledScans(
+                  library.unhandledScanCount,
+                ),
+                onPress: resumeStashes,
+              }
+            : undefined
+        }
+        search={{
+          placeholder: messages.library.searchSavedPlaceholder,
+          filtersLabel: messages.sheets.titles.filters,
+          onQueryChange: saved.setQuery,
+          filtered: saved.filtered,
+          activeFilterLabel: messages.sheets.filters.groupLabel(saved.group),
+          onOpenFilters: () => openSheet({ kind: "filters", scope: "saved" }),
+          onClearFilters: saved.clearFilters,
+        }}
+        favorites={{
+          title: messages.library.favorites,
+          items: presented.favorites,
+        }}
+        list={{
+          heading:
+            saved.query || saved.filtered
+              ? messages.library.resultsHeading
+              : messages.library.payeesHeading,
+          items: presented.rows,
+          sort: {
+            label: saved.recent
+              ? messages.library.sortRecentlyUsed
+              : messages.library.sortNewest,
+            onPress: () => openSheet({ kind: "sort" }),
+          },
+        }}
+        emptyState={
+          presented.isEmpty
+            ? {
+                message: !presented.hasAnyItems
+                  ? messages.library.emptySaved
+                  : messages.library.noMatches,
+                clearLabel:
+                  saved.query || saved.filtered
+                    ? messages.library.clearSearch
+                    : undefined,
+                onClear:
+                  saved.query || saved.filtered ? saved.clearSearch : undefined,
+              }
+            : undefined
+        }
+      />
+      {deleteId && (
+        <DeleteQrDialog qrId={deleteId} onDismiss={() => setDeleteId(undefined)} />
+      )}
+    </>
   );
 }
 
@@ -572,7 +579,9 @@ export function App({ adapters }: { readonly adapters: AppAdapters }) {
         setMalay(enabled);
       }}
     >
-      <AppWithEngine adapters={adapters} />
+      <MotionPreference>
+        <AppWithEngine adapters={adapters} />
+      </MotionPreference>
     </LocalizationProvider>
   );
 }

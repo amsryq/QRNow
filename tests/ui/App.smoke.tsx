@@ -1,4 +1,6 @@
-import { Modal } from "react-native";
+import { Animated, Modal } from "react-native";
+import { AlertDialog } from "../../src/ui/primitives/AlertDialog";
+import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
 import { InfoDialog } from "../../src/ui/primitives/InfoDialog";
 import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
@@ -90,6 +92,7 @@ function createFakeAdapters(options?: {
     ];
   };
 
+  const removeItem = jest.fn(async (_id: string) => true);
   const openRepository = jest.fn(async (): Promise<LibraryRepository> => ({
     loadSnapshot: async () => ({
       theme: "System",
@@ -106,7 +109,7 @@ function createFakeAdapters(options?: {
     },
     setFavorite: async () => true,
     markQrUsed: async () => true,
-    removeItem: async () => true,
+    removeItem,
     recordScan: async () => {
       throw new Error("not_used");
     },
@@ -162,6 +165,7 @@ function createFakeAdapters(options?: {
   return {
     adapters,
     openRepository,
+    removeItem,
     captureQr,
     triggerForeground: () => {
       for (const listener of foregroundListeners) {
@@ -391,13 +395,13 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(dialogs).toHaveLength(2);
       for (const dialog of dialogs) {
         const trigger = dialog.findByType(Tap);
-        const modal = dialog.findByType(Modal);
         expect(propsOf(trigger, Tap).accessibilityLabel).toBe(propsOf(dialog, InfoDialog).title);
         expect(propsOf(trigger, Tap).accessibilityState).toEqual({ expanded: false });
-        expect(propsOf(modal, Modal).visible).toBe(false);
+        expect(dialog.findAllByType(Modal)).toHaveLength(0);
         await act(async () => {
           propsOf(trigger, Tap).on();
         });
+        const modal = dialog.findByType(Modal);
         expect(propsOf(modal, Modal).visible).toBe(true);
         expect(propsOf(trigger, Tap).accessibilityState).toEqual({ expanded: true });
         const copy = modal.findAllByType(Label).map((node) => propsOf(node, Label).children);
@@ -415,7 +419,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
             backdrop.on();
           });
         }
-        expect(propsOf(modal, Modal).visible).toBe(false);
+        expect(dialog.findAllByType(Modal)).toHaveLength(0);
       }
       expect(labels).not.toContain("Name in QR");
       expect(labels).not.toContain("BANGI");
@@ -425,6 +429,13 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(propsOf(screen.root.findByType(QrSheet), QrSheet).qrId).toBe(
         "wallet",
       );
+      const deleteRow = topSheet.findByProps({ label: "Delete from library" });
+      await act(async () => propsOf(deleteRow, ListRow).on());
+      expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
+      const cancel = topSheet.findByType(Modal).findByProps({ label: "Cancel" });
+      await act(async () => propsOf(cancel, Button).on());
+      expect(screen.root.findAllByType(Modal)).toHaveLength(0);
+      expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
       const favAction = screen.root
         .findAllByType(ListRow)
         .map((node) => propsOf(node, ListRow))
@@ -522,7 +533,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
 }, 60_000);
 
 test("a native row menu targets its QR by key and asks before deleting", async () => {
-  const { adapters } = createFakeAdapters({
+  const { adapters, removeItem } = createFakeAdapters({
     payees: [makePayee("a", "First"), makePayee("b", "Second")],
     items: [makeQr("one", "a", cases[0].raw), makeQr("two", "b", cases[1].raw)],
   });
@@ -543,10 +554,33 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     await act(async () =>
       list.onAction({ nativeEvent: { action: `action:${index}`, key: "two" } }),
     );
-    expect(propsOf(screen.root.findByType(QrSheet), QrSheet)).toMatchObject({
-      qrId: "two",
-      view: "delete",
+    expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
+    const modal = screen.root.findByType(Modal);
+    await act(async () => {
+      const requestClose: unknown = propsOf(modal, Modal).onRequestClose;
+      if (!isAction(requestClose)) {
+        throw Error("Missing modal Back handler");
+      }
+      requestClose();
+      expect(modal.findAllByProps({ accessible: false, pressedOpacity: 1 })).toHaveLength(0);
     });
+    expect(modal.findAllByType(Label).map(node => propsOf(node, Label).children))
+      .toContain("Remove Second from your library? Shared copies will remain.");
+    await act(async () => {
+      propsOf(modal.findByProps({ label: "Cancel" }), Button).on();
+    });
+    expect(screen.root.findAllByType(QrSheet)).toHaveLength(0);
+    expect(removeItem).not.toHaveBeenCalled();
+    await act(async () =>
+      list.onAction({ nativeEvent: { action: `action:${index}`, key: "two" } }),
+    );
+    const confirm = screen.root.findByType(Modal).findByProps({ label: "Delete from library" });
+    await act(async () => {
+      propsOf(confirm, Button).on();
+      propsOf(confirm, Button).on();
+    });
+    expect(removeItem).toHaveBeenCalledTimes(1);
+    expect(removeItem).toHaveBeenCalledWith("two");
   } finally {
     await act(async () => screen.unmount());
   }
@@ -809,6 +843,49 @@ test.each([undefined, "Cafe"])("QrSheet displays the QR name with override %s an
     expect(expanded.name).toBe(preview.name);
     expect(expanded.raw).toBe(cases[0].raw);
   } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
+test("interrupted dialog exit delivers one explicit choice", async () => {
+  const onConfirm = jest.fn();
+  const onCancel = jest.fn();
+  const start = jest.fn<ReturnType<Animated.CompositeAnimation["start"]>, Parameters<Animated.CompositeAnimation["start"]>>();
+  const timing = jest.spyOn(Animated, "timing").mockReturnValue({
+    start, stop: jest.fn(), reset: jest.fn(),
+  });
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => {
+      screen = create(
+        <ReducedMotion value={false}>
+          <AlertDialog title="Delete?" confirmLabel="Delete" onConfirm={onConfirm} onCancel={onCancel}>
+            <Label>Test</Label>
+          </AlertDialog>
+        </ReducedMotion>,
+      );
+    });
+    const modal = screen.root.findByType(Modal);
+    const show: unknown = propsOf(modal, Modal).onShow;
+    if (!isAction(show)) {
+      throw Error("Missing dialog entrance");
+    }
+    await act(async () => {
+      show();
+      const confirm = propsOf(modal.findByProps({ label: "Delete" }), Button);
+      confirm.on();
+      confirm.on();
+      propsOf(modal.findByProps({ label: "Cancel" }), Button).on();
+    });
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(onConfirm).not.toHaveBeenCalled();
+    await act(async () => {
+      start.mock.calls[1][0]?.({ finished: false });
+    });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+  } finally {
+    timing.mockRestore();
     await act(async () => screen.unmount());
   }
 });

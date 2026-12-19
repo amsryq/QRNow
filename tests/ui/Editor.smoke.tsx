@@ -1,4 +1,4 @@
-import { Alert, TextInput, View } from "react-native";
+import { Modal, TextInput, View } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
 import cases from "../../docs/qr-cases.json";
@@ -63,13 +63,12 @@ test("only an explicit choice links an existing name, and typing clears the choi
   try {
     const hint = "Shown on the QR image only. Leave blank to use the original name.";
     expect(screen.root.findAllByProps({ children: hint })).toHaveLength(0);
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    try {
+    await act(async () => {
       press(screen.root.findByProps({ accessibilityLabel: "About QR display name" }).props.on);
-      expect(alert).toHaveBeenCalledWith("QR display name", hint);
-    } finally {
-      alert.mockRestore();
-    }
+    });
+    expect(screen.root.findAllByProps({ children: hint }).length).toBeGreaterThan(0);
+    await act(async () => press(screen.root.findByType(Modal).props.onRequestClose));
+    expect(screen.root.findAllByProps({ children: hint })).toHaveLength(0);
     const input = screen.root.findByProps({ accessibilityLabel: "Payee" });
     const rename: unknown = screen.root.findByProps({
       accessibilityLabel: "QR display name",

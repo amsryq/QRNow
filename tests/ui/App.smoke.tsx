@@ -14,6 +14,7 @@ import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
 import { BottomSheet } from "../../src/ui/primitives/BottomSheet";
 import { IconStrip } from "../../src/ui/primitives/IconStrip";
 import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
+import { QrInbox } from "../../src/ui/sheets/QrInbox";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import {
   Button,
@@ -196,6 +197,75 @@ function propsOf<P extends object>(
   }
   return node.props;
 }
+
+test("shared photos open an inbox, then review one code at a time across queued shares", async () => {
+  const { adapters, openRepository, captureQr } = createFakeAdapters({
+    getPendingCount: () => 2,
+  });
+  const repo = await openRepository();
+  const scans = await repo.listScans();
+  const recordScan = jest.fn(async (payload: string) => {
+    const event = scans.find((item) => item.payload === payload);
+    if (!event) {
+      throw new Error("Unexpected scan");
+    }
+    return { event, existingQr: null };
+  });
+  const queue = [
+    { id: "many", photos: [[cases[0].raw, cases[1].raw], [cases[0].raw], ["unsupported"]] },
+    { id: "one", photos: [[cases[0].raw], [cases[0].raw], []] },
+    { id: "empty", photos: [[]] },
+  ];
+  const source = {
+    current: async () => queue.length ? { id: queue[0].id, total: queue[0].photos.length } : null,
+    finish: (id: string) => { expect(queue.shift()?.id).toBe(id); },
+    scan: async (_id: string, index: number) => queue[0].photos[index],
+    subscribe: () => () => {},
+  };
+  const shared = {
+    ...adapters,
+    openRepository: async () => ({ ...repo, recordScan }),
+    qrMedia: { ...adapters.qrMedia, sharedPhotos: source },
+  };
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={shared} />);
+  });
+  const dismissTop = async () => {
+    const top = screen.root.findAllByType(BottomSheet).at(-1);
+    if (!top) {
+      throw new Error("Expected an open sheet");
+    }
+    const sheet = propsOf(top, BottomSheet);
+    await act(async () => sheet.onDismiss(sheet.sheetId));
+  };
+  try {
+    const inbox = screen.root.findByType(QrInbox);
+    const choices = inbox.findAllByType(Tap);
+    expect(choices).toHaveLength(2);
+    expect(screen.root.findAllByType(Stashes)).toHaveLength(0);
+    expect(recordScan).not.toHaveBeenCalled();
+    expect(captureQr).not.toHaveBeenCalled();
+    await act(async () => propsOf(choices[1], Tap).on());
+    expect(recordScan).toHaveBeenCalledWith(cases[1].raw);
+    expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(1);
+    await dismissTop();
+    expect(screen.root.findByType(QrInbox)).toBe(inbox);
+    expect(queue).toHaveLength(3);
+    await dismissTop();
+    expect(screen.root.findAllByType(QrInbox)).toHaveLength(0);
+    expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(0);
+    expect(queue).toHaveLength(2);
+    await dismissTop();
+    expect(screen.root.findAllByProps({
+      children: "No supported DuitNow QR codes found.",
+    }).length).toBeGreaterThan(0);
+    await dismissTop();
+    expect(queue).toHaveLength(0);
+  } finally {
+    await act(async () => screen.unmount());
+  }
+}, 60_000);
 
 test("expands the native import menu without requesting photo access", async () => {
   const { adapters, openRepository, captureQr } = createFakeAdapters();

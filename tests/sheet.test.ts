@@ -55,9 +55,45 @@ test("a nested payee picker unwinds to the same QR or replaces only the picker",
   expect(closing.stack.map((entry) => entry.closing)).toEqual([false, false, true]);
   const opened = transition(closing, { kind: "dismissed", id: 2 });
   expect(opened.stack).toEqual([
-    ...details.stack,
-    { id: 3, sheet: other, closing: false },
+    ...recent.stack,
+    { id: 1, sheet: other, closing: false },
   ]);
+  expect(opened.pending).toBeUndefined();
+});
+
+test("replaces an existing QR details sheet in place instead of stacking", () => {
+  const recent = transition(EMPTY, { kind: "recent" });
+  const qrOne = { kind: "qr", qrId: "one", view: "details" } as const;
+  const qrTwo = { kind: "qr", qrId: "two", view: "details" } as const;
+  const qrThree = { kind: "qr", qrId: "three", view: "details" } as const;
+
+  // Directly on top: replaces in place
+  const first = transition(recent, qrOne);
+  const replaced = transition(first, qrTwo);
+  expect(replaced.stack).toEqual([
+    ...recent.stack,
+    { id: 1, sheet: qrTwo, closing: false },
+  ]);
+
+  // Nested behind another sheet (e.g. preview + payee): unwinds above it and replaces
+  const preview = transition(replaced, { kind: "qr", qrId: "two", view: "preview" });
+  const picker = transition(preview, { kind: "payee", payeeId: "ali" });
+  const unwinding = transition(picker, qrThree);
+  expect(unwinding.stack.map((entry) => entry.closing)).toEqual([
+    false,
+    false,
+    true,
+    false,
+  ]);
+  expect(unwinding.pending).toEqual({ afterId: 2, sheet: qrThree });
+  expect(transition(unwinding, qrThree)).toBe(unwinding);
+
+  const settled = transition(unwinding, { kind: "dismissed", id: 2 });
+  expect(settled.stack).toEqual([
+    ...recent.stack,
+    { id: 1, sheet: qrThree, closing: false },
+  ]);
+  expect(settled.pending).toBeUndefined();
 });
 
 test("closing an ancestor cancels the picker replacement in either dismissal order", () => {

@@ -50,10 +50,11 @@ internal object QrCodec {
     } catch (_: NotFoundException) {
       arrayOf(QRCodeReader().decode(image))
     }
-    if (results.size > 1) return arrayOf("", "")
-    val result = results.single()
-    require(result.text.length <= 2048 && result.text.all { it in ' '..'~' })
-    return arrayOf(result.text)
+    return results.map { result ->
+      result.text.orEmpty().takeIf { text ->
+        text.length <= 2048 && text.all { it in ' '..'~' }
+      } ?: if (results.size > 1) "" else error("Invalid QR text")
+    }.toTypedArray()
   }
 
   fun checkedPng(raw: String, preview: Boolean = false): ByteArray {

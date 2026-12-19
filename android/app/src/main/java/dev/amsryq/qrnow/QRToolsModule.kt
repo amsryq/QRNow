@@ -74,6 +74,7 @@ internal fun availableBanks(canLaunch: (String) -> Boolean): List<String> {
 }
 
 internal val qrIO = Executors.newSingleThreadExecutor()
+private val shareIO = Executors.newSingleThreadExecutor()
 
 internal fun Context.hasPermission(permission: String): Boolean =
   ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -219,6 +220,30 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
           }
         }
       } catch (_: Exception) { promise.resolve(false) }
+    }
+  }
+
+  override fun sharedPhotoBatch(promise: Promise) {
+    promise.resolve(SharedPhotos.current()?.let { batch ->
+      Arguments.createMap().apply {
+        putString("id", batch.id)
+        putInt("total", batch.photos.size)
+      }
+    })
+  }
+
+  override fun finishSharedPhotos(id: String) = SharedPhotos.finish(id)
+
+  override fun scanSharedPhoto(id: String, index: Double, promise: Promise) {
+    shareIO.execute {
+      try {
+        val batch = requireNotNull(SharedPhotos.current()?.takeIf { it.id == id })
+        val uri = requireNotNull(batch.photos[index.toInt()])
+        val values = QrCodec.importPhoto(app.contentResolver, uri)
+        promise.resolve(Arguments.createArray().apply { values.forEach(::pushString) })
+      } catch (_: Exception) {
+        promise.reject("decode", "decode")
+      }
     }
   }
 

@@ -8,6 +8,9 @@ export interface Spec extends TurboModule {
   isMalay(): boolean;
   setMalay(enabled: boolean): void;
   importPhoto(uri: string): Promise<Array<string>>;
+  sharedPhotoBatch(): Promise<{ id: string; total: number } | null>;
+  scanSharedPhoto(id: string, index: number): Promise<Array<string>>;
+  finishSharedPhotos(id: string): void;
   searchContacts(query: string): Promise<Array<ContactEntry>>;
   getStorageKey(): Promise<string>;
   resolveContact(lookupKey: string): Promise<Array<string> | null>;

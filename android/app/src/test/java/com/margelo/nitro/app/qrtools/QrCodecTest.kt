@@ -27,7 +27,7 @@ class QrCodecTest {
     assertThrows(IllegalStateException::class.java) { QrCodec.checkedCard("OTHER", card) }
   }
 
-  @Test fun multipleCodesRequireACrop() {
+  @Test fun multipleCodesKeepBothPayloads() {
     val sheet = Bitmap.createBitmap(2048, 1024, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(sheet)
     for ((i, text) in listOf("TEST-ONE", "TEST-TWO").withIndex()) {
@@ -44,7 +44,7 @@ class QrCodecTest {
     val resolver = RuntimeEnvironment.getApplication().contentResolver
     val uri = Uri.parse("content://test/photo/multiple")
     shadowOf(resolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(data) }
-    assertEquals(2, QrCodec.importPhoto(resolver, uri).size)
+    assertEquals(setOf("TEST-ONE", "TEST-TWO"), QrCodec.importPhoto(resolver, uri).toSet())
   }
   @Test fun checkedImagesReopenWithoutChangingContent() {
     val app = RuntimeEnvironment.getApplication()

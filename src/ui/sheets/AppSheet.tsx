@@ -1,3 +1,4 @@
+import { QrInbox } from "./QrInbox";
 import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
 import { sheetIdentity } from "../../app/sheetState";
@@ -98,6 +99,7 @@ function resolveSheetHeader(
       return { title: messages.sheets.add.scanCamera };
     case "add":
     case "recent":
+    case "inbox":
     case "stashes":
     case "sort":
     case "filters":
@@ -220,6 +222,8 @@ function SheetBody({
           />
         </>
       );
+    case "inbox":
+      return <QrInbox payloads={sheet.payloads} />;
     case "stashes":
       return <Stashes />;
     case "recent":
@@ -247,7 +251,13 @@ function SheetBody({
         />
       );
     case "scan":
-      return <ScanReviewSheet scanId={sheet.scanId} view={sheet.view} />;
+      return (
+        <ScanReviewSheet
+          scanId={sheet.scanId}
+          view={sheet.view}
+          fromInbox={parent?.kind === "inbox"}
+        />
+      );
     case "listing":
       return <ListingSheet listing={sheet.listing} />;
     case "howItWorks":

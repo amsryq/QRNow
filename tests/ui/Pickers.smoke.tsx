@@ -563,10 +563,13 @@ test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, h
   const tools: Spec = {
     isMalay: () => false,
     setMalay: () => undefined,
+    sharedPhotoBatch: async () => null,
+    finishSharedPhotos: () => {},
+    scanSharedPhoto: async () => [],
     importPhoto: jest
       .fn()
       .mockResolvedValueOnce([cases[0].raw])
-      .mockResolvedValueOnce(["", ""])
+      .mockResolvedValueOnce([cases[0].raw, cases[1].raw])
       .mockRejectedValueOnce(new Error("photos_permission"))
       .mockRejectedValueOnce(new Error("decode")),
     searchContacts: jest.fn(async () => [
@@ -638,6 +641,7 @@ test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, h
     });
     expect(await adapters.qrMedia.decodePhoto?.("content://2")).toEqual({
       kind: "multiple",
+      payloads: [cases[0].raw, cases[1].raw],
     });
     expect(await adapters.qrMedia.decodePhoto?.("content://3")).toEqual({
       kind: "permission",

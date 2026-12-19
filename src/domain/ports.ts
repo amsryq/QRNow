@@ -61,7 +61,7 @@ export type CaptureResult =
   | { readonly kind: "captured"; readonly payload: string }
   | { readonly kind: "cancelled" }
   | { readonly kind: "permission" }
-  | { readonly kind: "multiple" }
+  | { readonly kind: "multiple"; readonly payloads: ReadonlyArray<string> }
   | { readonly kind: "failed" };
 
 export type PhotoAsset = {
@@ -84,7 +84,15 @@ export type RenderedQr = {
   readonly release: () => void;
 };
 
+export type SharedPhotosPort = {
+  readonly current: () => Promise<{ id: string; total: number } | null>;
+  readonly scan: (id: string, index: number) => Promise<Array<string>>;
+  readonly finish: (id: string) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+};
+
 export type QrMediaPort = {
+  readonly sharedPhotos?: SharedPhotosPort;
   readonly captureQr: () => Promise<CaptureResult>;
   readonly ensurePhotoAccess?: () => Promise<boolean>;
   readonly isPartialPhotoAccess?: () => Promise<boolean>;

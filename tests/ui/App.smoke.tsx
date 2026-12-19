@@ -605,6 +605,38 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
   }
 }, 60_000);
 
+test("switching saved QRs discards the previous handoff without opening a bank", async () => {
+  const { adapters } = createFakeAdapters({
+    payees: [makePayee("a", "First"), makePayee("b", "Second")],
+    items: [makeQr("one", "a", cases[0].raw), makeQr("two", "b", cases[1].raw)],
+  });
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={adapters} />);
+  });
+  try {
+    for (const index of [0, 1]) {
+      const { list } = propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
+      await act(async () => {
+        list.items[index].onPress();
+      });
+      expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalledTimes(index + 1);
+      const close = screen.root
+        .findAllByType(Tap)
+        .find((node) => propsOf(node, Tap).testID === "close-sheet");
+      if (!close) {
+        throw Error("Missing QR close button");
+      }
+      await act(async () => {
+        propsOf(close, Tap).on();
+      });
+    }
+    expect(adapters.qrMedia.openBankApp).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
 test("a native row menu targets its QR by key and asks before deleting", async () => {
   const { adapters, removeItem } = createFakeAdapters({
     payees: [makePayee("a", "First"), makePayee("b", "Second")],
@@ -710,6 +742,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
       propsOf(openTap, Tap).on();
     });
     const scanReview = screen.root.findByType(ScanReviewSheet);
+    expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalled();
     const labels = screen.root
       .findAllByType(Label)
       .map((node) => propsOf(node, Label).children);

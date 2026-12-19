@@ -23,7 +23,6 @@ const BANK_HANDOFF_RESULTS = new Map<string, BankHandoffResult>([
   ["unavailable", "unavailable"],
   ["mismatch", "mismatch"],
   ["storage", "storage"],
-  ["pending", "pending"],
   ["launch", "launch"],
   ["cleanup", "cleanup"],
   ["missing", "missing_app"],

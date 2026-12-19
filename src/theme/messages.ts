@@ -91,10 +91,6 @@ export function createMessages(isMalay: boolean) {
       "Couldn’t save a temporary copy. Check storage and try again.",
       "Salinan sementara tidak dapat disimpan. Semak storan dan cuba lagi.",
     ),
-    pending: t(
-      "A previous copy is still in the gallery. Finish using it before removing it.",
-      "Salinan sebelumnya masih dalam galeri. Selesai menggunakannya sebelum memadamnya.",
-    ),
     launch: t(
       "MAE didn’t open. The copy was removed. Try again.",
       "MAE tidak dibuka. Salinan telah dipadam. Cuba lagi.",
@@ -402,8 +398,8 @@ export function createMessages(isMalay: boolean) {
         manageHeading: t("Manage", "Urus"),
         favorite: t("Favorite", "Kegemaran"),
         handoffDisclaimer: t(
-          "The gallery copy may sync to the cloud. Deletion is scheduled after 5 minutes and may be delayed.",
-          "Salinan galeri mungkin disegerakkan ke awan. Pemadaman dijadualkan selepas 5 minit dan mungkin lewat.",
+          "The copy may sync to the cloud before QRNow removes it when you return.",
+          "Salinan mungkin disegerakkan ke awan sebelum QRNow memadamnya apabila anda kembali.",
         ),
         saveToLibrary: t("Save to library", "Simpan ke pustaka"),
         editDetails: t("Edit details", "Edit butiran"),
@@ -466,8 +462,8 @@ export function createMessages(isMalay: boolean) {
         ),
         cleanupTitle: t("We clean up", "Kami bersihkan"),
         cleanupBody: t(
-          "The copy is deleted after about 5 minutes. It can take longer if the phone kills QRNow in the background.",
-          "Salinan dipadam selepas kira-kira 5 minit. Ia mungkin mengambil masa lebih lama jika telefon menghentikan QRNow di latar belakang.",
+          "QRNow removes the copy when you return, switch QRs or open another bank app. If you stay away, cleanup is scheduled after 5 minutes.",
+          "QRNow memadam salinan apabila anda kembali, menukar kod QR atau membuka aplikasi bank lain. Jika anda belum kembali, pemadaman dijadualkan selepas 5 minit.",
         ),
         cloudWarning: t(
           "If your gallery backs up (for example Google Photos), the copy may upload before it's deleted.",

@@ -15,7 +15,7 @@ class MainActivity : ReactActivity() {
     supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
     super.onCreate(savedInstanceState)
     val app = applicationContext
-    qrIO.execute { Gallery.expire(app) }
+    qrIO.execute { Gallery.remove(app) }
   }
 
   override fun onNewIntent(intent: android.content.Intent) {

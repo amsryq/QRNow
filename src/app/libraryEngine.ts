@@ -78,6 +78,15 @@ export function createLibraryEngine(
   let locked = false;
   let pickerInProgress = false;
 
+  let launchingBank = false;
+
+  async function discardHandoffCopy() {
+    // Never queue a removal behind publication while native launch is in flight.
+    if (!launchingBank) {
+      await adapters.qrMedia.removeTempHandoffCopy().catch(() => false);
+    }
+  }
+
   function setState(patch: Partial<LibraryState>): void {
     state = { ...state, ...patch };
     for (const listener of listeners) {
@@ -334,6 +343,7 @@ export function createLibraryEngine(
       });
 
       const unsubscribeForeground = adapters.system.onForeground(() => {
+        void discardHandoffCopy();
         if (pickerInProgress || !repository) {
           return;
         }
@@ -475,6 +485,8 @@ export function createLibraryEngine(
       return page;
     },
 
+    discardHandoffCopy,
+
     handoffToBank: (
       target: { readonly qrId?: string; readonly payload: string },
       bankId: BankId,
@@ -489,9 +501,15 @@ export function createLibraryEngine(
           await refresh(repo);
         }
         const raw = stored?.payload ?? target.payload;
-        const outcome = await handoff(raw, (exact) =>
-          adapters.qrMedia.openBankApp(bankId, exact),
-        );
+        const outcome = await handoff(raw, async (exact) => {
+          await discardHandoffCopy();
+          launchingBank = true;
+          try {
+            return await adapters.qrMedia.openBankApp(bankId, exact);
+          } finally {
+            launchingBank = false;
+          }
+        });
         emitNotice({ kind: "handoff", outcome });
         return outcome;
       }),

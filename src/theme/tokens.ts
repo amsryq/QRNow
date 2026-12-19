@@ -17,7 +17,6 @@ export const colors = {
   warnBg: "#FFF4E5",
   warnBorder: "#F6CFA0",
   warnInk: "#8A4B08",
-  warnSub: "#7C5220",
   warnIcon: "#C26A09",
 } as const;
 
@@ -42,7 +41,6 @@ export const darkColors: PaletteColors = {
   warnBg: "#2F2213",
   warnBorder: "#5C3D19",
   warnInk: "#FFD699",
-  warnSub: "#E6C18A",
   warnIcon: "#F5B041",
 };
 

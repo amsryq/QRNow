@@ -326,6 +326,11 @@ export function createMessages(isMalay: boolean) {
           "Padanan tepat. Butiran tersimpan tidak berubah.",
         ),
         nameInQr: t("Name in QR", "Nama dalam kod QR"),
+        dialogHint: t("Opens details", "Buka butiran"),
+        referenceAdvice: t(
+          "This reference is saved in the QR. If you’re paying again, check with the recipient that it still applies.",
+          "Rujukan ini disimpan dalam QR. Jika anda membayar lagi, semak dengan penerima sama ada rujukan ini masih sah.",
+        ),
         referenceLabel: t(
           "Check this reference before reuse",
           "Semak rujukan ini sebelum digunakan semula",
@@ -335,20 +340,38 @@ export function createMessages(isMalay: boolean) {
           "QR ini mengandungi maklumat hubungan peribadi.",
         ),
         compatibilityWarning: t(
-          "May fail in some apps",
-          "Mungkin gagal di sesetengah app",
+          "Some bank apps may reject this QR",
+          "Sesetengah aplikasi bank mungkin menolak QR ini",
         ),
         compatibilityHint: t(
-          "Check the bank review screen before paying.",
-          "Semak skrin bank sebelum membayar.",
+          "Check the recipient and amount before paying. If your app rejects this QR, ask the recipient for a new one.",
+          "Semak penerima dan jumlah sebelum membayar. Jika aplikasi bank menolak QR ini, minta QR baharu daripada penerima.",
         ),
         compatibilityReasons: {
-          format: t("legacy format 01", "format lama 01"),
-          zeroAmount: t("RM0.00 encoded", "RM0.00 dikodkan"),
-          nameLength: t("name over 25 chars", "nama melebihi 25 aksara"),
-          postal: t("malformed postcode", "poskod tidak sah"),
-          billNumber: t("bill number field (62.01)", "medan nombor bil (62.01)"),
-          integrityLength: t("non-standard integrity tag (82)", "tag integriti bukan piawai (82)"),
+          format: t(
+            "This QR uses a different payment format.",
+            "QR ini menggunakan format pembayaran yang berbeza.",
+          ),
+          zeroAmount: t(
+            "The payment amount is set to RM0.00.",
+            "Jumlah bayaran ditetapkan kepada RM0.00.",
+          ),
+          nameLength: t(
+            "The recipient’s name is longer than 25 characters.",
+            "Nama penerima melebihi 25 aksara.",
+          ),
+          postal: t(
+            "The postcode in this QR isn’t in the usual five-digit format.",
+            "Poskod dalam QR ini tidak mengikut format lima digit biasa.",
+          ),
+          billNumber: t(
+            "This QR includes a bill number that some apps can’t process.",
+            "QR ini mengandungi nombor bil yang mungkin tidak dapat diproses oleh sesetengah aplikasi.",
+          ),
+          integrityLength: t(
+            "Your bank app may not support the way this QR is verified.",
+            "Format pengesahan QR ini mungkin tidak disokong oleh aplikasi bank anda.",
+          ),
         },
         dynamicNotice: t(
           "This QR may expire. Use the original in your bank app or ask for a fresh code.",

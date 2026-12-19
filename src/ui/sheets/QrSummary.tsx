@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { QrSheetAnchor } from "../primitives/BottomSheet";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -11,7 +11,7 @@ import { useMessages } from "../../theme/Localization";
 import { IconStrip } from "../primitives/IconStrip";
 import { Button, Glyph, Label, Tap, useTheme } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
-import { Tooltip } from "../primitives/Tooltip";
+import { InfoDialog } from "../primitives/InfoDialog";
 import { Preview } from "./Preview";
 
 export function QrCodeShell({
@@ -202,71 +202,49 @@ export function QrCodeShell({
 function CompatibilityBadge({
   deviations,
 }: {
-  readonly deviations: ReadonlyArray<string>;
+  readonly deviations: RecognizedQr["deviations"];
 }) {
-  const [open, setOpen] = useState(false);
   const { entry } = useMessages().sheets;
   const { colors: c } = useTheme();
-  const reasons = deviations
-    .map(
-      (key) =>
-        entry.compatibilityReasons[
-          key as keyof typeof entry.compatibilityReasons
-        ] ?? key,
-    )
-    .join(", ");
+  const reasons = deviations.map((key) => entry.compatibilityReasons[key]);
 
   return (
-    <View style={{ paddingHorizontal: 12, paddingBottom: 10, gap: 6 }}>
-      <Tap
-        on={() => setOpen((prev) => !prev)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        style={{
-          alignSelf: "center",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          paddingHorizontal: 10,
-          paddingVertical: 4,
-          borderRadius: 999,
-          borderWidth: 1,
-          borderColor: c.warnBorder,
-          backgroundColor: c.warnBg,
-        }}
+    <View style={{ alignItems: "center", paddingHorizontal: 10 }}>
+      <InfoDialog
+        warning
+        details={reasons}
+        advice={entry.compatibilityHint}
+        title={entry.compatibilityWarning}
       >
-        <Glyph name="Info" size={13} color={c.warnIcon} />
-        <Label
-          font="meta"
-          color={c.warnInk}
-          style={{ fontSize: 11, lineHeight: 15, fontWeight: "700" }}
-        >
-          {entry.compatibilityWarning}
-        </Label>
-        <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
-          <Glyph name="ChevronRight" size={13} color={c.warnInk} />
-        </View>
-      </Tap>
-      {open && (
         <View
           style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
             paddingHorizontal: 10,
-            paddingVertical: 8,
-            borderRadius: 12,
+            paddingVertical: 4,
+            borderRadius: 999,
             borderWidth: 1,
             borderColor: c.warnBorder,
             backgroundColor: c.warnBg,
           }}
         >
+          <Glyph name="Info" size={13} color={c.warnIcon} />
           <Label
             font="meta"
-            color={c.warnSub}
-            style={{ fontSize: 12, lineHeight: 17 }}
+            color={c.warnInk}
+            style={{
+              flexShrink: 1,
+              fontSize: 11,
+              lineHeight: 15,
+              fontWeight: "700",
+            }}
           >
-            {`${reasons}. ${entry.compatibilityHint}`}
+            {entry.compatibilityWarning}
           </Label>
+          <Glyph name="ChevronRight" size={14} color={c.warnIcon} />
         </View>
-      )}
+      </InfoDialog>
     </View>
   );
 }
@@ -282,12 +260,12 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
         alignItems: "center",
         gap: 5,
         paddingHorizontal: 14,
-        paddingVertical: 8,
       }}
     >
-      <Tooltip
-        text={entry.referenceLabel}
-        accessibilityLabel={entry.referenceValueLabel}
+      <InfoDialog
+        details={[reference]}
+        advice={entry.referenceAdvice}
+        title={entry.referenceValueLabel}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <Label muted font="meta">
@@ -295,7 +273,7 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
           </Label>
           <Glyph name="Info" size={14} color={c.secondary} />
         </View>
-      </Tooltip>
+      </InfoDialog>
       <Label
         grow
         font="meta"

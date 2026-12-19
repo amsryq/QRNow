@@ -1,6 +1,14 @@
 import { findProviderByAcquirerId } from "../banks";
 import { read } from "./reader";
 
+type Deviation =
+  | "format"
+  | "zeroAmount"
+  | "nameLength"
+  | "postal"
+  | "billNumber"
+  | "integrityLength";
+
 function sen(text: string | undefined) {
   if (!text || text.length > 13 || !/^\d+(?:\.\d{0,2})?$/.test(text)) {
     return null;
@@ -26,7 +34,7 @@ export function inspect(raw: string) {
     qrId = get("26.02") ?? "";
   const postal = get("61");
   const integrity = get("82");
-  const deviations = [];
+  const deviations: Array<Deviation> = [];
   if (format !== "02") {
     deviations.push("format");
   }

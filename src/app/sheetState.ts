@@ -6,7 +6,6 @@ export type QrSheetView =
   | "duplicate"
   | "edit"
   | "preview"
-  | "delete"
   | "info";
 
 export type SheetState =

@@ -69,7 +69,7 @@ export function HowItWorksSheet() {
           {copy.cloudWarning}
         </Label>
       </View>
-      <Button variant="primary" label={copy.gotIt} on={sheets.back} />
+      <Button variant="primary" label={messages.app.gotIt} on={sheets.back} />
     </>
   );
 }

@@ -118,6 +118,8 @@ export function createMessages(isMalay: boolean) {
     cleanupNotices,
     app: {
       brand: "QRNow",
+      cancel: t("Cancel", "Batal"),
+      gotIt: t("Got it", "Faham"),
       working: t("Working…", "Memproses…"),
       actionFailed: t(
         "Could not complete the action. Try again.",
@@ -466,7 +468,6 @@ export function createMessages(isMalay: boolean) {
           "If your gallery backs up (for example Google Photos), the copy may upload before it's deleted.",
           "Jika galeri anda membuat sandaran (contohnya Google Photos), salinan mungkin dimuat naik sebelum dipadam.",
         ),
-        gotIt: t("Got it", "Faham"),
       },
     },
     format: {

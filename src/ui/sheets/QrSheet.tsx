@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { useApp } from "../../app/AppProvider";
 import type { QrSheetView } from "../../app/sheetState";
 import { findSavedItemById, inspectQrPayload } from "../../domain/library";
-import { payeeDisplayName } from "../../domain/model";
+import { DeleteQrDialog } from "./DeleteQrDialog";
 import type { SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
+import { ListRow, Label, ListGroup } from "../primitives/kit";
 import { Editor } from "./Editor";
 import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
@@ -26,47 +27,18 @@ export function QrSheet({
   }
 
   const payee = state.payees.find((candidate) => candidate.id === item.payeeId);
-  const displayName = payee
-    ? payeeDisplayName(payee)
-    : messages.sheets.recent.unknown;
   const favorite =
     state.pendingFavoriteId === item.id ? !item.favorite : item.favorite;
   const savedQrs = state.items.filter(
     (entry): entry is SavedQr => entry.kind === "qr",
   );
 
-  if (view === "delete") {
-    return (
-      <>
-        <Label>{messages.sheets.entry.deletePrompt(displayName)}</Label>
-        <Button
-          variant="danger"
-          label={messages.sheets.entry.deleteConfirm}
-          on={() => {
-            void engine.removeItem(item.id).then((removed) => {
-              if (removed) {
-                sheets.close();
-              }
-            });
-          }}
-        />
-      </>
-    );
-  }
-
   const { code } = inspectQrPayload(item.payload);
   if (!code) {
     return (
       <>
         <Label>{messages.sheets.entry.qrUnavailable}</Label>
-        <ListRow
-          variant="destructive"
-          icon="Trash2"
-          label={messages.sheets.entry.deleteConfirm}
-          on={() =>
-            sheets.openSheet({ kind: "qr", qrId: item.id, view: "delete" })
-          }
-        />
+        <DeleteQrRow qrId={item.id} />
       </>
     );
   }
@@ -117,14 +89,7 @@ export function QrSheet({
       onHowItWorks={() => sheets.openSheet({ kind: "howItWorks" })}
       footer={
         <ListGroup>
-          <ListRow
-            variant="destructive"
-            icon="Trash2"
-            label={messages.sheets.entry.deleteConfirm}
-            on={() =>
-              sheets.openSheet({ kind: "qr", qrId: item.id, view: "delete" })
-            }
-          />
+          <DeleteQrRow qrId={item.id} />
         </ListGroup>
       }
       handoffTarget={{ qrId: item.id, payload: item.payload }}
@@ -177,5 +142,28 @@ export function QrSheet({
         />
       </ListGroup>
     </QrCodeShell>
+  );
+}
+
+function DeleteQrRow({ qrId }: { readonly qrId: string }) {
+  const [open, setOpen] = useState(false);
+  const { sheets } = useApp();
+  const { entry } = useMessages().sheets;
+  return (
+    <>
+      <ListRow
+        variant="destructive"
+        icon="Trash2"
+        label={entry.deleteConfirm}
+        on={() => setOpen(true)}
+      />
+      {open && (
+        <DeleteQrDialog
+          qrId={qrId}
+          onDismiss={() => setOpen(false)}
+          onRemoved={sheets.close}
+        />
+      )}
+    </>
   );
 }

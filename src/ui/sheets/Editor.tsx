@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Keyboard, ScrollView, View } from "react-native";
+import { Dialog } from "../primitives/Dialog";
+import { Keyboard, ScrollView, View } from "react-native";
 import type { SaveQrInput } from "../../app/libraryEngine";
 import { findProviderById } from "../../domain/banks";
 import { radii } from "../../theme/tokens";
@@ -45,6 +46,7 @@ export function Editor({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const { code, providerInfo } = inspectQrPayload(qr.payload);
+  const [showHint, setShowHint] = useState(false);
   const [qrName, setQrName] = useState(qr.qrNameOverride ?? "");
   const [bank, setBank] = useState(qr.providerOverride);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
@@ -118,12 +120,30 @@ export function Editor({
           <Label font="name">{sheets.editor.qrName}</Label>
           <Tap
             accessibilityLabel={sheets.editor.qrNameInfo}
-            hitSlop={12}
-            on={() => Alert.alert(sheets.editor.qrName, sheets.editor.qrNameHint)}
+            accessibilityHint={sheets.entry.dialogHint}
+            accessibilityState={{ expanded: showHint }}
+            style={{
+              width: 48,
+              height: 48,
+              // Keep the 48dp touch target while letting the glyph sit 8dp
+              // from the label instead of being centered in dead space.
+              marginLeft: -16,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            on={() => {
+              Keyboard.dismiss();
+              setShowHint(true);
+            }}
           >
             <Glyph name="Info" size={16} color={c.secondary} />
           </Tap>
         </View>
+        {showHint && (
+          <Dialog title={sheets.editor.qrName} onDismiss={() => setShowHint(false)}>
+            <Label muted>{sheets.editor.qrNameHint}</Label>
+          </Dialog>
+        )}
         <TextField
           value={qrName}
           accessibilityLabel={sheets.editor.qrName}

@@ -375,6 +375,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       await act(async () => {
         choices[1]?.on();
       });
+      expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
+      expect(screen.root.findAllByType(BottomSheet)).toHaveLength(1);
       const labels = screen.root
         .findAllByType(Label)
         .map((node) => propsOf(node, Label).children);
@@ -489,7 +491,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
         .findAllByType(Tap)
         .map((node) => propsOf(node, Tap))
         .filter((item) => item.testID === "close-sheet");
-      expect(closeButtons).toHaveLength(3);
+      expect(closeButtons).toHaveLength(2);
       await act(async () => {
         closeButtons.at(-1)?.on();
       });
@@ -526,6 +528,19 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
         "details",
       );
+      const closeDetails = screen.root
+        .findAllByType(Tap)
+        .map((node) => propsOf(node, Tap))
+        .filter((item) => item.testID === "close-sheet");
+      expect(closeDetails).toHaveLength(1);
+      await act(async () => {
+        closeDetails[0].on();
+      });
+      expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
+      await act(async () => {
+        row?.onPress();
+      });
+      expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(1);
     } finally {
       await act(async () => screen.unmount());
     }

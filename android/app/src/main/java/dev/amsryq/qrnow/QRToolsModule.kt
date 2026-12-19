@@ -19,6 +19,60 @@ import com.margelo.nitro.app.qrtools.QrCodec
 import java.util.Locale
 import java.util.concurrent.Executors
 
+// Generated from BANK_OPTIONS by bun scripts/sync-bank-apps.mjs
+private val bankPackages = setOf(
+  "com.maybank2u.life",
+  "com.cimb.cimbocto",
+  "com.rhbgroup.rhbmobilebanking",
+  "com.pbb.mypb",
+  "my.com.hongleongconnect.mobileconnect",
+  "com.bankislam.bimbmobile",
+  "com.ambank.ambankonline",
+  "com.uob.mightymy",
+  "my.com.gxbank.app",
+  "co.myboostbank.boostberhad",
+  "com.affin.mobilebanking",
+  "com.aop2023",
+  "com.bsn.mybsn",
+  "com.irakyatmob.bkrm",
+  "my.com.muamalat.atlas",
+  "com.cedarplus.agro",
+  "com.ocbc.mobilemy",
+  "my.com.hsbc.hsbcmalaysia",
+  "air.app.scb.breeze.android.main.my.prod",
+  "com.MBSB.Bank.Mobile.Banking",
+  "com.personal.adb",
+  "my.rytbank.app",
+  "com.kdb.kafdigitalbanking",
+  "my.com.alrajhibank.wick",
+  "com.cbp.helocbp",
+  "com.boc.bocsoft.bocmbovsa.buss",
+  "com.icbc.mobile.abroadbank",
+  "my.com.tngdigital.ewallet",
+  "my.com.myboost",
+  "com.grabtaxi.passenger",
+  "com.shopeepay.my",
+  "com.tpaay.bigpay",
+  "com.setel.mobile",
+  "my.gov.sarawak.paybills",
+  "com.mtradeasia.mmp",
+  "com.transferwise.android",
+  "com.fasspay.biz.wallet.fp",
+  "com.kayaakuwallet",
+  "com.instapaytech.instapay",
+  "com.scanpay.wannatalk",
+  "my.com.muamalat.mobile.rib",
+  "com.shopee.my",
+  "app.mcash.my",
+)
+
+internal fun availableBanks(canLaunch: (String) -> Boolean): List<String> {
+  if (Build.VERSION.SDK_INT < 29) return emptyList()
+  return bankPackages.filter { name ->
+    try { canLaunch(name) } catch (_: Exception) { false }
+  }
+}
+
 internal val qrIO = Executors.newSingleThreadExecutor()
 
 internal fun Context.hasPermission(permission: String): Boolean =
@@ -197,7 +251,18 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
   }
 
-  override fun openMAE(raw: String, promise: Promise) {
+  private fun bankLaunch(packageName: String) =
+    if (packageName in bankPackages) app.packageManager.getLaunchIntentForPackage(packageName)
+    else null
+
+  override fun availableBankPackages(promise: Promise) =
+    runIO(promise, "banks") {
+      Arguments.createArray().apply {
+        for (name in availableBanks { bankLaunch(it) != null }) pushString(name)
+      }
+    }
+
+  override fun openBank(packageName: String, raw: String, promise: Promise) {
     val activity = context.currentActivity
     if (activity == null || Build.VERSION.SDK_INT < 29) {
       promise.resolve("unavailable")
@@ -205,7 +270,7 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     }
     qrIO.execute {
       val launch = try {
-        app.packageManager.getLaunchIntentForPackage("com.maybank2u.life")
+        bankLaunch(packageName)
       } catch (_: Exception) {
         promise.resolve("unavailable")
         return@execute

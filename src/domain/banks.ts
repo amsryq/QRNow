@@ -10,7 +10,6 @@ type ProviderSpec = {
   readonly bic: string | null;
   readonly androidPackage: string | null;
   readonly brandColor: string;
-  readonly handoffSupported?: boolean;
 };
 
 /** Verified PayNet Table 9 DuitNow QR participant catalog. */
@@ -25,7 +24,6 @@ export const PROVIDERS = [
     bic: "MBBEMYKL",
     androidPackage: "com.maybank2u.life",
     brandColor: "#F7B70E",
-    handoffSupported: true,
   },
   {
     id: "cimb",
@@ -613,23 +611,23 @@ export const PROVIDERS = [
   {
     id: "fasspay",
     name: "Fasspay",
-    appName: null,
+    appName: "FassWallet",
     aliases: ["fass"],
     kind: "acquirer",
     providerIds: ["890145"],
     bic: "FSPYMYNB",
-    androidPackage: null,
+    androidPackage: "com.fasspay.biz.wallet.fp",
     brandColor: "#1B365D",
   },
   {
     id: "finexus",
     name: "Finexus",
-    appName: null,
+    appName: "Kayaaku Wallet",
     aliases: ["finexus"],
     kind: "acquirer",
     providerIds: ["890038"],
     bic: "FNXSMYNB",
-    androidPackage: null,
+    androidPackage: "com.kayaakuwallet",
     brandColor: "#004C97",
   },
   {
@@ -657,12 +655,12 @@ export const PROVIDERS = [
   {
     id: "instapay",
     name: "Instapay",
-    appName: null,
+    appName: "Instapay",
     aliases: ["instapay"],
     kind: "acquirer",
     providerIds: ["890178"],
     bic: "INSTMYNB",
-    androidPackage: null,
+    androidPackage: "com.instapaytech.instapay",
     brandColor: "#0066CC",
   },
   {
@@ -745,12 +743,12 @@ export const PROVIDERS = [
   {
     id: "wannapay",
     name: "Wannapay",
-    appName: null,
+    appName: "wannaPay",
     aliases: ["wanna"],
     kind: "acquirer",
     providerIds: ["890319"],
     bic: "WANNMYNB",
-    androidPackage: null,
+    androidPackage: "com.scanpay.wannatalk",
     brandColor: "#2563EB",
   },
   {
@@ -827,30 +825,26 @@ export function findProviderByAcquirerId(
   return PROVIDERS_BY_ACQUIRER.get(acquirerId.trim()) ?? null;
 }
 
-const HANDOFF_IDS = [
-  "maybank",
-  "cimb",
-  "rhb",
-  "publicbank",
-  "hlb",
-  "bimb",
-  "ambank",
-  "uob",
-  "gxbank",
-  "boostbank",
+// Fave only scans its own merchant QRs. See docs/05_phase_1.md.
+const paymentProviders = PROVIDERS.filter(
+  (provider) => provider.androidPackage !== null && provider.id !== "fave",
+);
+
+// Additional payment apps don't need their own QR acquirer ID.
+const additionalApps = [
+  { id: "imuamalat", name: "i-Muamalat", androidPackage: "my.com.muamalat.mobile.rib" },
+  { id: "shopee", name: "Shopee", androidPackage: "com.shopee.my" },
+  { id: "mcash", name: "MyMCash", androidPackage: "app.mcash.my" },
 ] as const;
 
-export type BankId = (typeof HANDOFF_IDS)[number];
-
-export const BANK_OPTIONS = HANDOFF_IDS.map((id) => {
-  const provider = getProvider(id);
-  return {
+export const BANK_OPTIONS = [
+  ...paymentProviders.map(({ id, appName, androidPackage }) => ({
     id,
-    name: provider.appName ?? provider.name,
-    providerName: provider.name,
-    androidPackage: provider.androidPackage,
-    supported: Boolean(provider.handoffSupported),
-  };
-});
+    name: appName,
+    androidPackage,
+  })),
+  ...additionalApps,
+];
 
 export type BankOption = (typeof BANK_OPTIONS)[number];
+export type BankId = BankOption["id"];

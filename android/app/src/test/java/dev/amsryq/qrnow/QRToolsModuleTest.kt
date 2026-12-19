@@ -32,6 +32,39 @@ import org.robolectric.shadows.ShadowContentResolver
 @Config(sdk = [34], application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class QRToolsModuleTest {
+  @Test fun discoverySkipsUnavailableAppsAndNeverQueriesOtherPackages() {
+    val queried = mutableListOf<String>()
+    val available = availableBanks { name ->
+      queried.add(name)
+      if (name == "com.maybank2u.life") throw SecurityException()
+      name in setOf("com.cimb.cimbocto", "my.com.tngdigital.ewallet", "other.app")
+    }
+    assertEquals(listOf("com.cimb.cimbocto", "my.com.tngdigital.ewallet"), available)
+    assertFalse("other.app" in queried)
+    assertTrue(availableBanks { false }.isEmpty())
+  }
+
+  @Config(sdk = [28])
+  @Test fun olderAndroidSkipsDiscovery() {
+    assertTrue(availableBanks { true }.isEmpty())
+  }
+
+  @Suppress("DEPRECATION")
+  @Test fun openBankRequiresActivityAndRejectsUnknownOrAbsentPackagesBeforeEncoding() {
+    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
+    val module = QRToolsModule(context)
+    assertEquals("unavailable", awaitPromise { module.openBank("com.cimb.cimbocto", "", it) })
+    val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+    try {
+      context.onHostResume(activity.get())
+      assertEquals("missing", awaitPromise { module.openBank("other.app", "", it) })
+      assertEquals("missing", awaitPromise { module.openBank("com.cimb.cimbocto", "", it) })
+    } finally {
+      context.onHostPause()
+      activity.pause().stop().destroy()
+    }
+  }
+
   private class FakeContactsProvider : ContentProvider() {
     var lastProjection: Array<out String>? = null
     val rows = listOf(

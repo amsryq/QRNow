@@ -6,7 +6,7 @@ QRNow now uses React Native 0.89.0 with React 19.3.0. Android is the supported t
 
 ## Android host
 
-The application ID remains `dev.amsryq.qrnow`. Keep the signing identity, minimum API 26, MAE package visibility, single-task launch behavior, `${applicationId}.images` provider and fully qualified WorkManager class names stable. React Native Codegen generates the `QRTools` TurboModule from `src/platform/NativeQRTools.ts`; never edit generated files. Kotlin host and module code belongs under `dev.amsryq.qrnow`. Existing gallery and image cleanup helpers retain their package and worker names.
+The application ID remains `dev.amsryq.qrnow`. Keep the signing identity, minimum API 26, visibility for the declared bank packages, single-task launch behavior, `${applicationId}.images` provider and fully qualified WorkManager class names stable. React Native Codegen generates the `QRTools` TurboModule from `src/platform/NativeQRTools.ts`; never edit generated files. Kotlin host and module code belongs under `dev.amsryq.qrnow`. Existing gallery and image cleanup helpers retain their package and worker names.
 
 ## Local storage
 
@@ -30,4 +30,4 @@ Run the checks listed in [Android status](05_phase_1.md) from a clean checkout, 
 
 On disposable devices, confirm that a wrapped key stays stable across restarts, legacy files and aliases are removed, a missing/corrupt key or database does not trigger writes, and reinstall/backup behavior matches the no-migration policy. Exercise READ and WRITE permission grants and denials separately, contact rename/deletion, cached-name fallback, link/unlink, and validated cold/warm contact intents.
 
-Check camera and photo cancellation, repeated scans and duplicate history statuses, sequential handling of multiple unhandled events, fixed/dynamic dismissal, corrupted database behavior, SQLCipher recovery policy, sheet dismissal, and external activity return. Preserve the bank review stop: verify recipient and amount in MAE and back out without authorizing payment. Exercise Gallery and shared-image cleanup without deleting unrelated media.
+Check camera and photo cancellation, repeated scans and duplicate history statuses, sequential handling of multiple unhandled events, fixed/dynamic dismissal, corrupted database behavior, SQLCipher recovery policy, sheet dismissal, and external activity return. Preserve the bank review stop: verify recipient and amount in each bank app under test and back out without authorizing payment. Exercise Gallery and shared-image cleanup without deleting unrelated media.

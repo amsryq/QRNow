@@ -192,6 +192,7 @@ function createPickerAdapters(options?: {
         exportImage: jest.fn(async () => true),
         release: jest.fn(),
       })),
+      availableBanks: async () => [],
       openBankApp: jest.fn(async () => "opened" as const),
       removeTempHandoffCopy: jest.fn(async () => true),
     },
@@ -558,6 +559,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
 }, 60_000);
 
 test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, handles partial access, and maps contacts", async () => {
+  const openBank = jest.fn(async () => "missing");
   const tools: Spec = {
     isMalay: () => false,
     setMalay: () => undefined,
@@ -578,7 +580,8 @@ test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, h
     renderCode: async () => ({ id: "1", uri: "file:///1.png" }),
     exportImage: async () => true,
     releaseImage: () => undefined,
-    openMAE: async () => "opened",
+    availableBankPackages: async () => ["unknown", "app.mcash.my", "my.com.tngdigital.ewallet", "com.cimb.cimbocto"],
+    openBank,
     removeCopy: async () => true,
   };
 
@@ -607,6 +610,13 @@ test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, h
 
   try {
     const adapters = createAndroidAdapters(tools);
+    expect(await adapters.qrMedia.availableBanks()).toEqual(["cimb", "tng", "mcash"]);
+    await adapters.qrMedia.openBankApp("mcash", cases[0].raw);
+    expect(openBank).toHaveBeenCalledWith("app.mcash.my", cases[0].raw);
+    expect(await adapters.qrMedia.openBankApp("cimb", cases[0].raw)).toBe(
+      "missing_app",
+    );
+    expect(openBank).toHaveBeenCalledWith("com.cimb.cimbocto", cases[0].raw);
     expect(await adapters.qrMedia.ensurePhotoAccess?.()).toBe(true);
     expect(await adapters.qrMedia.isPartialPhotoAccess?.()).toBe(true);
 

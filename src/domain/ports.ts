@@ -91,6 +91,7 @@ export type QrMediaPort = {
   readonly listPhotos?: (cursor?: string) => Promise<PhotoPage>;
   readonly decodePhoto?: (uri: string) => Promise<CaptureResult>;
   readonly renderQr: (raw: string) => Promise<RenderedQr>;
+  readonly availableBanks: () => Promise<ReadonlyArray<BankId>>;
   readonly openBankApp: (
     bankId: BankId,
     raw: string,

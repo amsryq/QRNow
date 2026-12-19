@@ -1,9 +1,10 @@
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import { QrSheetAnchor } from "../primitives/BottomSheet";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useApp } from "../../app/AppProvider";
 import { BANK_OPTIONS, findProviderById } from "../../domain/banks";
+import type { BankId } from "../../domain/banks";
 import { formatQrTag } from "../../domain/duitnow";
 import type { RecognizedQr } from "../../domain/duitnow";
 import { bankIcons } from "../../theme/bankIcons";
@@ -44,6 +45,12 @@ export function QrCodeShell({
   const { colors: c } = useTheme();
   const { engine, sheets, tell } = useApp();
   const eligible = code.verdict === "eligible";
+  const [available, setAvailable] = useState<ReadonlyArray<BankId> | null>(null);
+  useEffect(() => {
+    if (eligible && !preview) {
+      return engine.watchAvailableBanks(setAvailable);
+    }
+  }, [eligible, engine, preview]);
   const providerInfo = findProviderById(providerOverride ?? code.providerId);
   const previewName =
     qrNameOverride?.trim() ||
@@ -101,18 +108,30 @@ export function QrCodeShell({
           {code.reference && <ReferenceRow reference={code.reference} />}
           <IconStrip
             title={messages.sheets.entry.bankPickerTitle}
-            options={BANK_OPTIONS.map((bank) => ({
-              id: bank.id,
-              label: bank.name,
-              icon: bankIcons[bank.id],
-              enabled: bank.supported,
-              onPress: bank.supported
-                ? () => {
-                    void engine.handoffToBank(handoffTarget, bank.id);
-                  }
-                : undefined,
-            }))}
+            options={BANK_OPTIONS.map((bank) => {
+              const enabled = available?.includes(bank.id) ?? false;
+              return {
+                id: bank.id,
+                label: bank.name,
+                icon: bankIcons[bank.id],
+                enabled,
+                onPress: enabled
+                  ? () => {
+                      void engine.handoffToBank(handoffTarget, bank.id).then((outcome) => {
+                        if (outcome === "missing_app") {
+                          setAvailable((ids) => ids?.filter((id) => id !== bank.id) ?? null);
+                        }
+                      });
+                    }
+                  : undefined,
+              };
+            }).sort((a, b) => Number(b.enabled) - Number(a.enabled))}
           />
+          {available?.length === 0 && (
+            <Label muted font="meta" style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+              {messages.sheets.entry.noBankApps}
+            </Label>
+          )}
           <View
             style={{
               flexDirection: "row",

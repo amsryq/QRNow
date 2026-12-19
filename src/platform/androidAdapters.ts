@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import type { Permission } from "react-native";
 import { CameraRoll } from "@react-native-camera-roll/camera-roll";
-import { getProvider } from "../domain/banks";
+import { BANK_OPTIONS } from "../domain/banks";
 import type { BankHandoffResult } from "../domain/duitnow";
 import type {
   AppAdapters,
@@ -168,11 +168,21 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
         };
       },
 
-      openBankApp: async (bankId, raw) =>
-        getProvider(bankId).androidPackage === "com.maybank2u.life"
-          ? (BANK_HANDOFF_RESULTS.get(await tools.openMAE(raw)) ??
-            "unavailable")
-          : "unavailable",
+      availableBanks: async () => {
+        const packages = new Set(await tools.availableBankPackages());
+        return BANK_OPTIONS.filter(
+          (bank) => packages.has(bank.androidPackage),
+        ).map((bank) => bank.id);
+      },
+
+      openBankApp: async (bankId, raw) => {
+        const name = BANK_OPTIONS.find((bank) => bank.id === bankId)?.androidPackage;
+        if (!name) {
+          return "unavailable";
+        }
+        const result = await tools.openBank(name, raw);
+        return BANK_HANDOFF_RESULTS.get(result) ?? "unavailable";
+      },
 
       removeTempHandoffCopy: () => tools.removeCopy(),
     },

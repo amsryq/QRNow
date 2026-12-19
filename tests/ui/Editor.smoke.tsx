@@ -1,4 +1,4 @@
-import { TextInput, View } from "react-native";
+import { Alert, TextInput, View } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
 import cases from "../../docs/qr-cases.json";
@@ -61,7 +61,25 @@ test("only an explicit choice links an existing name, and typing clears the choi
     );
   });
   try {
-    const input = screen.root.findByType(TextInput);
+    const hint = "Shown on the QR image only. Leave blank to use the original name.";
+    expect(screen.root.findAllByProps({ children: hint })).toHaveLength(0);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    try {
+      press(screen.root.findByProps({ accessibilityLabel: "About QR display name" }).props.on);
+      expect(alert).toHaveBeenCalledWith("QR display name", hint);
+    } finally {
+      alert.mockRestore();
+    }
+    const input = screen.root.findByProps({ accessibilityLabel: "Payee" });
+    const rename: unknown = screen.root.findByProps({
+      accessibilityLabel: "QR display name",
+    }).props.onChangeText;
+    if (!isHandler(rename)) {
+      throw new Error("Missing QR name field");
+    }
+    await act(async () => {
+      rename("  Cafe  ");
+    });
     const typeName: unknown = input.props.onChangeText;
     if (!isHandler(typeName)) {
       throw new Error("Missing name field");
@@ -96,19 +114,21 @@ test("only an explicit choice links an existing name, and typing clears the choi
     expect(onSave).toHaveBeenLastCalledWith(
       expect.objectContaining({
         providerOverride: "cimb",
+        qrNameOverride: "Cafe",
         payload: qr.payload,
         payeeId: qr.payeeId,
       }),
     );
 
     await act(async () => {
+      rename("   ");
       typeName("Ali");
     });
     await act(async () => {
       commit();
     });
     expect(onSave).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Ali", payeeId: undefined }),
+      expect.objectContaining({ name: "Ali", payeeId: undefined, qrNameOverride: undefined }),
     );
 
     const suggestion = screen.root
@@ -155,8 +175,8 @@ test("only an explicit choice links an existing name, and typing clears the choi
   }
 });
 
-test("the name becomes editable only after unlinking the payee", async () => {
-  const qr = makeQr("qr", "p", cases[0].raw);
+test("the QR name stays editable while the payee is linked", async () => {
+  const qr = { ...makeQr("qr", "p", cases[0].raw), qrNameOverride: "Cafe" };
   const payee = makePayee("p", "Saved", {
     lookupKey: "key",
     cachedName: "Ali",
@@ -178,7 +198,16 @@ test("the name becomes editable only after unlinking the payee", async () => {
     );
   });
   try {
-    expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
+    const field = screen.root.findByType(TextInput);
+    expect(field.props.value).toBe("Cafe");
+    expect(field.props.accessibilityLabel).toBe("QR display name");
+    const rename: unknown = field.props.onChangeText;
+    if (!isHandler(rename)) {
+      throw new Error("Missing QR name field");
+    }
+    await act(async () => {
+      rename(cases[0].qrName);
+    });
     expect(
       screen.root.findAllByProps({ accessibilityLabel: "Link phone contact" }),
     ).toHaveLength(0);
@@ -186,7 +215,7 @@ test("the name becomes editable only after unlinking the payee", async () => {
       press(screen.root.findByProps({ label: "Save changes" }).props.on);
     });
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ payeeId: "p" }),
+      expect.objectContaining({ payeeId: "p", qrNameOverride: undefined }),
     );
     const unlinked = { ...payee, lookupKey: null, cachedName: null };
     await act(async () => {
@@ -201,7 +230,7 @@ test("the name becomes editable only after unlinking the payee", async () => {
         />,
       );
     });
-    expect(screen.root.findAllByType(TextInput)).toHaveLength(1);
+    expect(screen.root.findAllByType(TextInput)).toHaveLength(2);
   } finally {
     await act(async () => screen.unmount());
   }

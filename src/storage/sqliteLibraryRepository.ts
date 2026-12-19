@@ -62,6 +62,10 @@ const SCHEMA = [
     qr_id TEXT PRIMARY KEY NOT NULL REFERENCES qr_entries(id) ON DELETE CASCADE,
     provider_id TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS qr_name_overrides (
+    qr_id TEXT PRIMARY KEY NOT NULL REFERENCES qr_entries(id) ON DELETE CASCADE,
+    display_name TEXT NOT NULL CHECK (length(trim(display_name)) > 0)
+  )`,
   "CREATE INDEX IF NOT EXISTS qr_entries_payee_id ON qr_entries(payee_id)",
   "CREATE INDEX IF NOT EXISTS qr_entries_position ON qr_entries(position, id)",
   `CREATE TABLE IF NOT EXISTS scan_history (
@@ -422,7 +426,7 @@ async function syncPayeeQrNames(
 }
 
 const ITEM_SELECT =
-  "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id FROM qr_entries LEFT JOIN qr_provider_overrides ON qr_id = qr_entries.id";
+  "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id, display_name FROM qr_entries LEFT JOIN qr_provider_overrides ON qr_provider_overrides.qr_id = qr_entries.id LEFT JOIN qr_name_overrides ON qr_name_overrides.qr_id = qr_entries.id";
 
 async function readLibraryItems(
   executor: SqlExecutor,
@@ -523,8 +527,20 @@ async function upsertQrEntry(
       [command.id],
     );
   }
+  const qrNameOverride = command.qrNameOverride?.trim() || undefined;
+  if (qrNameOverride) {
+    await executor.execute(
+      "INSERT OR REPLACE INTO qr_name_overrides (qr_id, display_name) VALUES (?, ?)",
+      [command.id, qrNameOverride],
+    );
+  } else if (existing) {
+    await executor.execute("DELETE FROM qr_name_overrides WHERE qr_id = ?", [
+      command.id,
+    ]);
+  }
   return {
     kind: "qr",
+    qrNameOverride,
     providerOverride: command.providerOverride,
     id: command.id,
     payload: command.payload,
@@ -658,6 +674,8 @@ function mapLibraryItem(row: SqlRow): LibraryItem {
     id: stringValue(row.id),
     payload: stringValue(row.payload),
     payeeId: stringValue(row.payee_id),
+    qrNameOverride:
+      typeof row.display_name === "string" ? row.display_name : undefined,
     providerOverride:
       typeof row.provider_id === "string" ? row.provider_id : undefined,
     qrType: row.kind === "Business" ? "Business" : "Personal",

@@ -445,7 +445,9 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
     await act(async () => {
       invoke(screen.root.findByProps({ label: "Edit details" }).props.on);
     });
-    const editorInput = screen.root.findByType(Editor).findByType(TextInput);
+    const payeeField = () =>
+      screen.root.findByType(Editor).findByProps({ accessibilityLabel: "Payee" });
+    const editorInput = payeeField();
     await act(async () => {
       typeText(editorInput, "Unsaved Draft Name");
     });
@@ -464,7 +466,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
       );
     });
     expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(0);
-    expect(screen.root.findByType(Editor).findByType(TextInput).props.value).toBe(
+    expect(payeeField().props.value).toBe(
       "Unsaved Draft Name",
     );
 
@@ -481,7 +483,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
           ?.props.on,
       );
     });
-    expect(screen.root.findByType(Editor).findByType(TextInput).props.value).toBe(
+    expect(payeeField().props.value).toBe(
       "Synthetic Contact",
     );
     expect(linkPayeeContact).not.toHaveBeenCalled();

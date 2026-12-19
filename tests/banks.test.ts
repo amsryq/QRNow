@@ -21,6 +21,27 @@ function withAcquirer(acquirerId: string, terminal = ""): string {
   return body + crc16(body);
 }
 
+test("bank shortcuts match Android visibility and the native launch allowlist", async () => {
+  const main = "android/app/src/main/";
+  const manifest = await Bun.file(main + "AndroidManifest.xml").text();
+  const moduleSource = await Bun.file(
+    main + "java/dev/amsryq/qrnow/QRToolsModule.kt",
+  ).text();
+  const packages = BANK_OPTIONS.map((bank) => bank.androidPackage);
+  expect(new Set(packages).size).toBe(packages.length);
+  expect(new Set(BANK_OPTIONS.map((app) => app.id)).size).toBe(packages.length);
+  expect(packages).not.toContain("com.kfit.fave");
+  expect(packages).toContain("my.com.tngdigital.ewallet");
+  expect(packages).toContain("my.com.muamalat.mobile.rib");
+  expect(manifest).not.toContain("QUERY_ALL_PACKAGES");
+  const queries = manifest.split("<!-- Payment apps -->")[1]?.split("<!-- End payment apps -->")[0];
+  expect(queries?.trim().split(/\s*\n\s*/)).toEqual(
+    packages.map((name) => `<package android:name="${name}" />`),
+  );
+  const allowlist = moduleSource.split("bankPackages = setOf(")[1]?.split(")")[0];
+  expect(Array.from(allowlist?.matchAll(/"([^"]+)"/g) ?? [], (m) => m[1])).toEqual(packages);
+});
+
 test("PROVIDERS covers all 70 PayNet Table 9 acquirer IDs without duplicates", () => {
   expect(PROVIDERS).toHaveLength(70);
   const ids = new Set(PROVIDERS.map((p) => p.id));
@@ -29,7 +50,6 @@ test("PROVIDERS covers all 70 PayNet Table 9 acquirer IDs without duplicates", (
   const acquirers = PROVIDERS.flatMap((p) => p.providerIds);
   expect(acquirers).toHaveLength(70);
   expect(new Set(acquirers).size).toBe(70);
-  expect(BANK_OPTIONS).toHaveLength(10);
 });
 
 test("findProviderByAcquirerId resolves banks, digital banks, e-wallets, and acquirers", () => {

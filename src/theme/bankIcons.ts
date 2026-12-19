@@ -83,6 +83,39 @@ import tngWordmark from "../assets/banks/wordmarks/tng.svg";
 import uobWordmark from "../assets/banks/wordmarks/uob.svg";
 import wiseWordmark from "../assets/banks/wordmarks/wise.svg";
 
+import aeonbankApp from "../assets/icons/aeonbankApp.jpg";
+import affinApp from "../assets/icons/affinApp.jpg";
+import agrobankApp from "../assets/icons/agrobankApp.jpg";
+import allianceApp from "../assets/icons/allianceApp.jpg";
+import alrajhiApp from "../assets/icons/alrajhiApp.jpg";
+import bankrakyatApp from "../assets/icons/bankrakyatApp.jpg";
+import bigpayApp from "../assets/icons/bigpayApp.jpg";
+import bocApp from "../assets/icons/bocApp.jpg";
+import boostApp from "../assets/icons/boostApp.jpg";
+import bsnApp from "../assets/icons/bsnApp.jpg";
+import coopbankApp from "../assets/icons/coopbankApp.jpg";
+import fasspayApp from "../assets/icons/fasspayApp.jpg";
+import finexusApp from "../assets/icons/finexusApp.jpg";
+import grabpayApp from "../assets/icons/grabpayApp.jpg";
+import hsbcApp from "../assets/icons/hsbcApp.jpg";
+import icbcApp from "../assets/icons/icbcApp.jpg";
+import imuamalatApp from "../assets/icons/imuamalatApp.jpg";
+import instapayApp from "../assets/icons/instapayApp.jpg";
+import kafbankApp from "../assets/icons/kafbankApp.jpg";
+import mbsbApp from "../assets/icons/mbsbApp.jpg";
+import mcashApp from "../assets/icons/mcashApp.jpg";
+import merchantradeApp from "../assets/icons/merchantradeApp.jpg";
+import muamalatApp from "../assets/icons/muamalatApp.jpg";
+import ocbcApp from "../assets/icons/ocbcApp.jpg";
+import rytbankApp from "../assets/icons/rytbankApp.jpg";
+import scbApp from "../assets/icons/scbApp.jpg";
+import setelApp from "../assets/icons/setelApp.jpg";
+import shopeeApp from "../assets/icons/shopeeApp.jpg";
+import shopeepayApp from "../assets/icons/shopeepayApp.jpg";
+import spayglobalApp from "../assets/icons/spayglobalApp.jpg";
+import tngApp from "../assets/icons/tngApp.jpg";
+import wannapayApp from "../assets/icons/wannapayApp.jpg";
+import wiseApp from "../assets/icons/wiseApp.jpg";
 import amonline from "../assets/icons/amonline.jpg";
 import bimb from "../assets/icons/bimb.jpg";
 import boost from "../assets/icons/boost.jpg";
@@ -105,6 +138,39 @@ export const bankIcons: Record<BankId, ImageSourcePropType> = {
   uob,
   gxbank,
   boostbank: boost,
+  aeonbank: aeonbankApp,
+  affin: affinApp,
+  agrobank: agrobankApp,
+  alliance: allianceApp,
+  alrajhi: alrajhiApp,
+  bankrakyat: bankrakyatApp,
+  bigpay: bigpayApp,
+  boc: bocApp,
+  boost: boostApp,
+  bsn: bsnApp,
+  coopbank: coopbankApp,
+  fasspay: fasspayApp,
+  finexus: finexusApp,
+  grabpay: grabpayApp,
+  hsbc: hsbcApp,
+  icbc: icbcApp,
+  imuamalat: imuamalatApp,
+  instapay: instapayApp,
+  kafbank: kafbankApp,
+  mbsb: mbsbApp,
+  mcash: mcashApp,
+  merchantrade: merchantradeApp,
+  muamalat: muamalatApp,
+  ocbc: ocbcApp,
+  rytbank: rytbankApp,
+  scb: scbApp,
+  setel: setelApp,
+  shopee: shopeeApp,
+  shopeepay: shopeepayApp,
+  spayglobal: spayglobalApp,
+  tng: tngApp,
+  wannapay: wannapayApp,
+  wise: wiseApp,
 };
 
 export const providerSvgIcons: Partial<Record<ProviderId, FC<SvgProps>>> = {

@@ -30,6 +30,7 @@ function createTestAdapters(overrides?: {
         exportImage: async () => true,
         release: () => {},
       }),
+      availableBanks: async () => [],
       openBankApp: async (_bankId, raw) => {
         handedOffPayloads.push(raw);
         return overrides?.bankResult ?? "opened";
@@ -88,7 +89,52 @@ async function flush() {
   });
 }
 
-test("engine separates invalid QR missing-field notice from missing MAE app notice", async () => {
+test("bank shortcuts refresh on foreground and stop after dismissal", async () => {
+  const { adapters, triggerForeground } = createTestAdapters();
+  let installed = true;
+  const engine = createLibraryEngine({
+    ...adapters,
+    qrMedia: {
+      ...adapters.qrMedia,
+      availableBanks: async () => installed ? ["cimb"] : [],
+    },
+  });
+  const results: Array<ReadonlyArray<string>> = [];
+  const stop = engine.watchAvailableBanks((banks) => results.push(banks));
+  await flush();
+  installed = false;
+  triggerForeground();
+  await flush();
+  stop();
+  installed = true;
+  triggerForeground();
+  await flush();
+  expect(results).toEqual([["cimb"], []]);
+});
+
+test("a failed refresh disables shortcuts and ignores stale results", async () => {
+  const { adapters, triggerForeground } = createTestAdapters();
+  let resolveFirst!: (ids: ["cimb"]) => void;
+  const first = new Promise<["cimb"]>((resolve) => { resolveFirst = resolve; });
+  let calls = 0;
+  const engine = createLibraryEngine({
+    ...adapters,
+    qrMedia: {
+      ...adapters.qrMedia,
+      availableBanks: () => calls++ === 0 ? first : Promise.reject(new Error()),
+    },
+  });
+  const results: Array<ReadonlyArray<string>> = [];
+  const stop = engine.watchAvailableBanks((banks) => results.push(banks));
+  triggerForeground();
+  await flush();
+  resolveFirst(["cimb"]);
+  await flush();
+  stop();
+  expect(results).toEqual([[]]);
+});
+
+test("engine separates invalid QR missing-field notice from missing bank app notice", async () => {
   const missingFieldCase = cases.find((c) => c.id === "missing-name");
   expect(missingFieldCase).toBeDefined();
 

@@ -7,10 +7,12 @@ import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
 import cases from "../../docs/qr-cases.json";
 import { App } from "../../src/App";
+import { BANK_OPTIONS } from "../../src/domain/banks";
 import { crc16 } from "../../src/domain/duitnow";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
 import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
 import { BottomSheet } from "../../src/ui/primitives/BottomSheet";
+import { IconStrip } from "../../src/ui/primitives/IconStrip";
 import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import {
@@ -134,7 +136,8 @@ function createFakeAdapters(options?: {
         exportImage: jest.fn(async () => true),
         release: jest.fn(),
       })),
-      openBankApp: jest.fn(async () => "opened" as const),
+      availableBanks: async () => ["cimb"],
+      openBankApp: jest.fn(async () => "missing_app" as const),
       removeTempHandoffCopy: jest.fn(async () => true),
     },
     contacts: {
@@ -438,9 +441,24 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       const labels = screen.root
         .findAllByType(Label)
         .map((node) => propsOf(node, Label).children);
-      expect(labels).toContain("Open in your bank app");
+      expect(labels).toContain("Open in a bank app or e-wallet");
       expect(labels).toContain("MAE");
       expect(labels).toContain("CIMB OCTO");
+      const { options } = propsOf(screen.root.findByType(IconStrip), IconStrip);
+      expect(options[0]).toMatchObject({ id: "cimb", enabled: true });
+      expect(options[1]).toMatchObject({ id: "maybank", enabled: false });
+      expect(options[1]?.onPress).toBeUndefined();
+      await act(async () => {
+        options[0]?.onPress?.();
+      });
+      expect(adapters.qrMedia.openBankApp).toHaveBeenCalledWith("cimb", raw);
+      const empty = propsOf(screen.root.findByType(IconStrip), IconStrip);
+      expect(empty.options).toHaveLength(BANK_OPTIONS.length);
+      expect(empty.options).toContainEqual(expect.objectContaining({ id: "tng", enabled: false }));
+      expect(empty.options.every((item) => !item.enabled && !item.onPress)).toBe(true);
+      expect(screen.root.findAllByType(Label).some((node) =>
+        String(propsOf(node, Label).children).startsWith("No payment app shortcuts"),
+      )).toBe(true);
       expect(labels).toContain("Temporary gallery copy");
       expect(labels).toContain("How it works");
       expect(labels).toContain("Manage");
@@ -572,8 +590,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       const howLabels = screen.root
         .findAllByType(Label)
         .map((node) => propsOf(node, Label).children);
-      expect(howLabels).toContain("How opening your bank works");
-      expect(howLabels).toContain("Tap your bank");
+      expect(howLabels).toContain("How to open a payment app");
+      expect(howLabels).toContain("Choose a bank or e-wallet");
       expect(howLabels).toContain("Scan from gallery");
       expect(howLabels).toContain("We clean up");
       const gotItAction = propsOf(
@@ -747,7 +765,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
       .findAllByType(Label)
       .map((node) => propsOf(node, Label).children);
     expect(labels).toContain("Recent scan");
-    expect(labels).toContain("Open in your bank app");
+    expect(labels).toContain("Open in a bank app or e-wallet");
     expect(labels).toContain("Temporary gallery copy");
     expect(labels).toContain("How it works");
     expect(labels).not.toContain("Name in QR");

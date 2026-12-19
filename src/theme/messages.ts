@@ -71,13 +71,13 @@ export function createMessages(isMalay: boolean) {
 
   const handoffNotices: Record<HandoffOutcome, string> = {
     opened: t(
-      "In MAE, choose the newest QRNow image in the scanner. Check the recipient and amount.",
-      "Dalam pengimbas MAE, pilih imej QRNow terkini. Semak penerima dan jumlah.",
+      "If the app’s scanner supports gallery import, choose the newest QRNow image. Check the recipient and amount.",
+      "Jika pengimbas aplikasi menyokong import galeri, pilih imej QRNow terkini. Semak penerima dan jumlah.",
     ),
     blocked: unsupportedMessage,
     missing_app: t(
-      "MAE isn’t available. No copy was created.",
-      "MAE tidak tersedia. Tiada salinan dibuat.",
+      "The payment app isn’t available. No copy was created.",
+      "Aplikasi pembayaran tidak tersedia. Tiada salinan dibuat.",
     ),
     unavailable: t(
       "Gallery handoff needs Android 10 or later. Use the original.",
@@ -92,8 +92,8 @@ export function createMessages(isMalay: boolean) {
       "Salinan sementara tidak dapat disimpan. Semak storan dan cuba lagi.",
     ),
     launch: t(
-      "MAE didn’t open. The copy was removed. Try again.",
-      "MAE tidak dibuka. Salinan telah dipadam. Cuba lagi.",
+      "The payment app didn’t open. The copy was removed. Try again.",
+      "Aplikasi pembayaran tidak dibuka. Salinan telah dipadam. Cuba lagi.",
     ),
     cleanup: cleanupFailureMessage,
   };
@@ -190,8 +190,8 @@ export function createMessages(isMalay: boolean) {
       } as const,
       temporary: t("Temporary QR image", "Imej QR sementara"),
       copyHint: t(
-        "Remove the gallery copy created for MAE. Your saved QRs stay in the library.",
-        "Padam salinan galeri yang dibuat untuk MAE. Kod QR tersimpan kekal dalam pustaka.",
+        "Remove the gallery copy created for your payment app. Your saved QRs stay in the library.",
+        "Padam salinan galeri yang dibuat untuk aplikasi pembayaran anda. Kod QR tersimpan kekal dalam pustaka.",
       ),
       removeCopy: t("Remove temporary copy", "Padam salinan sementara"),
     },
@@ -215,7 +215,7 @@ export function createMessages(isMalay: boolean) {
         edit: t("Edit details", "Edit butiran"),
         info: t("QR info", "Maklumat QR"),
         preview: t("Share QR", "Kongsi QR"),
-        howItWorks: t("How opening your bank works", "Cara membuka bank anda"),
+        howItWorks: t("How to open a payment app", "Cara membuka aplikasi pembayaran"),
       },
       add: {
         scanCamera: t("Scan QR", "Imbas QR"),
@@ -387,8 +387,12 @@ export function createMessages(isMalay: boolean) {
         tryAnotherQr: t("Try another QR", "Cuba QR lain"),
         linkedPrefix: t("Linked to ", "Dipautkan ke "),
         bankPickerTitle: t(
-          "Open in your bank app",
-          "Buka dalam aplikasi bank anda",
+          "Open in a bank app or e-wallet",
+          "Buka dalam aplikasi bank atau e-dompet",
+        ),
+        noBankApps: t(
+          "No payment app shortcuts available. Requires Android 10+ and a listed app.",
+          "Tiada pintasan aplikasi pembayaran tersedia. Perlu Android 10+ dan aplikasi tersenarai.",
         ),
         temporaryCopyNote: t(
           "Temporary gallery copy",
@@ -450,15 +454,15 @@ export function createMessages(isMalay: boolean) {
         expandQr: t("Expand QR", "Besarkan QR"),
       },
       howItWorks: {
-        tapBankTitle: t("Tap your bank", "Ketik bank anda"),
+        tapBankTitle: t("Choose a bank or e-wallet", "Pilih bank atau e-dompet"),
         tapBankBody: t(
           "We save this QR to your gallery and open the app.",
           "Kami simpan QR ini ke galeri anda dan buka aplikasinya.",
         ),
         scanGalleryTitle: t("Scan from gallery", "Imbas daripada galeri"),
         scanGalleryBody: t(
-          "In the app, go to Scan → Gallery and pick the newest image.",
-          "Dalam aplikasi, pergi ke Imbas → Galeri dan pilih imej terkini.",
+          "If the scanner supports gallery import, pick the newest QRNow image.",
+          "Jika pengimbas menyokong import galeri, pilih imej QRNow terkini.",
         ),
         cleanupTitle: t("We clean up", "Kami bersihkan"),
         cleanupBody: t(

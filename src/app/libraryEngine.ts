@@ -486,6 +486,23 @@ export function createLibraryEngine(
     },
 
     discardHandoffCopy,
+    watchAvailableBanks(listener: (banks: ReadonlyArray<BankId>) => void) {
+      let generation = 0;
+      function refreshBanks() {
+        const request = ++generation;
+        void adapters.qrMedia.availableBanks().catch(() => []).then((banks) => {
+          if (request === generation) {
+            listener(banks);
+          }
+        });
+      }
+      refreshBanks();
+      const unsubscribe = adapters.system.onForeground(refreshBanks);
+      return () => {
+        generation++;
+        unsubscribe();
+      };
+    },
 
     handoffToBank: (
       target: { readonly qrId?: string; readonly payload: string },

@@ -1,0 +1,62 @@
+name: Android release APK
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      # Keep Ninja and Gradle workers from oversubscribing the 4-core runner.
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android SDK components
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;37.0.0" \
+            "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build release APK (arm64-v8a)
+        working-directory: android
+        run: >-
+          bash ./gradlew :app:assembleRelease
+          -PreactNativeArchitectures=arm64-v8a
+          -Dorg.gradle.workers.max=2
+          -Dorg.gradle.vfs.watch=false
+
+      - name: Rename APK
+        run: |
+          mv android/app/build/outputs/apk/release/app-release.apk \
+            "android/app/build/outputs/apk/release/QRNow-arm64-v8a-release-${{ github.sha }}.apk"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: QRNow-release-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/QRNow-arm64-v8a-release-${{ github.sha }}.apk
+          if-no-files-found: error

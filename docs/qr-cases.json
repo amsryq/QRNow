@@ -138,8 +138,16 @@
   },
   {
     "id": "bill-number",
-    "verdict": "unsupported",
-    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI62120108INVOICE16304CFF7"
+    "verdict": "review",
+    "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI62120108INVOICE16304CFF7",
+    "qrName": "TEST ONLY",
+    "amountSen": null,
+    "flags": [],
+    "expected": {
+      "deviations": [
+        "billNumber"
+      ]
+    }
   },
   {
     "id": "unknown-tag",

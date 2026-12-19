@@ -11,7 +11,7 @@ import { useMessages } from "../../theme/Localization";
 import { IconStrip } from "../primitives/IconStrip";
 import { Button, Glyph, Label, Tap, useTheme } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
-import { Tooltip } from "../primitives/Tooltip";
+import { InfoDialog } from "../primitives/InfoDialog";
 import { Preview } from "./Preview";
 
 export function QrCodeShell({
@@ -90,6 +90,9 @@ export function QrCodeShell({
             notice={tell}
             onExpand={onOpenPreview}
           />
+          {code.deviations.length > 0 && (
+            <CompatibilityBadge deviations={code.deviations} />
+          )}
           {code.reference && <ReferenceRow reference={code.reference} />}
           <IconStrip
             title={messages.sheets.entry.bankPickerTitle}
@@ -166,6 +169,9 @@ export function QrCodeShell({
         </>
       ) : (
         <>
+          {code.deviations.length > 0 && (
+            <CompatibilityBadge deviations={code.deviations} />
+          )}
           {code.sensitivePaths.length > 0 && (
             <Label>{messages.sheets.entry.sensitiveWarning}</Label>
           )}
@@ -193,6 +199,56 @@ export function QrCodeShell({
   );
 }
 
+function CompatibilityBadge({
+  deviations,
+}: {
+  readonly deviations: RecognizedQr["deviations"];
+}) {
+  const { entry } = useMessages().sheets;
+  const { colors: c } = useTheme();
+  const reasons = deviations.map((key) => entry.compatibilityReasons[key]);
+
+  return (
+    <View style={{ alignItems: "center", paddingHorizontal: 10 }}>
+      <InfoDialog
+        warning
+        details={reasons}
+        advice={entry.compatibilityHint}
+        title={entry.compatibilityWarning}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: c.warnBorder,
+            backgroundColor: c.warnBg,
+          }}
+        >
+          <Glyph name="Info" size={13} color={c.warnIcon} />
+          <Label
+            font="meta"
+            color={c.warnInk}
+            style={{
+              flexShrink: 1,
+              fontSize: 11,
+              lineHeight: 15,
+              fontWeight: "700",
+            }}
+          >
+            {entry.compatibilityWarning}
+          </Label>
+          <Glyph name="ChevronRight" size={14} color={c.warnIcon} />
+        </View>
+      </InfoDialog>
+    </View>
+  );
+}
+
 function ReferenceRow({ reference }: { readonly reference: string }) {
   const { entry } = useMessages().sheets;
   const { colors: c } = useTheme();
@@ -204,12 +260,12 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
         alignItems: "center",
         gap: 5,
         paddingHorizontal: 14,
-        paddingVertical: 8,
       }}
     >
-      <Tooltip
-        text={entry.referenceLabel}
-        accessibilityLabel={entry.referenceValueLabel}
+      <InfoDialog
+        details={[reference]}
+        advice={entry.referenceAdvice}
+        title={entry.referenceValueLabel}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <Label muted font="meta">
@@ -217,7 +273,7 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
           </Label>
           <Glyph name="Info" size={14} color={c.secondary} />
         </View>
-      </Tooltip>
+      </InfoDialog>
       <Label
         grow
         font="meta"

@@ -326,6 +326,11 @@ export function createMessages(isMalay: boolean) {
           "Padanan tepat. Butiran tersimpan tidak berubah.",
         ),
         nameInQr: t("Name in QR", "Nama dalam kod QR"),
+        dialogHint: t("Opens details", "Buka butiran"),
+        referenceAdvice: t(
+          "This reference is saved in the QR. If you’re paying again, check with the recipient that it still applies.",
+          "Rujukan ini disimpan dalam QR. Jika anda membayar lagi, semak dengan penerima sama ada rujukan ini masih sah.",
+        ),
         referenceLabel: t(
           "Check this reference before reuse",
           "Semak rujukan ini sebelum digunakan semula",
@@ -334,6 +339,40 @@ export function createMessages(isMalay: boolean) {
           "This QR includes private contact information.",
           "QR ini mengandungi maklumat hubungan peribadi.",
         ),
+        compatibilityWarning: t(
+          "Some bank apps may reject this QR",
+          "Sesetengah aplikasi bank mungkin menolak QR ini",
+        ),
+        compatibilityHint: t(
+          "Check the recipient and amount before paying. If your app rejects this QR, ask the recipient for a new one.",
+          "Semak penerima dan jumlah sebelum membayar. Jika aplikasi bank menolak QR ini, minta QR baharu daripada penerima.",
+        ),
+        compatibilityReasons: {
+          format: t(
+            "This QR uses a different payment format.",
+            "QR ini menggunakan format pembayaran yang berbeza.",
+          ),
+          zeroAmount: t(
+            "The payment amount is set to RM0.00.",
+            "Jumlah bayaran ditetapkan kepada RM0.00.",
+          ),
+          nameLength: t(
+            "The recipient’s name is longer than 25 characters.",
+            "Nama penerima melebihi 25 aksara.",
+          ),
+          postal: t(
+            "The postcode in this QR isn’t in the usual five-digit format.",
+            "Poskod dalam QR ini tidak mengikut format lima digit biasa.",
+          ),
+          billNumber: t(
+            "This QR includes a bill number that some apps can’t process.",
+            "QR ini mengandungi nombor bil yang mungkin tidak dapat diproses oleh sesetengah aplikasi.",
+          ),
+          integrityLength: t(
+            "Your bank app may not support the way this QR is verified.",
+            "Format pengesahan QR ini mungkin tidak disokong oleh aplikasi bank anda.",
+          ),
+        },
         dynamicNotice: t(
           "This QR may expire. Use the original in your bank app or ask for a fresh code.",
           "QR ini mungkin tamat tempoh. Gunakan kod asal dalam aplikasi bank atau minta kod baharu.",

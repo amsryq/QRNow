@@ -32,11 +32,36 @@ export type BankHandoffResult =
 
 export type HandoffOutcome = BankHandoffResult | "blocked";
 
-const allowed = new Set(
-  "00 01 26 26.00 26.01 26.02 26.03 26.04 52 53 54 58 59 60 61 62 62.03 62.05 62.07 63 82".split(
-    " ",
-  ),
-);
+const allowed = new Set([
+  "00",
+  "01",
+  "26",
+  "26.00",
+  "26.01",
+  "26.02",
+  "26.03",
+  "26.04",
+  "52",
+  "53",
+  "54",
+  "58",
+  "59",
+  "60",
+  "61",
+  "62",
+  "62.01",
+  "62.02",
+  "62.03",
+  "62.04",
+  "62.05",
+  "62.06",
+  "62.07",
+  "62.08",
+  "62.10",
+  "62.11",
+  "63",
+  "82",
+]);
 
 function invalid(reason: InvalidReason) {
   return { verdict: "invalid", reason } as const;
@@ -60,7 +85,7 @@ function profile(info: Inspection) {
     amountSen,
   } = info;
   const get = (path: string) => fields.get(path)?.value;
-  if (format !== "02") {
+  if (format !== "01" && format !== "02") {
     return unsupported("format");
   }
   if (
@@ -86,36 +111,38 @@ function profile(info: Inspection) {
   if (method !== "11" && method !== "12") {
     return unsupported("method");
   }
-  if (amountText && !amountSen) {
+  if (amountText && !amountSen && !(format === "01" && amountSen === 0)) {
     return invalid("amount");
   }
-  const postal = get("61");
   const integrity = get("82");
   if (
     !/^\d{4}$/.test(category) ||
     acquirer.length > 6 ||
     !/^[a-zA-Z0-9]{1,28}$/.test(qrId) ||
-    city.length > 15 ||
-    (postal && !/^\d{5}$/.test(postal))
+    city.length > 15
   ) {
     return invalid("field");
   }
   for (const [path, max] of [
     ["26.03", 20],
     ["26.04", 15],
+    ["62.01", 25],
+    ["62.02", 25],
     ["62.03", 25],
+    ["62.04", 25],
     ["62.05", 25],
+    ["62.06", 25],
     ["62.07", 25],
+    ["62.08", 25],
+    ["62.10", 15],
+    ["62.11", 3],
   ] as const) {
     const value = get(path);
     if (value && (!value.trim() || value.length > max)) {
       return invalid("field");
     }
   }
-  if (qrName.length > 25) {
-    return unsupported("nameLength");
-  }
-  if (acquirer === "898989" || get("62.90") || get("62.91") || get("62.01")) {
+  if (acquirer === "898989" || get("62.90") || get("62.91")) {
     return unsupported("bill");
   }
   if (category === "6010") {
@@ -127,7 +154,12 @@ function profile(info: Inspection) {
   ) {
     return unsupported("feature");
   }
-  if (integrity && !/^(?:[a-fA-F0-9]{16}|[a-fA-F0-9]{64})$/.test(integrity)) {
+  if (
+    integrity &&
+    !/^(?:[a-fA-F0-9]{16}|[a-fA-F0-9]{32}|[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/.test(
+      integrity,
+    )
+  ) {
     return unsupported("integrity");
   }
   return {
@@ -151,7 +183,7 @@ export function eligibility(raw: string) {
   if (code.verdict !== "review") {
     return code;
   }
-  return code.amountText !== undefined
+  return code.amountText !== undefined && code.amountSen !== 0
     ? { ...code, verdict: "fixed" as const }
     : { ...code, verdict: "eligible" as const };
 }

@@ -14,6 +14,10 @@ export const colors = {
   toastBackground: "#14213D",
   toastInk: "#FFFFFF",
   tileBadge: "#FFFFFFAD",
+  warnBg: "#FFF4E5",
+  warnBorder: "#F6CFA0",
+  warnInk: "#8A4B08",
+  warnIcon: "#C26A09",
 } as const;
 
 export type PaletteColors = Record<keyof typeof colors, string>;
@@ -34,6 +38,10 @@ export const darkColors: PaletteColors = {
   toastBackground: "#14213D",
   toastInk: "#FFFFFF",
   tileBadge: "#FFFFFF18",
+  warnBg: "#2F2213",
+  warnBorder: "#5C3D19",
+  warnInk: "#FFD699",
+  warnIcon: "#F5B041",
 };
 
 export type Theme = {

@@ -116,7 +116,6 @@ test("bounds, controls, duplicate and non-decimal headers", () => {
     "62040500",
     "540100",
     "54030.0",
-    "61040000",
   ]) {
     expect(eligibility(append(extra)).verdict).toBe("invalid");
   }
@@ -142,11 +141,80 @@ test("only eligible sources reach the native boundary, byte for byte", async () 
   }
   const allowed = samples.filter(
     (c) =>
-      c.verdict === "review" && (!("amountSen" in c) || c.amountSen === null),
+      c.verdict === "review" &&
+      (!("amountSen" in c) || c.amountSen === null || c.amountSen === 0),
   );
-  expect(opened.length).toBe(10);
+  expect(opened.length).toBe(16);
   expect(opened).toEqual(allowed.map((c) => c.raw));
   expect(
     eligibility(cases.find((c) => c.id === "dynamic-with-amount")!.raw),
   ).toMatchObject({ verdict: "dynamic", amountSen: 1000 });
+});
+
+test("supports standard optional static tag 62 metadata and 32-hex integrity", () => {
+  const validExtras = [
+    ["621402100123456789", ["62.02"]], // mobile
+    ["62130409LOYAL1234", ["62.04"]], // loyalty number
+    ["62130609LABEL1234", ["62.06"]], // customer label (e.g. TNG personal QR)
+    ["62100806LUNCH1", []], // transaction purpose (non-prompt)
+    ["62141010TAX1234567", ["62.10"]], // merchant tax ID
+    ["62071103521", []], // channel
+    ["8232" + "a1".repeat(16), []], // 32-hex integrity
+  ] as const;
+  for (const [extra, expectedSensitive] of validExtras) {
+    const raw = append(extra);
+    const result = eligibility(raw);
+    expect(result.verdict).toBe("eligible");
+    if (result.verdict !== "eligible") {
+      throw new Error(`Expected eligible for ${extra}`);
+    }
+    expect(result.raw).toBe(raw);
+    expect(result.sensitivePaths).toEqual([...expectedSensitive]);
+  }
+  for (const invalidExtra of [
+    "62300626" + "A".repeat(26), // 62.06 > 25
+    "62060602  ", // blank 62.06
+    "62201016" + "1".repeat(16), // 62.10 > 15
+    "620811045210", // 62.11 > 3
+  ]) {
+    expect(eligibility(append(invalidExtra)).verdict).toBe("invalid");
+  }
+  // Unsupported tag 82 length still stays unsupported.
+  expect(eligibility(append("8224" + "a".repeat(24)))).toEqual({
+    verdict: "unsupported",
+    reason: "integrity",
+  });
+  // Prompt placeholders inside newly allowed tag 62 fields stay unsupported.
+  expect(eligibility(append("62070803***"))).toEqual({
+    verdict: "unsupported",
+    reason: "feature",
+  });
+});
+
+test("allows real-world bank-accepted variations with compatibility deviations", () => {
+  const format01NoAmt = (() => {
+    const body = personal.replace(/^000202/, "000201").slice(0, -4);
+    return body + crc16(body);
+  })();
+  expect(eligibility(format01NoAmt)).toMatchObject({
+    verdict: "eligible",
+    deviations: ["format"],
+  });
+  expect(eligibility(append("8240" + "ab".repeat(20)))).toMatchObject({
+    verdict: "eligible",
+    deviations: ["integrityLength"],
+  });
+  expect(eligibility(append("61040000"))).toMatchObject({
+    verdict: "eligible",
+    deviations: ["postal"],
+  });
+  expect(eligibility(append("62120108INVOICE1"))).toMatchObject({
+    verdict: "eligible",
+    deviations: ["billNumber"],
+  });
+  // JomPAY remains unsupported.
+  expect(eligibility(append("62109006SAMPLE"))).toEqual({
+    verdict: "unsupported",
+    reason: "bill",
+  });
 });

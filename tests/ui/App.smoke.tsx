@@ -1,6 +1,5 @@
-import { isValidElement } from "react";
-import Popover from "react-native-popover-view";
-import { Tooltip } from "../../src/ui/primitives/Tooltip";
+import { Modal } from "react-native";
+import { InfoDialog } from "../../src/ui/primitives/InfoDialog";
 import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
@@ -330,9 +329,14 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
   if (!referenceQr) {
     throw new Error("Missing reference fixture");
   }
+  const body = referenceQr.raw
+    .slice(0, -4)
+    .replace("000202", "000201")
+    .replace("BANGI", "BANGI61041234");
+  const raw = body + crc16(body);
   const items: Array<LibraryItem> = [
     makeQr("bank", payee.id, "bank", { favorite: true }),
-    makeQr("wallet", payee.id, referenceQr.raw, {
+    makeQr("wallet", payee.id, raw, {
       favorite: true,
       position: 1,
     }),
@@ -362,7 +366,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(
         screen.root.findAllByProps({ label: "Unlink contact" }),
       ).toHaveLength(0);
-      const suffix = "QR #" + referenceQr.raw.slice(-4);
+      const suffix = "QR #" + raw.slice(-4);
       expect(choices[1]?.accessibilityLabel).toBe("Unknown, QR 2");
       await act(async () => {
         choices[1]?.on();
@@ -383,28 +387,36 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(propsOf(topSheet, BottomSheet).title).toBe("QR details");
       expect(labels).toContain("Reference");
       expect(labels).toContain("SAMPLE");
-      const helper = "Check this reference before reuse";
-      expect(labels).not.toContain(helper);
-      const tooltip = topSheet.findByType(Tooltip);
-      const trigger = tooltip.findByType(Tap);
-      expect(topSheet.findAllByType(Popover)).toHaveLength(0);
-      await act(async () => {
-        propsOf(trigger, Tap).on();
-      });
-      const popover = topSheet.findByType(Popover);
-      expect(propsOf(popover, Popover).isVisible).toBe(true);
-      const popoverChild = propsOf(popover, Popover).children;
-      expect(isValidElement(popoverChild)).toBe(true);
-      if (isValidElement<{ children?: unknown }>(popoverChild)) {
-        expect(popoverChild.props.children).toBe(helper);
+      const dialogs = topSheet.findAllByType(InfoDialog);
+      expect(dialogs).toHaveLength(2);
+      for (const dialog of dialogs) {
+        const trigger = dialog.findByType(Tap);
+        const modal = dialog.findByType(Modal);
+        expect(propsOf(trigger, Tap).accessibilityLabel).toBe(propsOf(dialog, InfoDialog).title);
+        expect(propsOf(trigger, Tap).accessibilityState).toEqual({ expanded: false });
+        expect(propsOf(modal, Modal).visible).toBe(false);
+        await act(async () => {
+          propsOf(trigger, Tap).on();
+        });
+        expect(propsOf(modal, Modal).visible).toBe(true);
+        expect(propsOf(trigger, Tap).accessibilityState).toEqual({ expanded: true });
+        const copy = modal.findAllByType(Label).map((node) => propsOf(node, Label).children);
+        if (propsOf(dialog, InfoDialog).warning) {
+          expect(copy).toContain("This QR uses a different payment format.");
+          expect(copy).toContain("The postcode in this QR isn’t in the usual five-digit format.");
+          await act(async () => {
+            propsOf(modal.findByType(Button), Button).on();
+          });
+        } else {
+          expect(copy).toContain("SAMPLE");
+          await act(async () => {
+            const backdrop = propsOf(modal.find((node) => node.type === Tap && propsOf(node, Tap).accessible === false), Tap);
+            expect(propsOf(modal, Modal).onRequestClose).toBe(backdrop.on);
+            backdrop.on();
+          });
+        }
+        expect(propsOf(modal, Modal).visible).toBe(false);
       }
-      await act(async () => {
-        propsOf(popover, Popover).onRequestClose?.();
-      });
-      expect(topSheet.findAllByType(Popover)).toHaveLength(0);
-      expect(propsOf(trigger, Tap).accessibilityState).toEqual({
-        expanded: false,
-      });
       expect(labels).not.toContain("Name in QR");
       expect(labels).not.toContain("BANGI");
       expect(labels.some((label) => String(label).includes(suffix))).toBe(
@@ -440,7 +452,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(infoLabels).toContain("City");
       expect(infoLabels).toContain("QR tag");
       expect(infoLabels).toContain(suffix);
-      expect(infoLabels).toContain(helper);
+      expect(infoLabels).toContain("Check this reference before reuse");
       const closeAfterInfo = screen.root
         .findAllByType(Tap)
         .map((node) => propsOf(node, Tap))

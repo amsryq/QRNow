@@ -1,6 +1,14 @@
 import { findProviderByAcquirerId } from "../banks";
 import { read } from "./reader";
 
+type Deviation =
+  | "format"
+  | "zeroAmount"
+  | "nameLength"
+  | "postal"
+  | "billNumber"
+  | "integrityLength";
+
 function sen(text: string | undefined) {
   if (!text || text.length > 13 || !/^\d+(?:\.\d{0,2})?$/.test(text)) {
     return null;
@@ -24,7 +32,9 @@ export function inspect(raw: string) {
     city = get("60") ?? "";
   const acquirer = get("26.01") ?? "",
     qrId = get("26.02") ?? "";
-  const deviations = [];
+  const postal = get("61");
+  const integrity = get("82");
+  const deviations: Array<Deviation> = [];
   if (format !== "02") {
     deviations.push("format");
   }
@@ -33,6 +43,15 @@ export function inspect(raw: string) {
   }
   if (qrName.length > 25) {
     deviations.push("nameLength");
+  }
+  if (postal && !/^\d{5}$/.test(postal)) {
+    deviations.push("postal");
+  }
+  if (get("62.01")) {
+    deviations.push("billNumber");
+  }
+  if (integrity && /^[a-fA-F0-9]{40}$/.test(integrity)) {
+    deviations.push("integrityLength");
   }
   const flags = [];
   if (amountText) {

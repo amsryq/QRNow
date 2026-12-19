@@ -775,9 +775,9 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
   }
 });
 
-test("QrSheet renders the name inside the QR on the DuitNow card rather than the payee name", async () => {
+test.each([undefined, "Cafe"])("QrSheet displays the QR name with override %s and preserves the payload", async (qrNameOverride) => {
   const payee = makePayee("p1", "Custom Payee Name");
-  const item = makeQr("q1", payee.id, cases[0].raw);
+  const item = { ...makeQr("q1", payee.id, cases[0].raw), qrNameOverride };
   const { adapters } = createFakeAdapters({
     items: [item],
     payees: [payee],
@@ -795,8 +795,19 @@ test("QrSheet renders the name inside the QR on the DuitNow card rather than the
       library.list.items[0]?.onPress();
     });
     const preview = propsOf(screen.root.findByType(Preview), Preview);
-    expect(preview.name).toBe(cases[0].qrName);
+    expect(preview.raw).toBe(cases[0].raw);
+    expect(preview.name).toBe(qrNameOverride ?? cases[0].qrName);
     expect(preview.name).not.toBe("Custom Payee Name");
+    await act(async () => {
+      preview.onExpand?.();
+    });
+    const expanded = propsOf(
+      screen.root.find((node) => node.type === Preview && node.props.full === true),
+      Preview,
+    );
+    expect(expanded.full).toBe(true);
+    expect(expanded.name).toBe(preview.name);
+    expect(expanded.raw).toBe(cases[0].raw);
   } finally {
     await act(async () => screen.unmount());
   }

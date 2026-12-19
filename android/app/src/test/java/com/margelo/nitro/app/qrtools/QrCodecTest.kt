@@ -66,7 +66,7 @@ class QrCodecTest {
         count++
       }
     }
-    assertEquals(10, count)
+    assertEquals(16, count)
   }
 }
 

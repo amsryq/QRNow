@@ -18,6 +18,7 @@ export type SaveQrCommand = {
   readonly payload: string;
   readonly qrType: QrType;
   readonly providerOverride?: string;
+  readonly qrNameOverride?: string;
   readonly payee: Payee;
   readonly previousPayeeId?: string;
   readonly fromScanId?: number;

@@ -19,6 +19,7 @@ export function QrCodeShell({
   code,
   preview,
   providerOverride,
+  qrNameOverride,
   handoffTarget,
   footer,
   onOpenPreview,
@@ -30,6 +31,7 @@ export function QrCodeShell({
   readonly code: RecognizedQr;
   readonly preview: boolean;
   readonly providerOverride?: string;
+  readonly qrNameOverride?: string;
   readonly handoffTarget: { readonly qrId?: string; readonly payload: string };
   readonly footer?: ReactNode;
   readonly onOpenPreview: () => void;
@@ -43,7 +45,10 @@ export function QrCodeShell({
   const { engine, sheets, tell } = useApp();
   const eligible = code.verdict === "eligible";
   const providerInfo = findProviderById(providerOverride ?? code.providerId);
-  const previewName = code.qrName.trim() || messages.sheets.recent.unknown;
+  const previewName =
+    qrNameOverride?.trim() ||
+    code.qrName.trim() ||
+    messages.sheets.recent.unknown;
 
   if (preview && eligible) {
     return (

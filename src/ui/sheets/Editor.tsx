@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Keyboard, ScrollView, View } from "react-native";
+import { Alert, Keyboard, ScrollView, View } from "react-native";
 import type { SaveQrInput } from "../../app/libraryEngine";
 import { findProviderById } from "../../domain/banks";
 import { radii } from "../../theme/tokens";
@@ -45,6 +45,7 @@ export function Editor({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const { code, providerInfo } = inspectQrPayload(qr.payload);
+  const [qrName, setQrName] = useState(qr.qrNameOverride ?? "");
   const [bank, setBank] = useState(qr.providerOverride);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const selected = findProviderById(bank) ?? providerInfo;
@@ -112,6 +113,25 @@ export function Editor({
           </Label>
         )}
       </View>
+      <View style={{ gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Label font="name">{sheets.editor.qrName}</Label>
+          <Tap
+            accessibilityLabel={sheets.editor.qrNameInfo}
+            hitSlop={12}
+            on={() => Alert.alert(sheets.editor.qrName, sheets.editor.qrNameHint)}
+          >
+            <Glyph name="Info" size={16} color={c.secondary} />
+          </Tap>
+        </View>
+        <TextField
+          value={qrName}
+          accessibilityLabel={sheets.editor.qrName}
+          placeholder={code?.qrName}
+          onChangeText={setQrName}
+          style={{ borderWidth: 1, borderColor: c.line }}
+        />
+      </View>
       <Label font="name">{sheets.editor.payee}</Label>
       <View style={{ gap: 16 }}>
         {linkedPayee ? (
@@ -164,11 +184,16 @@ export function Editor({
           label={sheets.editor.saveChanges}
           on={() => {
             const value = name.trim() || code?.qrName || initialName;
+            const displayName = qrName.trim();
             onSave({
               existingQrId: qr.id,
               payload: qr.payload,
               qrType: qr.qrType,
               providerOverride: bank,
+              qrNameOverride:
+                displayName && displayName !== code?.qrName.trim()
+                  ? displayName
+                  : undefined,
               name: value,
               payeeId,
               contact,

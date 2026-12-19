@@ -109,6 +109,7 @@ export function QrSheet({
       itemId={item.id}
       code={code}
       preview={view === "preview"}
+      qrNameOverride={item.qrNameOverride}
       providerOverride={item.providerOverride}
       onOpenPreview={() =>
         sheets.openSheet({ kind: "qr", qrId: item.id, view: "preview" })

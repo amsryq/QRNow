@@ -101,6 +101,7 @@ export function matchesSavedItem(
       provider,
       providerInfo?.appName,
       ...(providerInfo?.aliases ?? []),
+      item.qrNameOverride,
       code?.qrName,
       cityHint,
       item.qrType,

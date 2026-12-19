@@ -46,6 +46,7 @@ export type SaveQrInput = {
   readonly payload: string;
   readonly qrType: QrType;
   readonly providerOverride?: string;
+  readonly qrNameOverride?: string;
   readonly name: string;
   readonly payeeId?: string;
   readonly contact?: ContactRecord;
@@ -255,6 +256,7 @@ export function createLibraryEngine(
       payload: input.payload,
       qrType: input.qrType,
       providerOverride: input.providerOverride,
+      qrNameOverride: input.qrNameOverride,
       payee,
       previousPayeeId: existing?.payeeId,
       fromScanId: !existing ? input.fromScanId : undefined,

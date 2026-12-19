@@ -417,6 +417,12 @@ export function createMessages(isMalay: boolean) {
         removeFavorite: t("Remove from favorites", "Buang daripada kegemaran"),
       },
       editor: {
+        qrName: t("QR display name", "Nama paparan QR"),
+        qrNameInfo: t("About QR display name", "Tentang nama paparan QR"),
+        qrNameHint: t(
+          "Shown on the QR image only. Leave blank to use the original name.",
+          "Hanya dipaparkan pada imej QR. Kosongkan untuk menggunakan nama asal.",
+        ),
         payee: t("Payee", "Penerima"),
         bank: t("Bank", "Bank"),
         detected: t("Use bank from QR", "Gunakan bank daripada QR"),

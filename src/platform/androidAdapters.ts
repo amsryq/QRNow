@@ -1,6 +1,7 @@
 import {
   Appearance,
   AppState,
+  DeviceEventEmitter,
   Linking,
   PermissionsAndroid,
   Platform,
@@ -94,7 +95,7 @@ function mapImportedPhoto(found: Array<string>): CaptureResult {
     return { kind: "failed" };
   }
   if (found.length !== 1) {
-    return { kind: "multiple" };
+    return { kind: "multiple", payloads: found };
   }
   return { kind: "captured", payload: found[0] };
 }
@@ -116,6 +117,18 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
       openEncryptedLibrary(await tools.getStorageKey()),
 
     qrMedia: {
+      sharedPhotos: {
+        current: () => tools.sharedPhotoBatch(),
+        scan: (id, index) => tools.scanSharedPhoto(id, index),
+        finish: (id) => tools.finishSharedPhotos(id),
+        subscribe: (listener) => {
+          const subscription = DeviceEventEmitter.addListener(
+            "QRNowSharedPhotos",
+            listener,
+          );
+          return () => subscription.remove();
+        },
+      },
       ensurePhotoAccess,
       isPartialPhotoAccess,
 
@@ -171,7 +184,7 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
       availableBanks: async () => {
         const packages = new Set(await tools.availableBankPackages());
         return BANK_OPTIONS.filter(
-          (bank) => packages.has(bank.androidPackage),
+          (bank) => bank.androidPackage && packages.has(bank.androidPackage),
         ).map((bank) => bank.id);
       },
 

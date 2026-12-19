@@ -3,6 +3,8 @@ package dev.amsryq.qrnow
 import android.Manifest
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.ClipData
+import android.content.Intent
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Looper
@@ -20,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.After
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -141,6 +144,58 @@ class QRToolsModuleTest {
     shadowOf(app).grantPermissions(Manifest.permission.READ_CONTACTS)
     val result = app.contentResolver.queryContacts("ba")
     assertEquals(listOf("k2" to "Bala"), result)
+  }
+
+  @After fun clearShares() = SharedPhotos.clear()
+
+  @Test fun finishingPreviousActivityDoesNotClearNewShare() {
+    val previous = Any()
+    val current = Any()
+    SharedPhotos.attach(previous, restoring = false)
+    SharedPhotos.attach(current, restoring = false)
+    val uri = Uri.parse("content://gallery/new")
+    SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "image/png"
+      putExtra(Intent.EXTRA_STREAM, uri)
+    })
+    SharedPhotos.detach(previous)
+    assertEquals(listOf(uri), SharedPhotos.current()?.photos)
+    SharedPhotos.detach(current)
+    assertEquals(null, SharedPhotos.current())
+  }
+
+  @Test fun sharedImagesStayInSeparateBatchesAndIgnoreMirroredClipData() {
+    val one = Uri.parse("content://gallery/1")
+    val two = Uri.parse("content://gallery/2")
+    val single = Intent(Intent.ACTION_SEND).apply {
+      type = "image/png"
+      putExtra(Intent.EXTRA_STREAM, one)
+      clipData = ClipData.newRawUri("photo", one)
+    }
+    assertFalse(SharedPhotos.capture(Intent(single).setType("text/plain")))
+    assertFalse(SharedPhotos.capture(Intent(single).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+    assertTrue(SharedPhotos.capture(single))
+    assertTrue(SharedPhotos.capture(Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+      type = "image/*"
+      putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(Uri.parse("file:///private"), two))
+    }))
+    assertTrue(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "image/jpeg"
+      clipData = ClipData.newRawUri("photo", two)
+    }))
+    val first = requireNotNull(SharedPhotos.current())
+    assertEquals(listOf(one), first.photos)
+    SharedPhotos.finish(first.id)
+    val second = requireNotNull(SharedPhotos.current())
+    assertEquals(listOf(null, two), second.photos)
+    SharedPhotos.finish(first.id)
+    assertEquals(second, SharedPhotos.current())
+    @Suppress("DEPRECATION")
+    val module = QRToolsModule(BridgeReactContext(RuntimeEnvironment.getApplication()))
+    assertEquals("ERR:decode", awaitPromise { module.scanSharedPhoto(first.id, 0.0, it) })
+    assertEquals("ERR:decode", awaitPromise { module.scanSharedPhoto(second.id, 0.0, it) })
+    module.finishSharedPhotos(second.id)
+    assertEquals(listOf(two), SharedPhotos.current()?.photos)
   }
 
   @Test fun importPhotoEnforcesPermissionAndDecodesContentUri() {

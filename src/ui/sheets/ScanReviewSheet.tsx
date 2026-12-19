@@ -6,8 +6,10 @@ import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
 export function ScanReviewSheet({
   scanId,
+  fromInbox,
   view = "review",
 }: {
+  readonly fromInbox?: boolean;
   readonly scanId: number;
   readonly view?: "review" | "preview" | "info";
 }) {
@@ -34,7 +36,11 @@ export function ScanReviewSheet({
       ? () => {
           void engine.dismissScan(event.id).then((dismissed) => {
             if (dismissed) {
-              sheets.close();
+              if (fromInbox) {
+                sheets.back();
+              } else {
+                sheets.close();
+              }
             }
           });
         }

@@ -37,13 +37,9 @@ export function createMessages(isMalay: boolean) {
   );
 
   const captureNotices: Record<
-    "multiple" | "decode_failed" | "permission",
+    "decode_failed" | "permission",
     string
   > = {
-    multiple: t(
-      "Several codes found. Crop the photo to one QR and try again.",
-      "Beberapa kod ditemui. Pangkas foto kepada satu kod QR dan cuba lagi.",
-    ),
     permission: t(
       "Allow photo access to choose a QR image.",
       "Benarkan akses foto untuk memilih imej QR.",
@@ -71,13 +67,13 @@ export function createMessages(isMalay: boolean) {
 
   const handoffNotices: Record<HandoffOutcome, string> = {
     opened: t(
-      "If the app’s scanner supports gallery import, choose the newest QRNow image. Check the recipient and amount.",
-      "Jika pengimbas aplikasi menyokong import galeri, pilih imej QRNow terkini. Semak penerima dan jumlah.",
+      "If your bank scanner supports gallery import, choose the newest QRNow image. Check the recipient and amount.",
+      "Jika pengimbas bank menyokong import galeri, pilih imej QRNow terkini. Semak penerima dan jumlah.",
     ),
     blocked: unsupportedMessage,
     missing_app: t(
-      "The payment app isn’t available. No copy was created.",
-      "Aplikasi pembayaran tidak tersedia. Tiada salinan dibuat.",
+      "The bank app isn’t available. No copy was created.",
+      "Aplikasi bank tidak tersedia. Tiada salinan dibuat.",
     ),
     unavailable: t(
       "Gallery handoff needs Android 10 or later. Use the original.",
@@ -92,8 +88,8 @@ export function createMessages(isMalay: boolean) {
       "Salinan sementara tidak dapat disimpan. Semak storan dan cuba lagi.",
     ),
     launch: t(
-      "The payment app didn’t open. The copy was removed. Try again.",
-      "Aplikasi pembayaran tidak dibuka. Salinan telah dipadam. Cuba lagi.",
+      "The bank app didn’t open. The copy was removed. Try again.",
+      "Aplikasi bank tidak dibuka. Salinan telah dipadam. Cuba lagi.",
     ),
     cleanup: cleanupFailureMessage,
   };
@@ -190,8 +186,8 @@ export function createMessages(isMalay: boolean) {
       } as const,
       temporary: t("Temporary QR image", "Imej QR sementara"),
       copyHint: t(
-        "Remove the gallery copy created for your payment app. Your saved QRs stay in the library.",
-        "Padam salinan galeri yang dibuat untuk aplikasi pembayaran anda. Kod QR tersimpan kekal dalam pustaka.",
+        "Remove the gallery copy created for your bank app. Your saved QRs stay in the library.",
+        "Padam salinan galeri yang dibuat untuk aplikasi bank anda. Kod QR tersimpan kekal dalam pustaka.",
       ),
       removeCopy: t("Remove temporary copy", "Padam salinan sementara"),
     },
@@ -200,6 +196,7 @@ export function createMessages(isMalay: boolean) {
       titles: {
         add: t("Add QR", "Tambah QR"),
         recent: t("Recent scans", "Imbasan terkini"),
+        inbox: t("QR codes found", "Kod QR ditemui"),
         stashes: t("Stashes", "Simpanan sementara"),
         payee: t("Payee", "Penerima"),
         sort: t("Sort by", "Isih mengikut"),
@@ -500,7 +497,7 @@ export const messagesByLanguage = {
 export type AppNotice =
   | {
       readonly kind: "capture";
-      readonly reason: "multiple" | "decode_failed" | "permission";
+      readonly reason: "decode_failed" | "permission";
     }
   | {
       readonly kind: "qr_rejected";

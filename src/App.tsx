@@ -38,6 +38,7 @@ import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { MotionPreference } from "./ui/primitives/MotionPreference";
 import { DeleteQrDialog } from "./ui/sheets/DeleteQrDialog";
 import { AppSheet } from "./ui/sheets/AppSheet";
+import { SharedPhotos } from "./ui/sheets/SharedPhotos";
 import { PickerHost, useInAppPickers } from "./ui/sheets/useInAppPickers";
 import type {
   ActivePickerRequest,
@@ -377,6 +378,7 @@ function AppWorkspace({
   message,
   adapters,
   pickerRequest,
+  cancelPicker,
   onSettlePicker,
 }: {
   readonly navigation: ReturnType<typeof useNavigationContainerRef<RootRoutes>>;
@@ -385,6 +387,7 @@ function AppWorkspace({
   readonly message: string;
   readonly adapters: AppAdapters;
   readonly pickerRequest: ActivePickerRequest | null;
+  readonly cancelPicker: () => void;
   readonly onSettlePicker: (id: number, settlement: PickerSettlement) => void;
 }) {
   const messages = useMessages();
@@ -511,6 +514,12 @@ function AppWorkspace({
               onSettle={onSettlePicker}
             />
             {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
+            {library.ready && adapters.qrMedia.sharedPhotos && (
+              <SharedPhotos
+                source={adapters.qrMedia.sharedPhotos}
+                cancelPicker={cancelPicker}
+              />
+            )}
           </BackGestureProvider>
         </View>
       </SafeAreaProvider>
@@ -536,7 +545,7 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
     navigation.current?.navigate("Main", { screen: "Saved" });
   }, [clearSearch, navigation]);
 
-  const { request, settleRequest, openPhotoPicker, openContactPicker } =
+  const { request, settleRequest, cancelPicker, openPhotoPicker, openContactPicker } =
     useInAppPickers(adapters);
   const effectiveAdapters = useMemo<AppAdapters>(() => {
     const hasPhotoPicker = Boolean(
@@ -571,6 +580,7 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
         message={message}
         adapters={effectiveAdapters}
         pickerRequest={request}
+        cancelPicker={cancelPicker}
         onSettlePicker={settleRequest}
       />
     </AppProvider>

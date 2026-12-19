@@ -89,6 +89,33 @@ async function flush() {
   });
 }
 
+test("gallery imports count distinct supported codes before recording a scan", async () => {
+  const first = cases[0].raw;
+  const second = cases[1].raw;
+  const { adapters, repository } = createTestAdapters({
+    captureQueue: [
+      { kind: "multiple", payloads: [first, "invalid", second, first] },
+      { kind: "multiple", payloads: ["invalid", second, second] },
+    ],
+  });
+  const engine = createLibraryEngine(adapters, () => {});
+  const stop = engine.start();
+  await flush();
+  try {
+    expect(await engine.scan("photo")).toEqual({
+      kind: "inbox",
+      payloads: [first, second],
+    });
+    expect(await repository.listScans()).toHaveLength(0);
+    expect(await engine.scan("photo")).toMatchObject({ kind: "scan" });
+    expect((await repository.listScans()).map((scan) => scan.payload)).toEqual([
+      second,
+    ]);
+  } finally {
+    stop();
+  }
+});
+
 test("bank shortcuts refresh on foreground and stop after dismissal", async () => {
   const { adapters, triggerForeground } = createTestAdapters();
   let installed = true;

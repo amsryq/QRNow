@@ -322,7 +322,10 @@ export function createLibraryEngine(
         }
         const linkedPayee = await consumeLaunchPayee();
         if (active && !linkedPayee && pendingCount > 0 && !pickerInProgress) {
-          emitEvent({ type: "resumeStashes" });
+          const share = await adapters.qrMedia.sharedPhotos?.current().catch(() => null);
+          if (active && !share) {
+            emitEvent({ type: "resumeStashes" });
+          }
         }
         if (active) {
           await refreshContactNames(repo);
@@ -357,7 +360,7 @@ export function createLibraryEngine(
     },
 
     scan: (
-      source: { payload: string } | "photo",
+      source: { payload: string } | { payloads: ReadonlyArray<string> } | "photo",
     ): Promise<ActiveSheet | null> =>
       runExclusive(async (repo) => {
         pickerInProgress = true;
@@ -365,7 +368,9 @@ export function createLibraryEngine(
           const capture =
             source === "photo"
               ? await adapters.qrMedia.captureQr()
-              : { kind: "captured" as const, payload: source.payload };
+              : "payloads" in source
+                ? { kind: "multiple" as const, payloads: source.payloads }
+                : { kind: "captured" as const, payload: source.payload };
           if (capture.kind === "permission") {
             emitNotice({ kind: "capture", reason: "permission" });
             return null;
@@ -373,15 +378,24 @@ export function createLibraryEngine(
           if (capture.kind === "cancelled") {
             return null;
           }
-          if (capture.kind === "multiple" || capture.kind === "failed") {
-            emitNotice({
-              kind: "capture",
-              reason:
-                capture.kind === "multiple" ? "multiple" : "decode_failed",
-            });
+          if (capture.kind === "failed") {
+            emitNotice({ kind: "capture", reason: "decode_failed" });
             return null;
           }
-          const parsed = eligibility(capture.payload);
+          let payload: string;
+          if (capture.kind === "multiple") {
+            const payloads = [...new Set(capture.payloads)].filter((raw) => {
+              const { verdict } = eligibility(raw);
+              return verdict !== "invalid" && verdict !== "unsupported";
+            });
+            if (payloads.length !== 1) {
+              return { kind: "inbox", payloads };
+            }
+            payload = payloads[0];
+          } else {
+            payload = capture.payload;
+          }
+          const parsed = eligibility(payload);
           if (
             parsed.verdict === "invalid" ||
             parsed.verdict === "unsupported"
@@ -389,7 +403,7 @@ export function createLibraryEngine(
             emitNotice({ kind: "qr_rejected", reason: parsed.reason });
             return null;
           }
-          const { event, existingQr } = await repo.recordScan(capture.payload);
+          const { event, existingQr } = await repo.recordScan(payload);
           await refresh(repo);
           if (existingQr) {
             return { kind: "qr", qrId: existingQr.id, view: "duplicate" };
@@ -402,6 +416,43 @@ export function createLibraryEngine(
 
     saveQr: (input: SaveQrInput) =>
       runExclusive((repo) => persistQr(repo, input)),
+
+    saveShared: (selection: ReadonlyArray<{ payload: string; name: string }>) =>
+      runExclusive(async (repo) => {
+        const saved = new Set<string>();
+        for (const { payload, name } of selection) {
+          if (
+            saved.has(payload) ||
+            findSavedQrByPayload(state.items, payload) ||
+            !name.trim() ||
+            eligibility(payload).verdict !== "eligible"
+          ) {
+            continue;
+          }
+          try {
+            await repo.saveQr({
+              id: createId("qr"),
+              payload,
+              qrType: "Personal",
+              payee: createPayee(name.trim()),
+            });
+            saved.add(payload);
+          } catch {
+            // Each QR has its own transaction. Leave failures selected for retry.
+          }
+        }
+        try {
+          await repo.resolveSavedScans();
+          await refresh(repo);
+        } catch {
+          // Committed entries must not be retried if reloading the library fails.
+          emitNotice({ kind: "action_failed" });
+        }
+        if (saved.size) {
+          emitEvent({ type: "itemAdded" });
+        }
+        return saved;
+      }),
 
     saveScan: (scanId: number) =>
       runExclusive(async (repo) => {
@@ -485,7 +536,6 @@ export function createLibraryEngine(
       return page;
     },
 
-    discardHandoffCopy,
     watchAvailableBanks(listener: (banks: ReadonlyArray<BankId>) => void) {
       let generation = 0;
       function refreshBanks() {
@@ -503,7 +553,7 @@ export function createLibraryEngine(
         unsubscribe();
       };
     },
-
+    discardHandoffCopy,
     handoffToBank: (
       target: { readonly qrId?: string; readonly payload: string },
       bankId: BankId,

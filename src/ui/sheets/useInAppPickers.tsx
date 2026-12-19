@@ -28,6 +28,7 @@ export function useInAppPickers(adapters: AppAdapters) {
   const requestRef = useRef<ActivePickerRequest | null>(null);
   const openingRef = useRef(false);
   const nextIdRef = useRef(0);
+  const cancelledAt = useRef(0);
 
   const settleRequest = useCallback(
     (id: number, settlement: PickerSettlement) => {
@@ -45,6 +46,19 @@ export function useInAppPickers(adapters: AppAdapters) {
     },
     [],
   );
+
+  const cancelPicker = useCallback(() => {
+    cancelledAt.current++;
+    const current = requestRef.current;
+    if (current) {
+      settleRequest(
+        current.id,
+        current.kind === "photo"
+          ? { kind: "photo", result: { kind: "cancelled" } }
+          : { kind: "contact", contact: null },
+      );
+    }
+  }, [settleRequest]);
 
   useEffect(
     () => () => {
@@ -71,11 +85,12 @@ export function useInAppPickers(adapters: AppAdapters) {
       return adapters.qrMedia.captureQr();
     }
     openingRef.current = true;
+    const generation = cancelledAt.current;
     try {
       if (ensurePhotoAccess && !(await ensurePhotoAccess())) {
         return { kind: "permission" };
       }
-      if (requestRef.current) {
+      if (requestRef.current || generation !== cancelledAt.current) {
         return { kind: "cancelled" };
       }
       return await new Promise<CaptureResult>((resolve) => {
@@ -100,11 +115,12 @@ export function useInAppPickers(adapters: AppAdapters) {
         return pickContact();
       }
       openingRef.current = true;
+      const generation = cancelledAt.current;
       try {
         if (!(await ensureReadAccess())) {
           throw new Error("contacts_permission_denied");
         }
-        if (requestRef.current) {
+        if (requestRef.current || generation !== cancelledAt.current) {
           return null;
         }
         return await new Promise<ContactRecord | null>((resolve) => {
@@ -120,6 +136,7 @@ export function useInAppPickers(adapters: AppAdapters) {
 
   return {
     request,
+    cancelPicker,
     settleRequest,
     openPhotoPicker,
     openContactPicker,

@@ -2,7 +2,7 @@
   {
     "id": "observed-format-01-zero",
     "raw": "00020101021126430014A000000615000101060000000211EXAMPLEONLY52040000530345854040.005802MY5909TEST ONLY6005BANGI6304232F",
-    "verdict": "unsupported",
+    "verdict": "review",
     "expected": {
       "format": "01",
       "method": "11",
@@ -16,7 +16,7 @@
   {
     "id": "observed-name-length-33",
     "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5933EXAMPLEXXXXXXXXXXXXXXXXXXXXXXXXXX6005BANGI63041EB2",
-    "verdict": "unsupported",
+    "verdict": "review",
     "expected": {
       "nameLength": 33,
       "deviations": [
@@ -27,7 +27,7 @@
   {
     "id": "observed-name-length-46",
     "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5946EXAMPLEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX6005BANGI63041561",
-    "verdict": "unsupported",
+    "verdict": "review",
     "expected": {
       "nameLength": 46,
       "deviations": [
@@ -79,7 +79,7 @@
   {
     "id": "channel",
     "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI620711035216304F3DE",
-    "verdict": "unsupported",
+    "verdict": "review",
     "expected": {
       "media": "website",
       "location": "remote",
@@ -119,10 +119,15 @@
   {
     "id": "integrity-length-32",
     "raw": "00020201021126430014A000000615000101060000000211EXAMPLEONLY5204000053034585802MY5909TEST ONLY6005BANGI8232aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa63047317",
-    "verdict": "unsupported",
+    "verdict": "review",
     "expected": {
       "integrityLength": 32
-    }
+    },
+    "flags": [
+      "integrityPresent"
+    ],
+    "qrName": "TEST ONLY",
+    "amountSen": null
   },
   {
     "id": "same-routing-different-terminal",

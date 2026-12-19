@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { QrSheetAnchor } from "../primitives/BottomSheet";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -90,6 +90,9 @@ export function QrCodeShell({
             notice={tell}
             onExpand={onOpenPreview}
           />
+          {code.deviations.length > 0 && (
+            <CompatibilityBadge deviations={code.deviations} />
+          )}
           {code.reference && <ReferenceRow reference={code.reference} />}
           <IconStrip
             title={messages.sheets.entry.bankPickerTitle}
@@ -166,6 +169,9 @@ export function QrCodeShell({
         </>
       ) : (
         <>
+          {code.deviations.length > 0 && (
+            <CompatibilityBadge deviations={code.deviations} />
+          )}
           {code.sensitivePaths.length > 0 && (
             <Label>{messages.sheets.entry.sensitiveWarning}</Label>
           )}
@@ -190,6 +196,78 @@ export function QrCodeShell({
         </>
       )}
     </>
+  );
+}
+
+function CompatibilityBadge({
+  deviations,
+}: {
+  readonly deviations: ReadonlyArray<string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const { entry } = useMessages().sheets;
+  const { colors: c } = useTheme();
+  const reasons = deviations
+    .map(
+      (key) =>
+        entry.compatibilityReasons[
+          key as keyof typeof entry.compatibilityReasons
+        ] ?? key,
+    )
+    .join(", ");
+
+  return (
+    <View style={{ paddingHorizontal: 12, paddingBottom: 10, gap: 6 }}>
+      <Tap
+        on={() => setOpen((prev) => !prev)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={{
+          alignSelf: "center",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          paddingHorizontal: 10,
+          paddingVertical: 4,
+          borderRadius: 999,
+          borderWidth: 1,
+          borderColor: c.warnBorder,
+          backgroundColor: c.warnBg,
+        }}
+      >
+        <Glyph name="Info" size={13} color={c.warnIcon} />
+        <Label
+          font="meta"
+          color={c.warnInk}
+          style={{ fontSize: 11, lineHeight: 15, fontWeight: "700" }}
+        >
+          {entry.compatibilityWarning}
+        </Label>
+        <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
+          <Glyph name="ChevronRight" size={13} color={c.warnInk} />
+        </View>
+      </Tap>
+      {open && (
+        <View
+          style={{
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: c.warnBorder,
+            backgroundColor: c.warnBg,
+          }}
+        >
+          <Label
+            font="meta"
+            color={c.warnSub}
+            style={{ fontSize: 12, lineHeight: 17 }}
+          >
+            {`${reasons}. ${entry.compatibilityHint}`}
+          </Label>
+        </View>
+      )}
+    </View>
   );
 }
 

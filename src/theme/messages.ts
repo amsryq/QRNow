@@ -334,6 +334,22 @@ export function createMessages(isMalay: boolean) {
           "This QR includes private contact information.",
           "QR ini mengandungi maklumat hubungan peribadi.",
         ),
+        compatibilityWarning: t(
+          "May fail in some apps",
+          "Mungkin gagal di sesetengah app",
+        ),
+        compatibilityHint: t(
+          "Check the bank review screen before paying.",
+          "Semak skrin bank sebelum membayar.",
+        ),
+        compatibilityReasons: {
+          format: t("legacy format 01", "format lama 01"),
+          zeroAmount: t("RM0.00 encoded", "RM0.00 dikodkan"),
+          nameLength: t("name over 25 chars", "nama melebihi 25 aksara"),
+          postal: t("malformed postcode", "poskod tidak sah"),
+          billNumber: t("bill number field (62.01)", "medan nombor bil (62.01)"),
+          integrityLength: t("non-standard integrity tag (82)", "tag integriti bukan piawai (82)"),
+        },
         dynamicNotice: t(
           "This QR may expire. Use the original in your bank app or ask for a fresh code.",
           "QR ini mungkin tamat tempoh. Gunakan kod asal dalam aplikasi bank atau minta kod baharu.",

@@ -156,15 +156,19 @@ export function createMessages(isMalay: boolean) {
       searchButton: t("Search", "Cari"),
       sortNewest: t("Newest", "Terbaharu"),
       sortRecentlyUsed: t("Recently used", "Baru digunakan"),
+      emptySavedTitle: t("No saved QRs yet", "Belum ada kod QR tersimpan"),
       emptySaved: t(
-        "Add your first QR to find it here.",
-        "Tambah kod QR pertama anda untuk melihatnya di sini.",
+        "Scan a DuitNow QR or choose a photo to save it here.",
+        "Imbas kod QR DuitNow atau pilih foto untuk menyimpannya di sini.",
       ),
       noMatches: t("No matches", "Tiada padanan"),
-      clearSearch: t(
-        "Clear search and filters",
-        "Kosongkan carian dan penapis",
+      tryAgain: t("Try a different search.", "Cuba carian lain."),
+      tryFilters: t(
+        "Change or clear your filters to see more results.",
+        "Ubah atau kosongkan penapis untuk melihat lebih banyak hasil.",
       ),
+      clearFilters: t("Clear filters", "Kosongkan penapis"),
+      clearQuery: t("Clear search", "Kosongkan carian"),
       payeesHeading: t("Payees", "Penerima"),
       unknownProvider: t("Unknown", "Tidak diketahui"),
       unavailableQr: t("Unavailable", "Tidak tersedia"),
@@ -252,9 +256,10 @@ export function createMessages(isMalay: boolean) {
       recent: {
         all: t("All scans", "Semua imbasan"),
         actions: t("Scan actions", "Tindakan imbasan"),
+        emptyTitle: t("No scans yet", "Belum ada imbasan"),
         empty: t(
-          "No scans yet. Scanned codes and their status appear here.",
-          "Belum ada imbasan. Kod yang diimbas dan statusnya akan dipaparkan di sini.",
+          "Scanned codes and their status appear here.",
+          "Kod yang diimbas dan statusnya akan dipaparkan di sini.",
         ),
         addQr: t("Add QR", "Tambah QR"),
         loadMore: t("Load older scans", "Muatkan imbasan lama"),
@@ -283,8 +288,8 @@ export function createMessages(isMalay: boolean) {
         unlinkContact: t("Unlink contact", "Nyahpaut kenalan"),
         linkedContact: t("Phone contact", "Kenalan telefon"),
         openedFromConnectedApp: t(
-          "Opened from Connected Apps",
-          "Dibuka daripada Aplikasi Bersambung",
+          "From Contacts",
+          "Daripada Kenalan",
         ),
         qrCodes: t("QR codes", "Kod QR"),
         chooseQr: t("Choose a QR code", "Pilih kod QR"),

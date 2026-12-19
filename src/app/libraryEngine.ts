@@ -31,12 +31,12 @@ export type LibraryState = {
   readonly payees: ReadonlyArray<Payee>;
   readonly history: ReadonlyArray<ScanEvent>;
   readonly unhandledScanCount: number;
-  readonly connectedPayeeId: string | null;
   readonly pendingFavoriteId: string | null;
 };
 
 export type EngineEvent =
   | { readonly type: "notice"; readonly notice: AppNotice }
+  | { readonly type: "payeeMerged"; readonly previous: string; readonly owner: string }
   | { readonly type: "openPayee"; readonly payeeId: string }
   | { readonly type: "resumeStashes" }
   | { readonly type: "itemAdded" };
@@ -61,7 +61,6 @@ const INITIAL_STATE: LibraryState = {
   payees: [],
   history: [],
   unhandledScanCount: 0,
-  connectedPayeeId: null,
   pendingFavoriteId: null,
 };
 
@@ -131,6 +130,7 @@ export function createLibraryEngine(
         )
       : [];
     if (linked.length > 0) {
+      const merges: Array<{ previous: string; owner: string }> = [];
       await Promise.all(
         linked.map(async (payee) => {
           try {
@@ -138,12 +138,15 @@ export function createLibraryEngine(
               payee.lookupKey,
             );
             if (resolved) {
-              await repo.linkPayeeContact(
+              const owner = await repo.linkPayeeContact(
                 payee.id,
                 resolved.lookupKey,
                 resolved.displayName,
                 payee.lookupKey,
               );
+              if (owner && owner !== payee.id) {
+                merges.push({ previous: payee.id, owner });
+              }
             }
           } catch {
             // Keep the last cached contact name when the provider is unavailable.
@@ -151,6 +154,9 @@ export function createLibraryEngine(
         }),
       );
       await refresh(repo);
+      for (const merge of merges) {
+        emitEvent({ type: "payeeMerged", ...merge });
+      }
     }
     await syncConnectedApps(state.payees);
   }
@@ -169,7 +175,6 @@ export function createLibraryEngine(
     if (!payee?.lookupKey) {
       return null;
     }
-    setState({ connectedPayeeId: payee.id });
     emitEvent({ type: "openPayee", payeeId: payee.id });
     return payee;
   }
@@ -306,13 +311,12 @@ export function createLibraryEngine(
         if (!active) {
           return;
         }
-        await refreshContactNames(repo);
-        if (!active) {
-          return;
-        }
         const linkedPayee = await consumeLaunchPayee();
         if (active && !linkedPayee && pendingCount > 0 && !pickerInProgress) {
           emitEvent({ type: "resumeStashes" });
+        }
+        if (active) {
+          await refreshContactNames(repo);
         }
       };
 

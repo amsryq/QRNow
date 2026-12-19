@@ -37,7 +37,7 @@ export function AppProvider({
 }) {
   const messages = useMessages();
   const engine = useMemo(() => createLibraryEngine(adapters), [adapters]);
-  const { openSheet, resumeStashes } = sheets;
+  const { openSheet, resumeStashes, remapPayee } = sheets;
 
   useEffect(
     () =>
@@ -46,8 +46,11 @@ export function AppProvider({
           case "notice":
             tell(resolveNoticeMessage(event.notice, messages));
             break;
+          case "payeeMerged":
+            remapPayee(event.previous, event.owner);
+            break;
           case "openPayee":
-            openSheet({ kind: "payee", payeeId: event.payeeId });
+            openSheet({ kind: "payee", payeeId: event.payeeId, fromContacts: true });
             break;
           case "resumeStashes":
             resumeStashes();
@@ -57,7 +60,7 @@ export function AppProvider({
             break;
         }
       }),
-    [engine, messages, tell, openSheet, resumeStashes, onItemAdded],
+    [engine, messages, tell, openSheet, resumeStashes, remapPayee, onItemAdded],
   );
 
   useEffect(() => engine.start(), [engine]);

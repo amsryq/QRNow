@@ -201,14 +201,39 @@ test("engine routes connected app launch to PayeeSheet without triggering stashe
   await repository.recordScan(cases[1].raw, 1000);
 
   const events: Array<EngineEvent> = [];
-  const engine = createLibraryEngine(adapters, (e) => events.push(e));
+  let openedBeforeRefresh = false;
+  const owner = createPayee("Ali", "lookup-2", "Ali");
+  await repository.saveQr({
+    id: "q2",
+    payload: cases[2].raw,
+    qrType: "Personal",
+    payee: owner,
+  });
+  const engine = createLibraryEngine({
+    ...adapters,
+    contacts: {
+      ...adapters.contacts,
+      resolveContact: async (key) =>
+        key === "lookup-1" ? { lookupKey: "lookup-2", displayName: "Ali" } : null,
+      hasReadAccess: async () => {
+        openedBeforeRefresh = events.some((event) => event.type === "openPayee");
+        return true;
+      },
+    },
+  }, (e) => events.push(e));
   const stop = engine.start();
   await flush();
 
   try {
+    expect(openedBeforeRefresh).toBe(true);
+    expect(events).toContainEqual({
+      type: "payeeMerged",
+      previous: payee.id,
+      owner: owner.id,
+    });
     expect(events).toContainEqual({ type: "openPayee", payeeId: payee.id });
     expect(events).not.toContainEqual({ type: "resumeStashes" });
-    expect(engine.getState().connectedPayeeId).toBe(payee.id);
+    expect(events.filter((event) => event.type === "openPayee")).toHaveLength(1);
   } finally {
     stop();
   }

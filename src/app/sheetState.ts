@@ -14,7 +14,12 @@ export type SheetState =
   | { readonly kind: "scanner" }
   | { readonly kind: "recent" }
   | { readonly kind: "stashes" }
-  | { readonly kind: "payee"; readonly payeeId: string; readonly editing?: boolean }
+  | {
+      readonly kind: "payee";
+      readonly payeeId: string;
+      readonly editing?: boolean;
+      readonly fromContacts?: boolean;
+    }
   | { readonly kind: "sort" }
   | { readonly kind: "filters"; readonly scope: "saved" | "discover" }
   | { readonly kind: "qr"; readonly qrId: string; readonly view: QrSheetView }
@@ -75,34 +80,8 @@ export type SheetEvent =
   | "back"
   | { readonly kind: "dismiss"; readonly id: number }
   | { readonly kind: "dismissed"; readonly id: number }
+  | { readonly kind: "remapPayee"; readonly previous: string; readonly owner: string }
   | { readonly kind: "reviewQr"; readonly qrId: string };
-
-function applyPendingSheet(
-  remaining: ReadonlyArray<SheetEntry>,
-  nextId: number,
-  sheet: ActiveSheet,
-): Pick<SheetMachineState, "nextId" | "stack"> {
-  if (sheet.kind === "qr" && sheet.view === "details") {
-    const existingDetailsIndex = remaining.findIndex(
-      (entry) =>
-        !entry.closing &&
-        entry.sheet.kind === "qr" &&
-        entry.sheet.view === "details",
-    );
-    if (existingDetailsIndex >= 0) {
-      return {
-        nextId,
-        stack: remaining.map((entry, index) =>
-          index === existingDetailsIndex ? { ...entry, sheet } : entry,
-        ),
-      };
-    }
-  }
-  return {
-    nextId: nextId + 1,
-    stack: [...remaining, { id: nextId, sheet, closing: false }],
-  };
-}
 
 export function transition(
   state: SheetMachineState,
@@ -179,7 +158,13 @@ export function transition(
       pending?.afterId === event.id &&
       !remaining.some((entry) => entry.closing)
     ) {
-      return applyPendingSheet(remaining, state.nextId, pending.sheet);
+      return {
+        nextId: state.nextId + 1,
+        stack: [
+          ...remaining,
+          { id: state.nextId, sheet: pending.sheet, closing: false },
+        ],
+      };
     }
     return {
       nextId: state.nextId,
@@ -187,6 +172,95 @@ export function transition(
         ? pending
         : undefined,
       stack: remaining,
+    };
+  }
+  if (event.kind === "remapPayee") {
+    const remap = (sheet: ActiveSheet): ActiveSheet =>
+      sheet.kind === "payee" && sheet.payeeId === event.previous
+        ? { ...sheet, payeeId: event.owner }
+        : sheet;
+    const stack = state.stack.map((entry) => ({
+      ...entry,
+      sheet: remap(entry.sheet),
+    }));
+    const pending = state.pending && {
+      ...state.pending,
+      sheet: remap(state.pending.sheet),
+    };
+    // A merge can collapse two payee sheets into one. Keep one visible sheet,
+    // preserve Contacts attribution, and cancel any queued replacement that
+    // would reopen a duplicate.
+    let cancelledPending = false;
+    const ownerIndex = stack.findIndex(
+      (entry) =>
+        !entry.closing &&
+        entry.sheet.kind === "payee" &&
+        entry.sheet.payeeId === event.owner,
+    );
+    let nextStack = stack;
+    if (ownerIndex >= 0) {
+      const duplicateIndexes = stack
+        .map((entry, index) =>
+          entry.sheet.kind === "payee" &&
+          entry.sheet.payeeId === event.owner &&
+          index !== ownerIndex
+            ? index
+            : -1,
+        )
+        .filter((index) => index >= 0);
+      if (duplicateIndexes.length > 0) {
+        const fromContacts = stack.some(
+          (entry, index) =>
+            (index === ownerIndex || duplicateIndexes.includes(index)) &&
+            entry.sheet.kind === "payee" &&
+            entry.sheet.fromContacts,
+        );
+        const ownerSheet = stack[ownerIndex].sheet;
+        nextStack = stack.map((entry, index) => {
+          if (index === ownerIndex) {
+            return fromContacts &&
+              ownerSheet.kind === "payee" &&
+              !ownerSheet.fromContacts
+              ? {
+                  ...entry,
+                  sheet: { ...ownerSheet, fromContacts: true },
+                }
+              : entry;
+          }
+          if (duplicateIndexes.includes(index)) {
+            return { ...entry, closing: true };
+          }
+          return entry;
+        });
+        if (
+          pending &&
+          duplicateIndexes.some((index) => stack[index].id === pending.afterId)
+        ) {
+          cancelledPending = true;
+        }
+      }
+    }
+    // Keep the owner visible even on sheets animating out during a merge.
+    const seen = new Set<string>();
+    for (const { sheet, closing } of nextStack) {
+      if (closing) {
+        break;
+      }
+      if (sheet.kind === "payee" && sheet.payeeId === event.owner) {
+        const key = sheetIdentity(sheet);
+        if (seen.has(key)) {
+          return transition(
+            { ...state, stack, pending: cancelledPending ? undefined : pending },
+            sheet,
+          );
+        }
+        seen.add(key);
+      }
+    }
+    return {
+      ...state,
+      stack: nextStack,
+      pending: cancelledPending ? undefined : pending,
     };
   }
   if (event.kind === "reviewQr") {
@@ -228,46 +302,24 @@ export function transition(
     (entry) => !entry.closing && sheetIdentity(entry.sheet) === nextIdentity,
   );
   if (existingIndex >= 0) {
+    const current = event.kind === "payee" && event.fromContacts
+      ? {
+          ...state,
+          stack: state.stack.map((entry, index) =>
+            index === existingIndex ? { ...entry, sheet: event } : entry,
+          ),
+        }
+      : state;
     const aboveIndex = existingIndex + 1;
     if (aboveIndex >= state.stack.length || state.stack[aboveIndex].closing) {
-      return state;
+      return current;
     }
     return {
-      ...state,
-      stack: state.stack.map((entry, index) =>
+      ...current,
+      stack: current.stack.map((entry, index) =>
         index === aboveIndex ? { ...entry, closing: true } : entry,
       ),
     };
-  }
-  if (event.kind === "qr" && event.view === "details") {
-    const existingDetailsIndex = state.stack.findIndex(
-      (entry) =>
-        !entry.closing &&
-        entry.sheet.kind === "qr" &&
-        entry.sheet.view === "details",
-    );
-    if (existingDetailsIndex >= 0) {
-      const aboveIndex = existingDetailsIndex + 1;
-      if (aboveIndex >= state.stack.length) {
-        return {
-          ...state,
-          stack: state.stack.map((entry, index) =>
-            index === existingDetailsIndex ? { ...entry, sheet: event } : entry,
-          ),
-        };
-      }
-      const target = state.stack[aboveIndex];
-      if (target.closing) {
-        return state;
-      }
-      return {
-        ...state,
-        stack: state.stack.map((entry, index) =>
-          index === aboveIndex ? { ...entry, closing: true } : entry,
-        ),
-        pending: { afterId: target.id, sheet: event },
-      };
-    }
   }
   if (
     top?.sheet.kind === "scanner" ||
@@ -309,6 +361,11 @@ export function useSheet(initial: SheetState = CLOSED) {
     (id: number) => dispatch({ kind: "dismissed", id }),
     [],
   );
+  const remapPayee = useCallback(
+    (previous: string, owner: string) =>
+      dispatch({ kind: "remapPayee", previous, owner }),
+    [],
+  );
   const reviewQr = useCallback(
     (qrId: string) => dispatch({ kind: "reviewQr", qrId }),
     [],
@@ -320,6 +377,7 @@ export function useSheet(initial: SheetState = CLOSED) {
     resumeStashes,
     back,
     reviewQr,
+    remapPayee,
     openSheet,
     close,
     dismiss,

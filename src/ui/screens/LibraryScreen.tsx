@@ -1,6 +1,8 @@
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Mark from "../../assets/ui/Mark.svg";
+import { EmptyState } from "../primitives/EmptyState";
+import type { EmptyStateProps } from "../primitives/EmptyState";
 import { MaterialControl } from "../primitives/MaterialControl";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import {
@@ -36,7 +38,7 @@ export type LibraryScreenProps = {
     readonly placeholder: string;
     readonly filtersLabel: string;
     readonly onQueryChange: (text: string) => void;
-    readonly filtered: boolean;
+    readonly clearFiltersLabel: string;
     readonly activeFilterLabel?: string;
     readonly onOpenFilters: () => void;
     readonly onClearFilters: () => void;
@@ -50,17 +52,12 @@ export type LibraryScreenProps = {
   readonly list: {
     readonly heading: string;
     readonly items: Array<EntityRowData>;
-    readonly showHeadingWhenEmpty?: boolean;
     readonly sort?: {
       readonly label: string;
       readonly onPress: () => void;
     };
   };
-  readonly emptyState?: {
-    readonly message: string;
-    readonly clearLabel?: string;
-    readonly onClear?: () => void;
-  };
+  readonly emptyState?: EmptyStateProps;
 };
 
 function Header({
@@ -122,24 +119,37 @@ function SearchSection({
           >
             <Glyph
               name="SlidersHorizontal"
-              color={search.filtered ? c.blue : c.secondary}
+              color={search.activeFilterLabel ? c.blue : c.secondary}
             />
           </Tap>
         }
       />
+      {search.activeFilterLabel ? (
+        <Tap
+          testID="clear-filters"
+          accessibilityLabel={search.clearFiltersLabel + ", " + search.activeFilterLabel}
+          on={search.onClearFilters}
+          style={{
+            ...row,
+            alignSelf: "flex-start",
+            maxWidth: "100%",
+            minHeight: 48,
+            marginBottom: 8,
+            paddingHorizontal: 16,
+            paddingVertical: 10,
+            borderRadius: 24,
+            backgroundColor: c.selected,
+          }}
+        >
+          <Label font="item" color={c.blue}>{search.activeFilterLabel}</Label>
+          <Glyph name="X" size={18} color={c.blue} />
+        </Tap>
+      ) : null}
       {search.submitLabel && search.onSubmit && (
         <Button
           variant="primary"
           label={search.submitLabel}
           on={search.onSubmit}
-        />
-      )}
-      {search.filtered && search.activeFilterLabel && (
-        <Button
-          variant="secondary"
-          icon="X"
-          label={search.activeFilterLabel}
-          on={search.onClearFilters}
         />
       )}
     </>
@@ -239,23 +249,18 @@ export function LibraryScreen({
           }}
         />
       ) : (
-        <View style={{ paddingHorizontal: 20 }}>
-          {list.showHeadingWhenEmpty && (
-            <Label font="heading">{list.heading}</Label>
-          )}
-          {emptyState ? (
-            <View style={{ padding: 24, alignItems: "center" }}>
-              <Label muted>{emptyState.message}</Label>
-              {emptyState.clearLabel && emptyState.onClear && (
-                <Button
-                  variant="primary"
-                  label={emptyState.clearLabel}
-                  on={emptyState.onClear}
-                />
-              )}
-            </View>
-          ) : null}
-        </View>
+        <ScrollView
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            paddingHorizontal: 20,
+            paddingBottom: bottomPadding + safe.bottom,
+          }}
+        >
+          {emptyState && <EmptyState {...emptyState} />}
+        </ScrollView>
       )}
     </View>
   );

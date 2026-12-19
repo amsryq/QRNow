@@ -65,7 +65,7 @@ export type SheetEntry = {
 export type SheetMachineState = {
   readonly nextId: number;
   readonly stack: ReadonlyArray<SheetEntry>;
-  readonly pending?: ActiveSheet;
+  readonly pending?: { readonly afterId: number; readonly sheet: ActiveSheet };
 };
 
 export type SheetEvent =
@@ -77,10 +77,55 @@ export type SheetEvent =
   | { readonly kind: "dismissed"; readonly id: number }
   | { readonly kind: "reviewQr"; readonly qrId: string };
 
+function applyPendingSheet(
+  remaining: ReadonlyArray<SheetEntry>,
+  nextId: number,
+  sheet: ActiveSheet,
+): Pick<SheetMachineState, "nextId" | "stack"> {
+  if (sheet.kind === "qr" && sheet.view === "details") {
+    const existingDetailsIndex = remaining.findIndex(
+      (entry) =>
+        !entry.closing &&
+        entry.sheet.kind === "qr" &&
+        entry.sheet.view === "details",
+    );
+    if (existingDetailsIndex >= 0) {
+      return {
+        nextId,
+        stack: remaining.map((entry, index) =>
+          index === existingDetailsIndex ? { ...entry, sheet } : entry,
+        ),
+      };
+    }
+  }
+  return {
+    nextId: nextId + 1,
+    stack: [...remaining, { id: nextId, sheet, closing: false }],
+  };
+}
+
 export function transition(
   state: SheetMachineState,
   event: SheetEvent,
 ): SheetMachineState {
+  const top = state.stack.at(-1);
+  if (top?.closing && top.sheet.kind === "payee" && !top.sheet.editing) {
+    if (
+      event === "back" ||
+      (typeof event !== "string" &&
+        event.kind === "dismiss" &&
+        event.id === top.id)
+    ) {
+      return { ...state, pending: undefined };
+    }
+    if (
+      typeof event !== "string" &&
+      ((event.kind === "qr" && event.view === "details") ||
+        (event.kind === "payee" && event.editing))
+    ) {
+      return state;
+    }
+  }
   if (event === "resume") {
     return state.stack.length === 0
       ? transition(state, { kind: "stashes" })
@@ -88,10 +133,11 @@ export function transition(
   }
   if (event === "close") {
     if (state.stack.length === 0 || state.stack[0].closing) {
-      return state;
+      return state.pending ? { ...state, pending: undefined } : state;
     }
     return {
       ...state,
+      pending: undefined,
       stack: state.stack.map((entry, index) =>
         index === 0 ? { ...entry, closing: true } : entry,
       ),
@@ -128,22 +174,22 @@ export function transition(
       return state;
     }
     const remaining = state.stack.slice(0, index);
-    if (state.pending) {
-      return {
-        nextId: state.nextId + 1,
-        stack: [
-          ...remaining,
-          { id: state.nextId, sheet: state.pending, closing: false },
-        ],
-      };
+    const pending = state.pending;
+    if (
+      pending?.afterId === event.id &&
+      !remaining.some((entry) => entry.closing)
+    ) {
+      return applyPendingSheet(remaining, state.nextId, pending.sheet);
     }
     return {
-      ...state,
+      nextId: state.nextId,
+      pending: remaining.some((entry) => entry.id === pending?.afterId)
+        ? pending
+        : undefined,
       stack: remaining,
     };
   }
   if (event.kind === "reviewQr") {
-    const top = state.stack.at(-1);
     if (!top || top.closing || state.stack[0].closing) {
       return state;
     }
@@ -175,7 +221,7 @@ export function transition(
     };
   }
   if (state.stack.length > 0 && state.stack[0].closing) {
-    return { ...state, pending: event };
+    return { ...state, pending: { afterId: state.stack[0].id, sheet: event } };
   }
   const nextIdentity = sheetIdentity(event);
   const existingIndex = state.stack.findIndex(
@@ -193,17 +239,49 @@ export function transition(
       ),
     };
   }
-  const top = state.stack.at(-1);
-  if (top?.sheet.kind === "scanner") {
-    if (top.closing) {
-      return { ...state, pending: event };
+  if (event.kind === "qr" && event.view === "details") {
+    const existingDetailsIndex = state.stack.findIndex(
+      (entry) =>
+        !entry.closing &&
+        entry.sheet.kind === "qr" &&
+        entry.sheet.view === "details",
+    );
+    if (existingDetailsIndex >= 0) {
+      const aboveIndex = existingDetailsIndex + 1;
+      if (aboveIndex >= state.stack.length) {
+        return {
+          ...state,
+          stack: state.stack.map((entry, index) =>
+            index === existingDetailsIndex ? { ...entry, sheet: event } : entry,
+          ),
+        };
+      }
+      const target = state.stack[aboveIndex];
+      if (target.closing) {
+        return state;
+      }
+      return {
+        ...state,
+        stack: state.stack.map((entry, index) =>
+          index === aboveIndex ? { ...entry, closing: true } : entry,
+        ),
+        pending: { afterId: target.id, sheet: event },
+      };
     }
+  }
+  if (
+    top?.sheet.kind === "scanner" ||
+    (top?.sheet.kind === "payee" &&
+      !top.sheet.editing &&
+      event.kind === "qr" &&
+      event.view === "details")
+  ) {
     return {
       ...state,
       stack: state.stack.map((entry, index) =>
         index === state.stack.length - 1 ? { ...entry, closing: true } : entry,
       ),
-      pending: event,
+      pending: { afterId: top.id, sheet: event },
     };
   }
   return {

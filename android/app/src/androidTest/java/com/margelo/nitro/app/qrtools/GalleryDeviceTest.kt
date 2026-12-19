@@ -36,10 +36,17 @@ class GalleryDeviceTest {
       assertNotEquals(original, copy)
       assertTrue(QrCodec.importPhoto(resolver, copy).single() == raw)
       assertFalse(Gallery.expire(context))
-      assertEquals("pending", Gallery.publish(context, bytes))
+      var previous = copy
+      for (payload in listOf(raw, "QRNOW SECOND QR")) {
+        assertEquals("ready", Gallery.publish(context, QrCodec.checkedPng(payload)))
+        val current = Uri.parse(requireNotNull(ledger.getString("uri", null)))
+        assertEquals(0, resolver.query(previous, arrayOf(Media._ID), null, null, null)?.use { it.count })
+        assertEquals(payload, QrCodec.importPhoto(resolver, current).single())
+        previous = current
+      }
       assertTrue(Gallery.remove(context))
       assertTrue(Gallery.remove(context))
-      assertEquals(0, resolver.query(copy, arrayOf(Media._ID), null, null, null)?.use { it.count })
+      assertEquals(0, resolver.query(previous, arrayOf(Media._ID), null, null, null)?.use { it.count })
       assertTrue(resolver.openInputStream(original)?.use { it.readBytes().contentEquals(bytes) } == true)
     } finally {
       Gallery.remove(context)

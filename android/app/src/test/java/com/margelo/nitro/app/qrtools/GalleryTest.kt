@@ -20,6 +20,7 @@ class GalleryTest {
     var name = "QRNow-test.png"
     var folder = "Pictures/QRNow/"
     var owner = ""
+    var failDelete = false
     val deleted = mutableListOf<Uri>()
 
     override fun onCreate() = true
@@ -32,6 +33,7 @@ class GalleryTest {
 
     override fun delete(uri: Uri, where: String?, args: Array<out String>?): Int {
       check(!where.isNullOrEmpty() && args?.toList() == listOf(name, folder, owner))
+      if (failDelete) return 0
       deleted.add(uri)
       return 1
     }
@@ -44,25 +46,40 @@ class GalleryTest {
     val photos = Photos()
     ShadowContentResolver.registerProviderInternal("media", photos)
     assertTrue(Gallery.remove(app))
-    prefs.edit().putString("uri", uri.toString()).putString("name", photos.name)
+    fun track(target: Uri = uri) = prefs.edit().putString("uri", target.toString()).putString("name", "QRNow-test.png")
       .putLong("deadline", Long.MAX_VALUE).commit()
+    track()
     photos.owner = app.packageName
     assertFalse(Gallery.expire(app))
     photos.owner = "other.app"
-    assertFalse(Gallery.remove(app))
+    assertTrue(Gallery.remove(app))
+    track()
     photos.owner = app.packageName
     photos.name = "original.png"
-    assertFalse(Gallery.remove(app))
+    assertTrue(Gallery.remove(app))
+    track()
     photos.name = "QRNow-test.png"
     photos.folder = "Pictures/Exports/"
-    assertFalse(Gallery.remove(app))
+    assertTrue(Gallery.remove(app))
     assertTrue(photos.deleted.isEmpty())
     photos.folder = "Pictures/QRNow/"
+    track()
+    photos.failDelete = true
+    assertFalse(Gallery.remove(app))
+    val next = Uri.parse("content://media/external_primary/images/media/102")
+    track(next)
+    photos.failDelete = false
+    assertFalse(Gallery.expire(app))
+    assertEquals(listOf(uri), photos.deleted)
+    assertTrue(Gallery.remove(app))
+    assertTrue(Gallery.remove(app))
+    assertEquals(listOf(uri, next), photos.deleted)
+    assertTrue(prefs.all.isEmpty())
+    track()
     prefs.edit().putLong("deadline", 0).commit()
     assertTrue(Gallery.expire(app))
-    assertTrue(Gallery.remove(app))
-    assertEquals(listOf(uri), photos.deleted)
-    assertFalse(prefs.contains("uri"))
+    assertEquals(listOf(uri, next, uri), photos.deleted)
+    assertTrue(prefs.all.isEmpty())
   }
 }
 

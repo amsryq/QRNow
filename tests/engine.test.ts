@@ -138,6 +138,46 @@ test("engine separates invalid QR missing-field notice from missing MAE app noti
   }
 });
 
+test("return and repeat handoffs discard the previous copy across banks and QRs", async () => {
+  const { adapters, triggerForeground } = createTestAdapters();
+  const calls: Array<string> = [];
+  const engine = createLibraryEngine({
+    ...adapters,
+    qrMedia: {
+      ...adapters.qrMedia,
+      removeTempHandoffCopy: async () => {
+        calls.push("discard");
+        return false;
+      },
+      openBankApp: async (bank, raw) => {
+        calls.push(bank, raw);
+        // An intervening foreground event must not wipe a copy being published.
+        triggerForeground();
+        return "opened";
+      },
+    },
+  });
+  const stop = engine.start();
+  try {
+    await flush();
+    const first = { payload: cases[0].raw };
+    const second = { payload: cases[1].raw };
+    await engine.handoffToBank(first, "maybank");
+    triggerForeground();
+    await flush();
+    await engine.handoffToBank(first, "maybank");
+    await engine.handoffToBank(second, "cimb");
+    expect(calls).toEqual([
+      "discard", "maybank", first.payload,
+      "discard",
+      "discard", "maybank", first.payload,
+      "discard", "cimb", second.payload,
+    ]);
+  } finally {
+    stop();
+  }
+});
+
 test("engine resumes stashes on startup/foreground and manages scan -> save -> link lifecycle", async () => {
   const { repository, adapters, triggerForeground, syncedLinks } =
     createTestAdapters({});

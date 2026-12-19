@@ -26,7 +26,6 @@ export type BankHandoffResult =
   | "unavailable"
   | "mismatch"
   | "storage"
-  | "pending"
   | "launch"
   | "cleanup";
 

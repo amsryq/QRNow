@@ -37,7 +37,19 @@ export function AppProvider({
 }) {
   const messages = useMessages();
   const engine = useMemo(() => createLibraryEngine(adapters), [adapters]);
-  const { openSheet, resumeStashes, remapPayee } = sheets;
+  const { openSheet, resumeStashes, sheet, remapPayee } = sheets;
+  const selection =
+    sheet.kind === "qr"
+      ? sheet.qrId
+      : sheet.kind === "scan"
+        ? sheet.scanId
+        : undefined;
+
+  useEffect(() => {
+    if (selection !== undefined) {
+      void engine.discardHandoffCopy();
+    }
+  }, [engine, selection]);
 
   useEffect(
     () =>

@@ -749,34 +749,85 @@ async function focusWsa() {
   process.stdout.write("OK wsa-focus (QRNow window foregrounded)\n");
 }
 
-async function classifyGitChanges() {
-  const res = await runCmd("git", ["status", "--porcelain"], { shell: false });
-  if (res.code !== 0) {
-    return "unknown";
+const NATIVE_GRADLE_FILES = new Set([
+  "android/gradle.properties",
+  "android/settings.gradle",
+  "android/build.gradle",
+  "android/app/build.gradle.kts",
+]);
+
+function normalizeGitStatusPath(line) {
+  const raw = line.slice(3).trim();
+  if (!raw) {
+    return "";
   }
-  const files = res.output
-    ? res.output.split(/\r?\n/)
-    : res.stdout.split(/\r?\n/);
-  const changed = files.map((line) => line.slice(3).trim()).filter(Boolean);
+  const target = raw.includes(" -> ") ? raw.split(" -> ").at(-1) : raw;
+  return target.replace(/^"(.*)"$/, "$1");
+}
+
+export function classifyChangedFiles(changed) {
   if (changed.length === 0) {
-    return "clean";
+    return { kind: "clean", label: "clean" };
   }
   const nativeConfig = changed.some(
     (f) =>
       f === "package.json" ||
       f === "bun.lock" ||
       f === "src/platform/NativeQRTools.ts" ||
+      NATIVE_GRADLE_FILES.has(f) ||
       f.endsWith("CMakeLists.txt") ||
       /\.(c|cc|cpp|cxx|h|hpp)$/.test(f),
   );
   if (nativeConfig) {
-    return "native-deps/codegen (needs full build)";
+    return { kind: "native", label: "native-deps/codegen (needs full build)" };
   }
   const androidOnly = changed.some((f) => f.startsWith("android/"));
   if (androidOnly) {
-    return "kotlin/android (fast-kotlin build ~5-12s)";
+    return { kind: "android", label: "kotlin/android" };
   }
-  return "js-only (Metro Fast Refresh; no APK rebuild needed)";
+  const appJs = changed.some(
+    (f) =>
+      f.startsWith("src/") ||
+      /^(index|App|babel\.config|metro\.config)\./.test(f),
+  );
+  if (appJs) {
+    return {
+      kind: "js",
+      label: "js-only (Metro Fast Refresh; no APK rebuild needed)",
+    };
+  }
+  return { kind: "non-app", label: "non-app (no APK rebuild needed)" };
+}
+
+export function formatDoctorBuildLine({
+  abi,
+  skipNative,
+  changeKind,
+  metroRunning,
+}) {
+  const buildMode = skipNative
+    ? "fast-kotlin (CMake skipped)"
+    : "full-native (CMake runs)";
+  if (changeKind === "js") {
+    const jsHint = metroRunning ? "Metro Fast Refresh" : "start Metro";
+    return `abi=${abi}, next=none (${jsHint}; if rebuilt: ${buildMode})`;
+  }
+  if (changeKind === "clean" || changeKind === "non-app") {
+    return `abi=${abi}, next=none (if rebuilt: ${buildMode})`;
+  }
+  return `abi=${abi}, next=${buildMode}`;
+}
+
+async function classifyGitChanges() {
+  const res = await runCmd("git", ["status", "--porcelain"], { shell: false });
+  if (res.code !== 0) {
+    return { kind: "unknown", label: "unknown" };
+  }
+  const changed = res.stdout
+    .split(/\r?\n/)
+    .map(normalizeGitStatusPath)
+    .filter(Boolean);
+  return classifyChangedFiles(changed);
 }
 
 async function cmdDoctor(flags) {
@@ -832,8 +883,13 @@ async function cmdDoctor(flags) {
       `Devices: ${enriched.length ? enriched.join(" | ") : "none"}`,
       `Metro:   ${metroRunning ? "running (127.0.0.1:8081)" : "stopped (run 'bun start')"}`,
       `APK:     ${apkLine}`,
-      `Build:   abi=${abi}, next=${nativeState.skip ? "fast-kotlin (CMake skipped)" : "full-native (CMake runs)"}`,
-      `Changes: ${changeScope}`,
+      `Build:   ${formatDoctorBuildLine({
+        abi,
+        skipNative: nativeState.skip,
+        changeKind: changeScope.kind,
+        metroRunning,
+      })}`,
+      `Changes: ${changeScope.label}`,
       "",
     ].join("\n"),
   );
@@ -1143,9 +1199,13 @@ async function cmdServe(flags) {
   );
 }
 
-if (process.argv[2] === "--serve-worker") {
+const isMain =
+  Boolean(process.argv[1]) &&
+  resolve(process.argv[1]) === resolve(import.meta.filename);
+
+if (isMain && process.argv[2] === "--serve-worker") {
   runServeWorker(process.argv[3], Number.parseInt(process.argv[4], 10));
-} else {
+} else if (isMain) {
   try {
     const { command, flags } = parseCli(process.argv.slice(2));
     if (!command || flags.help || command === "--help" || command === "-h") {

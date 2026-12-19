@@ -3,8 +3,8 @@ name: qrnow-testing
 description: >-
   QRNow feature verification, fast Android debug build/deploy, and E2E testing workflow.
   Use when running automated checks, building or installing Android debug APKs,
-  running Maestro visual regression flows, or verifying camera, permission, photo picker,
-  contact picker, emulator, or WSA (127.0.0.1:58526) flows.
+  running Maestro visual regression flows, capturing emulator screenshots or motion clips,
+  or verifying camera, permission, photo picker, contact picker, emulator, or WSA (127.0.0.1:58526) flows.
 ---
 
 # QRNow Build & E2E Testing Workflow
@@ -17,7 +17,7 @@ Run steps in order. Prefer the single-command scripts below over ad-hoc Gradle, 
 bun run android:dev doctor
 ```
 
-Reads connected devices (with ABIs and `reverse:8081` status), Metro health, APK DEX integrity, next build mode (`fast-kotlin` vs `full-native`), and git change scope (`js-only`, `kotlin/android`, or `native-deps/codegen`).
+Reads connected devices (with ABIs and `reverse:8081` status), Metro health, APK DEX integrity, next build mode (`none`, `fast-kotlin`, or `full-native`), and git change scope (`clean`, `non-app`, `js-only`, `kotlin/android`, or `native-deps/codegen`).
 
 Done when you know the target device serial (if deploying/testing) and whether a native rebuild is needed.
 
@@ -36,7 +36,7 @@ Done when output ends with `ALL CHECKS PASSED`. Fix every failure before moving 
 
 Choose the cheapest path matching your edits:
 
-- **JS / TS / UI only:** Use Metro Fast Refresh on the already-installed debug app — skip APK rebuild. If `doctor` shows Metro stopped, start `bun start`. If `reverse:8081=missing`, run `bun run android:dev deploy --no-build --serial <id>`.
+- **JS / TS / UI only:** Use Metro Fast Refresh on the already-installed debug app — skip APK rebuild. If `doctor` shows Metro stopped, start `bun start`. If `reverse:8081=missing`, run `adb -s <id> reverse tcp:8081 tcp:8081` (use `bun run android:dev deploy --no-build --serial <id>` only if you also want to reinstall an existing local APK).
 - **Kotlin / Android resources only:**
   ```powershell
   bun run android:dev deploy --serial <id>
@@ -69,11 +69,17 @@ Available flows: `library`, `recent`, `payees`, `qr-details`, `sharing`, `discov
    bun run test:maestro <flow ...> --device <serial> --compare
    ```
 3. Read the printed summary first. Skip unchanged images. On differences, inspect `build/maestro-screenshots/latest/contact-sheet.png` first, then individual PNGs or `latest/diff/` only if needed. Update baselines only after verifying intended visual changes.
+4. For UI states outside existing flows (e.g., dialogs, Editor help, transient/permission/picker modals), capture ad-hoc full-res PNGs under gitignored `build/<feature>-preview/` (or add/extend a Maestro flow if permanent regression coverage is needed).
 
 ### Interactive device testing
 
-- **Android Emulator:** Use T3 `device_list` -> `device_open` -> `agent-device` (and `device_close` before running Maestro so Android releases `UiAutomationService`).
+- **Android Emulator:** Prefer T3 `device_list` -> `device_open` -> `agent-device` when available (run `device_close` before Maestro so Android releases `UiAutomationService`). When T3 device tools are unavailable, use the `android` MCP (scrcpy) directly with the emulator serial (e.g., `serial: "emulator-5554"`).
 - **WSA (`127.0.0.1:58526`):** Only when explicitly requested. T3 `device_open` does not support WSA; target `127.0.0.1:58526` directly via `android` MCP (`serial: "127.0.0.1:58526"`).
+- **Reliable taps & transitions (when driving via `android` MCP):**
+  - Derive tap coordinates from `ui_find_element` or `ui_dump` bounds (native device pixels); MCP `screenshot` previews are downscaled and return inline base64 only.
+  - After tapping controls that open sheets or React Native `Modal` dialogs, wait for an expected element (poll `ui_find_element` or pause ~600ms) before dumping, tapping again, or screenshotting — scrcpy's frame settle does not cover JS-driven modal/sheet animations.
+
+For full-res PNG artifact capture (`build/<feature>-preview/`), resetting/seeding a synthetic multi-QR test library from `docs/qr-cases.json`, or recording motion clips and `ffmpeg` frame strips to check animation timing/easing, read [references/emulator-recipes.md](references/emulator-recipes.md).
 
 ### Feature checklist (permissions, scanner, pickers)
 
@@ -89,7 +95,7 @@ Available flows: `library`, `recent`, `payees`, `qr-details`, `sharing`, `discov
 ## 5. Completion gate
 
 1. `bun run verify --all` passes.
-2. For UI changes, `bun run test:maestro --device <serial> --compare` (or full capture) passes and you note which optional screens were captured.
+2. For UI changes, `bun run test:maestro --device <serial> --compare` (or full capture) passes for covered screens, and any changed states outside the existing flows (e.g., dialogs, Editor help, pickers, transient states) are verified with ad-hoc PNG captures in `build/<feature>-preview/` (or an updated Maestro flow). Note which screens were verified via Maestro vs ad-hoc captures.
 3. No personal contacts, media filenames, screenshots, or real QR payloads appear in replies. Never authorize bank payments.
 
 For WSA wake/focus recovery, DEX or CMake blockers, and physical-device notes, read [references/device-troubleshooting.md](references/device-troubleshooting.md).

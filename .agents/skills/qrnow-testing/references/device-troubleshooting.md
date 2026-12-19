@@ -20,7 +20,7 @@ Consult only when a specific blocker below occurs.
 
 - **Maestro `UiAutomationService ... already registered`:** Close the active T3 Device panel session (`device_close`) and rerun `bun run test:maestro ... --device <serial>`.
 - **Unresponsive emulator:** `bun run android:dev doctor` flags hung emulators as `unresponsive` within 3s instead of hanging. Pass `--serial <id>` / `--device <id>` to target the healthy device explicitly.
-- **Multi-QR flows (`payees`, `qr-details`, `sharing`):** Require an English synthetic test library containing a payee with multiple reusable test QRs (e.g., payloads from [docs/qr-cases.json](../../../../docs/qr-cases.json)).
+- **Multi-QR flows (`payees`, `qr-details`, `sharing`):** Require an English synthetic test library containing a payee with multiple reusable test QRs (see [emulator-recipes.md](emulator-recipes.md) for the reset and seeding recipe using [docs/qr-cases.json](../../../../docs/qr-cases.json)).
 
 ## Android Build & Cache Mechanics
 

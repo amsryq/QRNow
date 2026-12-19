@@ -9,6 +9,7 @@ import {
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
+import { EmptyState } from "../primitives/EmptyState";
 import {
   Button,
   IconButton,
@@ -343,10 +344,27 @@ export function RecentScans() {
   const messages = useMessages();
   const { state, sheets } = useApp();
 
+  if (!state.ready) {
+    return null;
+  }
+  if (!state.history.length) {
+    return (
+      <EmptyState
+        icon="History"
+        title={messages.sheets.recent.emptyTitle}
+        message={messages.sheets.recent.empty}
+        action={{
+          label: messages.sheets.recent.addQr,
+          icon: "Plus",
+          onPress: () => sheets.openSheet({ kind: "add" }),
+        }}
+      />
+    );
+  }
+
   return (
     <ScanList
       events={state.history}
-      lead={state.history.length ? undefined : messages.sheets.recent.empty}
       footer={
         <Button
           variant="primary"

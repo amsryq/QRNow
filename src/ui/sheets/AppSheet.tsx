@@ -88,7 +88,10 @@ function resolveSheetHeader(
       ).length;
       return {
         title: payeeDisplayName(payee),
-        subtitle: count > 1 ? messages.library.qrCount(count) : undefined,
+        subtitle: [
+          sheet.fromContacts && messages.sheets.payee.openedFromConnectedApp,
+          count > 1 && messages.library.qrCount(count),
+        ].filter(Boolean).join(" · ") || undefined,
       };
     }
     case "scanner":

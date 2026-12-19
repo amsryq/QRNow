@@ -80,7 +80,12 @@ export function useDirectorySearch(
   const [revision, setRevision] = useState(0);
   const request = useRef<AbortController | null>(null);
 
-  const states = useMemo(() => extractListingStates(results), [results]);
+  const states = useMemo(() => {
+    const available = extractListingStates(results);
+    return stateFilter && !available.includes(stateFilter)
+      ? [stateFilter, ...available]
+      : available;
+  }, [results, stateFilter]);
 
   const clearResults = useCallback(() => {
     request.current?.abort();

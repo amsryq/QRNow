@@ -53,6 +53,24 @@ type RootRoutes = {
 const Tabs = createBottomTabNavigator<TabRoutes>();
 const RootStack = createNativeStackNavigator<RootRoutes>();
 
+function noMatches(
+  copy: ReturnType<typeof useMessages>["library"],
+  search: SavedSearchState | DirectorySearchState,
+): LibraryScreenProps["emptyState"] {
+  const { filtered, query } = search;
+  return {
+    icon: "Search",
+    title: copy.noMatches,
+    message: filtered ? copy.tryFilters : copy.tryAgain,
+    action: filtered || query.trim()
+      ? {
+          label: filtered ? copy.clearFilters : copy.clearQuery,
+          onPress: filtered ? search.clearFilters : search.clearSearch,
+        }
+      : undefined,
+  };
+}
+
 function SavedTabScreen({
   saved,
   sharedHeader,
@@ -158,8 +176,10 @@ function SavedTabScreen({
           placeholder: messages.library.searchSavedPlaceholder,
           filtersLabel: messages.sheets.titles.filters,
           onQueryChange: saved.setQuery,
-          filtered: saved.filtered,
-          activeFilterLabel: messages.sheets.filters.groupLabel(saved.group),
+          clearFiltersLabel: messages.library.clearFilters,
+          activeFilterLabel: saved.filtered
+            ? messages.sheets.filters.groupLabel(saved.group)
+            : undefined,
           onOpenFilters: () => openSheet({ kind: "filters", scope: "saved" }),
           onClearFilters: saved.clearFilters,
         }}
@@ -169,7 +189,7 @@ function SavedTabScreen({
         }}
         list={{
           heading:
-            saved.query || saved.filtered
+            saved.query.trim() || saved.filtered
               ? messages.library.resultsHeading
               : messages.library.payeesHeading,
           items: presented.rows,
@@ -181,19 +201,20 @@ function SavedTabScreen({
           },
         }}
         emptyState={
-          presented.isEmpty
-            ? {
-                message: !presented.hasAnyItems
-                  ? messages.library.emptySaved
-                  : messages.library.noMatches,
-                clearLabel:
-                  saved.query || saved.filtered
-                    ? messages.library.clearSearch
-                    : undefined,
-                onClear:
-                  saved.query || saved.filtered ? saved.clearSearch : undefined,
-              }
-            : undefined
+          !library.ready || !presented.isEmpty
+            ? undefined
+            : presented.hasAnyItems || saved.query.trim() || saved.filtered
+              ? noMatches(messages.library, saved)
+              : {
+                  icon: "ScanLine",
+                  title: messages.library.emptySavedTitle,
+                  message: messages.library.emptySaved,
+                  action: {
+                    label: messages.library.addQr,
+                    icon: "Plus",
+                    onPress: () => openSheet({ kind: "add" }),
+                  },
+                }
         }
       />
       {deleteId && (
@@ -252,13 +273,13 @@ function DiscoverTabScreen({
         placeholder: messages.library.searchDiscoverPlaceholder,
         filtersLabel: messages.sheets.titles.filters,
         onQueryChange: discover.setQuery,
-        filtered: discover.filtered,
+        clearFiltersLabel: messages.library.clearFilters,
         activeFilterLabel: [
-          messages.sheets.filters.groupLabel(discover.group),
+          discover.group !== "All" && messages.sheets.filters.groupLabel(discover.group),
           discover.stateFilter,
         ]
           .filter(Boolean)
-          .join(", "),
+          .join(", ") || undefined,
         onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
         onClearFilters: discover.clearFilters,
         submitLabel: messages.library.searchButton,
@@ -268,26 +289,13 @@ function DiscoverTabScreen({
       }}
       list={{
         heading:
-          discover.query || discover.filtered
+          discover.query.trim() || discover.filtered
             ? messages.library.resultsHeading
             : messages.library.discoverHeading,
         items: rows,
-        showHeadingWhenEmpty: discover.searched,
       }}
       emptyState={
-        discoverEmpty
-          ? {
-              message: messages.library.noMatches,
-              clearLabel:
-                discover.query || discover.filtered
-                  ? messages.library.clearSearch
-                  : undefined,
-              onClear:
-                discover.query || discover.filtered
-                  ? discover.clearSearch
-                  : undefined,
-            }
-          : undefined
+        discoverEmpty ? noMatches(messages.library, discover) : undefined
       }
     />
   );

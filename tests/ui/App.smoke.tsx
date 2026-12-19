@@ -295,6 +295,64 @@ test.each([0, 1])(
   },
 );
 
+test("an empty library offers both import methods even after a blank query", async () => {
+  const { adapters } = createFakeAdapters();
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={adapters} />);
+  });
+  try {
+    const library = () =>
+      propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
+    await act(async () => library().search.onQueryChange("  "));
+    expect(library().emptyState?.title).toBe("No saved QRs yet");
+    await act(async () => library().emptyState?.action?.onPress());
+    const actions = screen.root.findByType(BottomSheet).findAllByType(Button);
+    expect(actions.map((node) => propsOf(node, Button).label)).toEqual(
+      expect.arrayContaining(["Scan QR", "Choose photo"]),
+    );
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
+test("clears the active filter without discarding the saved search", async () => {
+  const { adapters } = createFakeAdapters();
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={adapters} />);
+  });
+  try {
+    const library = () =>
+      propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
+    expect(library().emptyState?.title).toBe("No saved QRs yet");
+    await act(async () => {
+      library().search.onQueryChange("Ali");
+      library().search.onOpenFilters();
+    });
+    const favorite = screen.root.findAllByType(ListRow)
+      .find((node) => propsOf(node, ListRow).label === "Favorites");
+    if (!favorite) {
+      throw Error("Missing Favorites filter");
+    }
+    await act(async () => propsOf(favorite, ListRow).on());
+    expect(library().emptyState?.action?.label).toBe("Clear filters");
+    const chip = screen.root.findAllByType(Tap)
+      .find((node) => propsOf(node, Tap).testID === "clear-filters");
+    if (!chip) {
+      throw Error("Missing active filter");
+    }
+    expect(propsOf(chip, Tap).accessibilityLabel).toBe("Clear filters, Favorites");
+    await act(async () => propsOf(chip, Tap).on());
+    expect(library().search.activeFilterLabel).toBeUndefined();
+    expect(library().emptyState?.action?.label).toBe("Clear search");
+    await act(async () => library().emptyState?.action?.onPress());
+    expect(library().emptyState?.action?.label).toBe("Add QR");
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
 test("opens scan history and shows its empty state", async () => {
   const { adapters } = createFakeAdapters();
   let screen!: ReactTestRenderer;
@@ -316,7 +374,7 @@ test("opens scan history and shows its empty state", async () => {
         .some(
           (label) =>
             label.props.children ===
-            "No scans yet. Scanned codes and their status appear here.",
+            "No scans yet",
         ),
     ).toBe(true);
   } finally {
@@ -675,7 +733,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
   }
 });
 
-test("PayeeSheet renders header subtitle, connected badge, grouped QR rows, and edit action", async () => {
+test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", async () => {
   const maybankBody = cases[0].raw
     .slice(0, -4)
     .replace("0106000000", "0106588734");
@@ -707,7 +765,7 @@ test("PayeeSheet renders header subtitle, connected badge, grouped QR rows, and 
   try {
     const sheet = propsOf(screen.root.findByType(BottomSheet), BottomSheet);
     expect(sheet.title).toBe("Ali");
-    expect(sheet.subtitle).toBe("2 QRs");
+    expect(sheet.subtitle).toBe("From Contacts · 2 QRs");
 
     const payeeSheet = screen.root.findByType(PayeeSheet);
     const groups = payeeSheet.findAllByType(ListGroup);
@@ -716,7 +774,6 @@ test("PayeeSheet renders header subtitle, connected badge, grouped QR rows, and 
     const labels = payeeSheet
       .findAllByType(Label)
       .map((node) => propsOf(node, Label).children);
-    expect(labels).toContain("Opened from Connected Apps");
     expect(labels).toContain("Choose a QR code");
     expect(labels).toContain("Unknown");
     expect(labels.some((l) => String(l).includes("QR #"))).toBe(false);

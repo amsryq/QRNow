@@ -60,21 +60,6 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
 
   return (
     <>
-      {state.connectedPayeeId === payee.id && (
-        <View
-          style={{
-            alignSelf: "flex-start",
-            backgroundColor: c.selected,
-            borderRadius: 999,
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-          }}
-        >
-          <Label font="meta" color={c.blue} style={{ fontWeight: "600" }}>
-            {copy.openedFromConnectedApp}
-          </Label>
-        </View>
-      )}
       {entries.length > 0 ? (
         <>
           <Label font="meta" muted style={{ fontWeight: "700", marginLeft: 4 }}>

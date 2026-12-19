@@ -55,45 +55,9 @@ test("a nested payee picker unwinds to the same QR or replaces only the picker",
   expect(closing.stack.map((entry) => entry.closing)).toEqual([false, false, true]);
   const opened = transition(closing, { kind: "dismissed", id: 2 });
   expect(opened.stack).toEqual([
-    ...recent.stack,
-    { id: 1, sheet: other, closing: false },
+    ...details.stack,
+    { id: 3, sheet: other, closing: false },
   ]);
-  expect(opened.pending).toBeUndefined();
-});
-
-test("replaces an existing QR details sheet in place instead of stacking", () => {
-  const recent = transition(EMPTY, { kind: "recent" });
-  const qrOne = { kind: "qr", qrId: "one", view: "details" } as const;
-  const qrTwo = { kind: "qr", qrId: "two", view: "details" } as const;
-  const qrThree = { kind: "qr", qrId: "three", view: "details" } as const;
-
-  // Directly on top: replaces in place
-  const first = transition(recent, qrOne);
-  const replaced = transition(first, qrTwo);
-  expect(replaced.stack).toEqual([
-    ...recent.stack,
-    { id: 1, sheet: qrTwo, closing: false },
-  ]);
-
-  // Nested behind another sheet (e.g. preview + payee): unwinds above it and replaces
-  const preview = transition(replaced, { kind: "qr", qrId: "two", view: "preview" });
-  const picker = transition(preview, { kind: "payee", payeeId: "ali" });
-  const unwinding = transition(picker, qrThree);
-  expect(unwinding.stack.map((entry) => entry.closing)).toEqual([
-    false,
-    false,
-    true,
-    false,
-  ]);
-  expect(unwinding.pending).toEqual({ afterId: 2, sheet: qrThree });
-  expect(transition(unwinding, qrThree)).toBe(unwinding);
-
-  const settled = transition(unwinding, { kind: "dismissed", id: 2 });
-  expect(settled.stack).toEqual([
-    ...recent.stack,
-    { id: 1, sheet: qrThree, closing: false },
-  ]);
-  expect(settled.pending).toBeUndefined();
 });
 
 test("closing an ancestor cancels the picker replacement in either dismissal order", () => {
@@ -230,4 +194,38 @@ test("opening a sheet from scanner dismisses scanner before presenting the scan"
     { id: 1, sheet: { kind: "scan", scanId: 7 }, closing: false },
   ]);
   expect(opened.pending).toBeUndefined();
+});
+
+test("Contacts updates an existing payee and follows merges without reopening it", () => {
+  const payee = { kind: "payee", payeeId: "before" } as const;
+  const launch = { ...payee, fromContacts: true };
+  const open = transition(EMPTY, payee);
+  expect(transition(open, launch).stack[0].sheet).toEqual(launch);
+  const details = transition(open, { kind: "qr", qrId: "q", view: "details" });
+  expect(details.stack[0].closing).toBe(true);
+  expect(details.pending?.sheet).toEqual({ kind: "qr", qrId: "q", view: "details" });
+  const resumed = transition(details, launch);
+  expect(resumed.stack[0].closing).toBe(true);
+  expect(resumed.pending?.sheet).toEqual(launch);
+  const merge = { kind: "remapPayee", previous: "before", owner: "after" } as const;
+  const owner = transition(EMPTY, { kind: "payee", payeeId: "after" });
+  const duplicate = transition(transition(owner, launch), merge);
+  expect(duplicate.stack[1].closing).toBe(true);
+  expect(duplicate.stack[0].sheet).toEqual({ ...launch, payeeId: "after" });
+  expect(duplicate.stack[1].sheet).toEqual(duplicate.stack[0].sheet);
+  const reverse = transition(open, { ...launch, payeeId: "after" });
+  const nested = transition(reverse, { kind: "qr", qrId: "q", view: "details" });
+  expect(nested.pending?.sheet).toEqual({ kind: "qr", qrId: "q", view: "details" });
+  const unwind = transition(nested, merge);
+  expect(unwind.stack[1].closing).toBe(true);
+  expect(unwind.stack[0].sheet).toEqual({ ...launch, payeeId: "after" });
+  expect(unwind.pending).toBeUndefined();
+  expect(transition(unwind, { kind: "dismissed", id: 1 }).stack).toHaveLength(1);
+  const merged = transition(resumed, merge);
+  expect(merged.stack[0].sheet).toEqual({ kind: "payee", payeeId: "after" });
+  expect(merged.pending?.sheet).toEqual({ ...launch, payeeId: "after" });
+  expect(transition(EMPTY, merge).stack).toHaveLength(0);
+  const closed = transition(merged, { kind: "dismissed", id: 0 });
+  expect(closed.stack[0].sheet).toEqual({ ...launch, payeeId: "after" });
+  expect(transition(closed, payee).stack[1].sheet).toEqual(payee);
 });

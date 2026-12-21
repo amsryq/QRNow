@@ -1,0 +1,56 @@
+<div align="center">
+	<br />
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="src/assets/ui/WordmarkDark.svg">
+		<img width="300" alt="QRNow" src="src/assets/ui/Wordmark.svg" />
+	</picture>
+	<br />
+	<p align="center">An Android app for saving, organizing, and sharing DuitNow QR codes.</p>
+
+[![Code Size](https://img.shields.io/github/languages/code-size/amsryq/QRNow?color=blue)](https://github.com/amsryq/QRNow)
+
+</div>
+
+---
+
+**QRNow** keeps the DuitNow QR codes you use regularly in one place.
+
+Save a friend's QR code once and find it by name the next time you need to pay them, without scrolling through old chats or screenshots.
+
+## Features
+
+- **Scan & Import**\
+  Scan a DuitNow QR code with your camera or pick a screenshot from your gallery.
+
+- **Saved QRs**\
+  Organize QR codes by payee, link payees to your contacts, and mark favorites for quick access.
+
+- **Share QR**\
+  Share a saved QR code as an image without having to keep the original screenshot.
+
+- **Bank & E-Wallet Apps**\
+  Open your preferred app and pick the temporary QR image from its gallery scanner on Android 10 or later.
+
+- **Charity**\
+  Browse listings from [sedekah.je](https://sedekah.je), bookmark them for later, or share a listing with others.
+
+- **Local Storage**\
+  Keep your saved QR codes in an encrypted database on your device.
+
+## Getting Started
+
+You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Android SDK 37, NDK 29.0.14206865, and CMake 3.22.1.
+
+1. Install dependencies with `bun install --frozen-lockfile`.
+2. Start an Android emulator or connect a device with USB debugging enabled.
+3. Start Metro with `bun start`.
+4. In another terminal, run `bun run android:dev deploy --launch` to build, install, and open QRNow.
+
+## Development
+
+- `bun run android:dev doctor` checks your Android development setup.
+- `bun run android:dev build` builds the debug APK.
+- `bun run verify` runs lint, type checks, unit tests, and UI smoke tests. It also runs Android unit tests when Android files change.
+- `bun run verify --all` runs all JavaScript and Android checks.
+
+See the [Android testing guide](./docs/05_phase_1.md) for Maestro setup and screenshot comparisons.

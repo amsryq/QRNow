@@ -222,6 +222,7 @@ export function Button({
             borderBottomEndRadius: 10,
           }),
           ...(segment === "end" && {
+            paddingEnd: 4,
             borderTopStartRadius: 10,
             borderBottomStartRadius: 10,
           }),

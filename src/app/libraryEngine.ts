@@ -87,11 +87,18 @@ export function createLibraryEngine(
     }
   }
 
-  async function launchPaymentApp(bankId: BankId, raw: string) {
+  async function launchPaymentApp(
+    bankId: BankId,
+    raw: string,
+    qrNameOverride?: string,
+  ) {
     await discardHandoffCopy();
     launchingBank = true;
     try {
-      return await adapters.qrMedia.openBankApp(bankId, raw);
+      const checked = eligibility(raw);
+      const qrName = qrNameOverride?.trim() ||
+        ("qrName" in checked ? checked.qrName.trim() : "");
+      return await adapters.qrMedia.openBankApp(bankId, raw, qrName);
     } finally {
       launchingBank = false;
     }
@@ -589,7 +596,8 @@ export function createLibraryEngine(
           await refresh(repo);
         }
         const raw = stored?.payload ?? target.payload;
-        const outcome = await handoff(raw, (exact) => launchPaymentApp(bankId, exact));
+        const outcome = await handoff(raw, (exact) =>
+          launchPaymentApp(bankId, exact, stored?.qrNameOverride));
         emitNotice({ kind: "handoff", outcome });
         return outcome;
       }),

@@ -190,12 +190,12 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
         ).map((bank) => bank.id);
       },
 
-      openBankApp: async (bankId, raw) => {
+      openBankApp: async (bankId, raw, qrName) => {
         const name = BANK_OPTIONS.find((bank) => bank.id === bankId)?.androidPackage;
         if (!name) {
           return "unavailable";
         }
-        const result = await tools.openBank(name, raw);
+        const result = await tools.openBank(name, raw, qrName);
         return BANK_HANDOFF_RESULTS.get(result) ?? "unavailable";
       },
 

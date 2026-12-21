@@ -104,6 +104,7 @@ export type QrMediaPort = {
   readonly openBankApp: (
     bankId: BankId,
     raw: string,
+    qrName: string,
   ) => Promise<BankHandoffResult>;
   readonly removeTempHandoffCopy: () => Promise<boolean>;
 };

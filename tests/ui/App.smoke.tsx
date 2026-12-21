@@ -523,7 +523,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       await act(async () => {
         options[0]?.onPress?.();
       });
-      expect(adapters.qrMedia.openBankApp).toHaveBeenCalledWith("cimb", raw);
+      expect(adapters.qrMedia.openBankApp).toHaveBeenCalledWith("cimb", raw, "TEST ONLY");
       const empty = propsOf(screen.root.findByType(IconStrip), IconStrip);
       expect(empty.options).toHaveLength(BANK_OPTIONS.length);
       expect(empty.options).toContainEqual(expect.objectContaining({ id: "tng", enabled: false }));
@@ -1266,7 +1266,7 @@ test.each([
     expect(open.label).toBe(`Open ${label}`);
     expect(adapters.qrMedia.openBankApp).not.toHaveBeenCalled();
     await act(async () => open.on());
-    expect(adapters.qrMedia.openBankApp).toHaveBeenCalledWith(wallet, raw);
+    expect(adapters.qrMedia.openBankApp).toHaveBeenCalledWith(wallet, raw, "");
     expect(walletButtons()).toHaveLength(0);
     expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
     expect(screen.root.findAllByType(Preview)).toHaveLength(0);

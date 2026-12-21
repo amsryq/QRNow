@@ -56,12 +56,12 @@ class QRToolsModuleTest {
   @Test fun openBankRequiresActivityAndRejectsUnknownOrAbsentPackagesBeforeEncoding() {
     val context = BridgeReactContext(RuntimeEnvironment.getApplication())
     val module = QRToolsModule(context)
-    assertEquals("unavailable", awaitPromise { module.openBank("com.cimb.cimbocto", "", it) })
+    assertEquals("unavailable", awaitPromise { module.openBank("com.cimb.cimbocto", "", "", it) })
     val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
     try {
       context.onHostResume(activity.get())
-      assertEquals("missing", awaitPromise { module.openBank("other.app", "", it) })
-      assertEquals("missing", awaitPromise { module.openBank("com.cimb.cimbocto", "", it) })
+      assertEquals("missing", awaitPromise { module.openBank("other.app", "", "", it) })
+      assertEquals("missing", awaitPromise { module.openBank("com.cimb.cimbocto", "", "", it) })
     } finally {
       context.onHostPause()
       activity.pause().stop().destroy()

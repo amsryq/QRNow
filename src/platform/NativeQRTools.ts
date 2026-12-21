@@ -21,7 +21,7 @@ export interface Spec extends TurboModule {
   exportImage(id: string, tag: number, share: boolean): Promise<boolean>;
   releaseImage(id: string): void;
   availableBankPackages(): Promise<Array<string>>;
-  openBank(packageName: string, raw: string): Promise<string>;
+  openBank(packageName: string, raw: string, qrName: string): Promise<string>;
   removeCopy(): Promise<boolean>;
 }
 

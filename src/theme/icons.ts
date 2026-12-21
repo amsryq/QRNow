@@ -1,3 +1,4 @@
+import EllipsisVertical from "../assets/ui/EllipsisVertical.svg";
 import History from "../assets/ui/History.svg";
 import Settings from "../assets/ui/Settings.svg";
 import Sun from "../assets/ui/Sun.svg";
@@ -35,6 +36,7 @@ export const icons = {
   SlidersHorizontal,
   Star,
   ChevronRight,
+  EllipsisVertical,
   ArrowDownUp,
   Bookmark,
   Compass,

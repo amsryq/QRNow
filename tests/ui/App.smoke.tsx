@@ -355,15 +355,25 @@ test.each([0, 1])(
       const labels = stashes
         .findAllByType(Label)
         .map((node) => propsOf(node, Label).children);
-      expect(
-        stashes
-          .findAllByType(Button)
-          .filter((node) => propsOf(node, Button).label === "Save to library"),
-      ).toHaveLength(2);
+      expect(labels.filter((label) => label === "Save")).toHaveLength(2);
       expect(labels).not.toContain("Saved");
       expect(labels).not.toContain("Dismissed");
       expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
-      expect(labels).toContain("Maybe later");
+      expect(labels).not.toContain("Maybe later");
+      const overflow = stashes
+        .findAllByType(Button)
+        .find((node) => propsOf(node, Button).icon === "EllipsisVertical");
+      if (!overflow) {
+        throw new Error("Missing scan actions");
+      }
+      await act(async () => {
+        propsOf(overflow, Button).on();
+      });
+      expect(
+        stashes
+          .findAllByType(Button)
+          .filter((node) => propsOf(node, Button).label === "Dismiss"),
+      ).toHaveLength(1);
     } finally {
       await act(async () => screen.unmount());
     }

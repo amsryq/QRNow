@@ -58,11 +58,11 @@ function HistoryRow({
     messages.sheets.recent.unknown;
 
   const pending = event.status === "UNHANDLED";
-  const showActions = pending && (stashed || expanded);
+  const showActions = pending && expanded && !stashed;
   return (
     <View
       style={{
-        paddingHorizontal: 12,
+        paddingHorizontal: stashed ? 0 : 12,
         backgroundColor: showActions ? colors.surface : colors.paper,
         borderRadius: showActions ? 16 : 0,
         borderBottomWidth: showActions ? 0 : StyleSheet.hairlineWidth,
@@ -96,8 +96,8 @@ function HistoryRow({
             ) : providerInfo ? (
               <ProviderWordmark
                 provider={providerInfo}
-                height={22}
-                maxWidth={164}
+                height={stashed ? 20 : 22}
+                maxWidth={stashed ? 152 : 164}
               />
             ) : (
               <Label font={stashed ? "name" : "item"}>
@@ -105,12 +105,42 @@ function HistoryRow({
               </Label>
             )}
             <Label muted font="meta">
-              {[messages.format.timestamp(event.timestamp), !pending && status]
+              {[
+                messages.format.timestamp(event.timestamp, stashed),
+                !pending && status,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </Label>
           </View>
         </Tap>
+        {stashed && eligible && (
+          <Tap
+            on={onSave}
+            accessibilityRole="button"
+            accessibilityLabel={
+              messages.sheets.recent.save + " · " + actionLabelTitle
+            }
+            style={{
+              minWidth: 48,
+              minHeight: 48,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Label font="item" color={colors.blue}>
+              {messages.sheets.stashes.save}
+            </Label>
+          </Tap>
+        )}
+        {stashed && (
+          <IconButton
+            icon="EllipsisVertical"
+            label={messages.sheets.recent.actions + " · " + actionLabelTitle}
+            expanded={expanded}
+            on={onToggle}
+          />
+        )}
         {!stashed && pending && (
           <View
             style={{ transform: [{ rotate: expanded ? "-90deg" : "90deg" }] }}
@@ -124,6 +154,15 @@ function HistoryRow({
           </View>
         )}
       </View>
+      {stashed && expanded && (
+        <View style={{ alignItems: "flex-end" }}>
+          <Button
+            variant="ghost"
+            label={messages.sheets.recent.dismiss}
+            on={onDismiss}
+          />
+        </View>
+      )}
       {showActions && (
         <View style={{ ...row, flexWrap: "wrap", paddingBottom: 12 }}>
           {eligible && (
@@ -183,7 +222,7 @@ function ScanList({
   readonly stashed?: boolean;
   readonly lead?: string;
   readonly hasMore?: boolean;
-  readonly footer: ReactNode;
+  readonly footer?: ReactNode;
 }) {
   const messages = useMessages();
   const { state, engine, sheets } = useApp();
@@ -191,7 +230,7 @@ function ScanList({
   const [reviewOnly, setReviewOnly] = useState(false);
   const pending = events.filter((event) => event.status === "UNHANDLED");
   const [expandedId, setExpandedId] = useState<number | undefined>(
-    pending[0]?.id,
+    stashed ? undefined : pending[0]?.id,
   );
   const visible = reviewOnly ? pending : events;
   const {
@@ -204,7 +243,7 @@ function ScanList({
     <>
       {lead && <Label muted>{lead}</Label>}
       {events.length > 0 && (
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: stashed ? 0 : 4 }}>
           {!stashed && (
             <View
               style={{
@@ -307,7 +346,7 @@ function ScanList({
 export function Stashes() {
   const messages = useMessages();
   const copy = messages.sheets.stashes;
-  const { state, sheets } = useApp();
+  const { state } = useApp();
   const pending = [
     ...new Map(
       state.history
@@ -320,22 +359,8 @@ export function Stashes() {
     <ScanList
       stashed
       events={pending}
-      lead={pending.length ? copy.subtitle : copy.done}
+      lead={pending.length ? undefined : copy.done}
       hasMore={pending.length < state.unhandledScanCount}
-      footer={
-        <Tap
-          on={sheets.close}
-          style={{
-            minHeight: 48,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingHorizontal: 16,
-            paddingVertical: 12,
-          }}
-        >
-          <Label muted>{pending.length ? copy.later : copy.close}</Label>
-        </Tap>
-      }
     />
   );
 }

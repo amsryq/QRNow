@@ -41,6 +41,7 @@ export function AppProvider({
   const selection =
     sheet.kind === "qr"
       ? sheet.qrId
+      : sheet.kind === "listing" ? sheet.listing.id
       : sheet.kind === "scan"
         ? sheet.scanId
         : undefined;

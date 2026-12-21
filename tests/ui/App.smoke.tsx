@@ -7,6 +7,7 @@ import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
 import cases from "../../docs/qr-cases.json";
 import { App } from "../../src/App";
+import { parseInstitutionsResponse } from "../../src/platform/directoryResponse";
 import { BANK_OPTIONS } from "../../src/domain/banks";
 import { crc16 } from "../../src/domain/duitnow";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
@@ -150,11 +151,12 @@ function createFakeAdapters(options?: {
       consumeLaunchPayeeId: jest.fn(async () => launchPayeeId),
     },
     directory: {
-      search: jest.fn(async () => []),
+      resolve: async () => null, search: async () => ({items: [], hasMore: false}),
     },
     system: {
       isMalay: () => false,
       setMalay: () => {},
+      shareListing: jest.fn(async () => undefined),
       openListingUrl: jest.fn(async () => undefined),
       setColorScheme: jest.fn(),
       onForeground: (listener) => {
@@ -1079,6 +1081,196 @@ test("interrupted dialog exit delivers one explicit choice", async () => {
     expect(onCancel).not.toHaveBeenCalled();
   } finally {
     timing.mockRestore();
+    await act(async () => screen.unmount());
+  }
+});
+
+test("Charity browses on request and opens the same QR in compact and full previews", async () => {
+  const { adapters } = createFakeAdapters();
+  const items = parseInstitutionsResponse({
+    institutions: [
+      {
+        id: 1,
+        name: "Masjid Damai",
+        category: "masjid",
+        slug: "damai",
+        city: "Klang",
+        state: "Selangor",
+      },
+    ],
+  });
+  const raw = cases.find(
+    (item) => item.id === "merchant-embedded-crc-marker",
+  )?.raw;
+  if (!raw) {
+    throw Error("Missing merchant fixture");
+  }
+  const search = jest.fn(async () => ({ items, hasMore: false }));
+  const resolve = jest.fn(async () => raw);
+  const app = { ...adapters, directory: { search, resolve } };
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={app} />);
+  });
+  try {
+    const dock = propsOf(
+      screen.root.findByType(MaterialControl),
+      MaterialControl,
+    );
+    expect(dock.model).toMatchObject({ discover: "Charity" });
+    await act(async () =>
+      dock.onAction({ nativeEvent: { action: "discover", key: "" } }),
+    );
+    const charity = () => {
+      const tab = screen.root.findAllByType(LibraryScreen).at(-1);
+      if (!tab) {
+        throw Error("Missing Charity tab");
+      }
+      return propsOf(tab, LibraryScreen);
+    };
+    expect(charity().search.submitLabel).toBe("Browse all");
+    expect(search).not.toHaveBeenCalled();
+    await act(async () => charity().search.onSubmit?.());
+    expect(charity().list.items[0].subtitle).toBe("Klang, Selangor");
+    await act(async () => charity().list.items[0].onPress());
+    expect(resolve).toHaveBeenCalledTimes(1);
+    const compact = propsOf(screen.root.findByType(Preview), Preview);
+    expect(compact.raw).toBe(raw);
+    expect(screen.root.findAllByType(IconStrip)).toHaveLength(1);
+    await act(async () => compact.onExpand?.());
+    const expanded = screen.root.findAllByType(Preview).at(-1);
+    if (!expanded) {
+      throw Error("Expected an expanded QR");
+    }
+    expect(propsOf(expanded, Preview)).toMatchObject({
+      full: true,
+      raw,
+      allowExport: false,
+    });
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
+test("Charity retries, appends unique results and shares only the link after a change", async () => {
+  const { adapters } = createFakeAdapters();
+  const items = parseInstitutionsResponse({
+    institutions: [
+      { id: 1, name: "Masjid Damai", category: "masjid", slug: "damai" },
+      { id: 2, name: "Surau Aman", category: "surau", slug: "aman" },
+    ],
+  });
+  const search = jest
+    .fn()
+    .mockRejectedValueOnce(Error("offline"))
+    .mockResolvedValueOnce({ items: items.slice(0, 1), hasMore: true })
+    .mockResolvedValueOnce({ items, hasMore: false });
+  const directory: AppAdapters["directory"] = {
+    search,
+    resolve: async () => ({ changed: true }),
+  };
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={{ ...adapters, directory }} />);
+  });
+  try {
+    const dock = propsOf(
+      screen.root.findByType(MaterialControl),
+      MaterialControl,
+    );
+    await act(async () =>
+      dock.onAction({ nativeEvent: { action: "discover", key: "" } }),
+    );
+    const charity = () => {
+      const tab = screen.root.findAllByType(LibraryScreen).at(-1);
+      if (!tab) {
+        throw Error("Missing Charity tab");
+      }
+      return propsOf(tab, LibraryScreen);
+    };
+    await act(async () => charity().search.onSubmit?.());
+    expect(charity().search.submitLabel).toBe("Try again");
+    await act(async () => charity().search.onSubmit?.());
+    await act(async () => charity().list.more?.onPress());
+    expect(search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2 }),
+      expect.anything(),
+      undefined,
+    );
+    expect(charity().list.items.map((item) => item.key)).toEqual([
+      "listing-1",
+      "listing-2",
+    ]);
+    expect(charity().list.more).toBeUndefined();
+    await act(async () => charity().list.items[1].onPress());
+    expect(screen.root.findAllByType(Preview)).toHaveLength(0);
+    expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
+    const share = screen.root
+      .findAllByType(ListRow)
+      .find((row) => propsOf(row, ListRow).label === "Share listing");
+    if (!share) {
+      throw Error("Missing share action");
+    }
+    await act(async () => propsOf(share, ListRow).on());
+    expect(adapters.system.shareListing).toHaveBeenCalledWith(items[1].url);
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});
+
+test.each([
+  ["tng", "Touch ’n Go eWallet", "https://qr.tngdigital.com.my/m/1234567890"],
+  ["boost", "Boost", "a".repeat(43) + "="],
+] as const)("Charity offers only the installed %s wallet for its code", async (wallet, label, raw) => {
+  const { adapters: base, triggerForeground } = createFakeAdapters();
+  let installed = false;
+  const adapters: AppAdapters = {
+    ...base,
+    qrMedia: {
+      ...base.qrMedia,
+      availableBanks: async () => installed ? ["tng", "boost"] : ["boostbank"],
+    },
+  };
+  const items = parseInstitutionsResponse({
+    institutions: [{ id: 1, name: "Masjid Damai", category: "masjid", slug: "damai" }],
+  });
+  const directory = {
+    search: async () => ({ items, hasMore: false }),
+    resolve: async () => raw,
+  };
+  let screen!: ReactTestRenderer;
+  await act(async () => {
+    screen = create(<App adapters={{ ...adapters, directory }} />);
+  });
+  try {
+    const dock = propsOf(screen.root.findByType(MaterialControl), MaterialControl);
+    await act(async () => dock.onAction({ nativeEvent: { action: "discover", key: "" } }));
+    const charity = () => {
+      const tab = screen.root.findAllByType(LibraryScreen).at(-1);
+      if (!tab) { throw Error("Missing Charity tab"); }
+      return propsOf(tab, LibraryScreen);
+    };
+    await act(async () => charity().search.onSubmit?.());
+    await act(async () => charity().list.items[0].onPress());
+    await act(async () => { await new Promise<void>(resolve => { setTimeout(resolve, 0); }); });
+    expect(adapters.qrMedia.renderQr).toHaveBeenCalledWith(raw);
+    expect(screen.root.findAllByProps({ accessibilityLabel: label }).length).toBeGreaterThan(0);
+    const walletButtons = () => screen.root.findAllByType(Button).filter(
+      node => propsOf(node, Button).label === "Open Boost" || propsOf(node, Button).label === "Open Touch ’n Go eWallet",
+    );
+    expect(walletButtons()).toHaveLength(0);
+    installed = true;
+    await act(async () => triggerForeground());
+    expect(walletButtons()).toHaveLength(1);
+    const open = propsOf(walletButtons()[0], Button);
+    expect(open.label).toBe(`Open ${label}`);
+    expect(adapters.qrMedia.openBankApp).not.toHaveBeenCalled();
+    await act(async () => open.on());
+    expect(adapters.qrMedia.openBankApp).toHaveBeenCalledWith(wallet, raw);
+    expect(walletButtons()).toHaveLength(0);
+    expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
+    expect(screen.root.findAllByType(Preview)).toHaveLength(0);
+  } finally {
     await act(async () => screen.unmount());
   }
 });

@@ -27,6 +27,8 @@ import { LocalizationProvider, useMessages } from "./theme/Localization";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { darkTheme, lightTheme } from "./theme/tokens";
 import {
+  entryInitials,
+  listingLocation,
   presentDirectoryListingRow,
   presentSavedLibrary,
 } from "./ui/presenters/libraryView";
@@ -234,30 +236,26 @@ function DiscoverTabScreen({
 }) {
   const messages = useMessages();
   const {
-    engine,
     sheets: { openSheet },
   } = useApp();
-  const discoverEmpty = !discover.items.length && discover.searched;
+  const copy = messages.library;
   const rows = useMemo(
     () =>
       discover.items.map((listing) => ({
         ...presentDirectoryListingRow(listing, (selected) =>
           openSheet({ kind: "listing", listing: selected }),
         ),
-        actions: [
-          {
-            label: messages.sheets.titles.listing,
-            onPress: () => openSheet({ kind: "listing", listing }),
-          },
-          {
-            label: messages.sheets.entry.openListing,
-            onPress: () => {
-              void engine.openListingUrl(listing.url);
-            },
-          },
-        ],
+        avatarText: entryInitials(listing.name),
+        distance: listing.distanceKm === undefined ? undefined :
+          listing.distanceKm < 0.1 ? "<0.1 km" : `${listing.distanceKm.toFixed(1)} km`,
+        subtitle: [
+          listingLocation(listing),
+          listing.sourceOnly && messages.library.sourceOnly,
+        ]
+          .filter(Boolean)
+          .join(" · "),
       })),
-    [discover.items, openSheet, engine, messages],
+    [discover.items, openSheet, messages],
   );
 
   return (
@@ -266,37 +264,91 @@ function DiscoverTabScreen({
       scrollKey={discover.revision}
       bottomPadding={104}
       headerActions={sharedHeader}
-      banner={{
-        title: messages.library.discoverTitle,
-        subtitle: messages.library.discoverNotice,
-      }}
+      banner={
+        rows.length
+          ? undefined
+          : {
+              title: messages.library.discoverTitle,
+              subtitle: messages.library.discoverNotice,
+            }
+      }
       search={{
         placeholder: messages.library.searchDiscoverPlaceholder,
         filtersLabel: messages.sheets.titles.filters,
         onQueryChange: discover.setQuery,
         clearFiltersLabel: messages.library.clearFilters,
-        activeFilterLabel: [
-          discover.group !== "All" && messages.sheets.filters.groupLabel(discover.group),
-          discover.stateFilter,
-        ]
-          .filter(Boolean)
-          .join(", ") || undefined,
+        activeFilterLabel:
+          [
+            discover.group !== "All" &&
+              messages.sheets.filters.groupLabel(discover.group),
+            discover.stateFilter,
+          ]
+            .filter(Boolean)
+            .join(", ") || undefined,
         onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
         onClearFilters: discover.clearFilters,
-        submitLabel: messages.library.searchButton,
+        nearby: !discover.loading && discover.findNearby ? {
+          label: copy.nearby,
+          onPress: () => { Keyboard.dismiss(); void discover.findNearby?.(); },
+        } : undefined,
+        submitLabel: rows.length
+          ? undefined
+          : discover.loading
+            ? copy.searching
+            : discover.failed
+              ? messages.sheets.pickers.retry
+              : discover.query.trim() || discover.filtered
+                ? copy.searchButton
+                : copy.browse,
         onSubmit: () => {
-          void discover.lookup();
+          Keyboard.dismiss();
+          if (discover.failed && discover.nearby) { void discover.findNearby?.(); }
+          else { void discover.lookup(); }
         },
       }}
       list={{
-        heading:
-          discover.query.trim() || discover.filtered
-            ? messages.library.resultsHeading
-            : messages.library.discoverHeading,
+        heading: discover.nearby ? copy.nearest : copy.discoverTitle,
+        toggle: discover.findNearby ? {
+          label: discover.nearby ? copy.browse : copy.nearby,
+          onPress: () => {
+            if (discover.nearby) { void discover.lookup(); }
+            else { void discover.findNearby?.(); }
+          },
+        } : undefined,
         items: rows,
+        directory: true,
+        loading: discover.loading,
+        more: discover.loadMore
+          ? {
+              label: discover.failed
+                ? messages.sheets.pickers.retry
+                : copy.more,
+              onPress: () => {
+                void discover.loadMore?.();
+              },
+            }
+          : undefined,
       }}
       emptyState={
-        discoverEmpty ? noMatches(messages.library, discover) : undefined
+        discover.loading
+          ? undefined
+          : discover.locationFailed ? {
+              icon: "Compass",
+              title: copy.locationFailed,
+              message: copy.locationHelp,
+            } : discover.failed
+            ? {
+                icon: "Search",
+                title: messages.app.directoryUnavailable,
+                message: copy.connectionHint,
+              }
+            : discover.searched
+              ? noMatches(copy, discover)
+              : {
+                  icon: "Search",
+                  title: copy.discoverHeading,
+                  message: copy.browseHint,
+                }
       }
     />
   );
@@ -501,6 +553,7 @@ function AppWorkspace({
                   group: discover.group,
                   groups: messages.sheets.filters.discoverGroups,
                   setGroup: discover.setGroup,
+                  onApply: () => { void discover.lookup(); },
                   category: discover.stateFilter,
                   categories: discover.states,
                   setCategory: discover.setStateFilter,
@@ -537,6 +590,7 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
     adapters.directory,
     tell,
     messages.app.directoryUnavailable,
+    messages.sheets.entry.rateLimit,
   );
 
   const { clearSearch } = saved;

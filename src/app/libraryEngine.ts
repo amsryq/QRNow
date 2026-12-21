@@ -1,7 +1,7 @@
 import type { BankId } from "../domain/banks";
 import { eligibility, handoff } from "../domain/duitnow";
 import type { HandoffOutcome } from "../domain/duitnow";
-import { findSavedItemById, findSavedQrByPayload } from "../domain/library";
+import { donationQr, findSavedItemById, findSavedQrByPayload } from "../domain/library";
 import { buildConnectedAppLinks, createId, createPayee } from "../domain/model";
 import type {
   BookmarkedListing,
@@ -84,6 +84,16 @@ export function createLibraryEngine(
     // Never queue a removal behind publication while native launch is in flight.
     if (!launchingBank) {
       await adapters.qrMedia.removeTempHandoffCopy().catch(() => false);
+    }
+  }
+
+  async function launchPaymentApp(bankId: BankId, raw: string) {
+    await discardHandoffCopy();
+    launchingBank = true;
+    try {
+      return await adapters.qrMedia.openBankApp(bankId, raw);
+    } finally {
+      launchingBank = false;
     }
   }
 
@@ -288,6 +298,8 @@ export function createLibraryEngine(
   }
 
   return {
+    shareListing: adapters.system.shareListing,
+    resolveListing: adapters.directory.resolve,
     getState: () => state,
 
     subscribe: (listener: () => void) => {
@@ -480,7 +492,6 @@ export function createLibraryEngine(
       runExclusive(async (repo) => {
         const saved = await repo.saveBookmark(listing);
         await refresh(repo);
-        emitEvent({ type: "itemAdded" });
         emitNotice({ kind: "saved" });
         return saved;
       }),
@@ -554,6 +565,16 @@ export function createLibraryEngine(
       };
     },
     discardHandoffCopy,
+    openDonationWallet: (payload: string): Promise<HandoffOutcome | null> =>
+      runExclusive(async () => {
+        const code = donationQr(payload);
+        if (code?.verdict !== "scan" || !code.wallet || code.raw !== payload) {
+          return "blocked";
+        }
+        const outcome = await launchPaymentApp(code.wallet, code.raw);
+        emitNotice({ kind: "handoff", outcome });
+        return outcome;
+      }),
     handoffToBank: (
       target: { readonly qrId?: string; readonly payload: string },
       bankId: BankId,
@@ -568,15 +589,7 @@ export function createLibraryEngine(
           await refresh(repo);
         }
         const raw = stored?.payload ?? target.payload;
-        const outcome = await handoff(raw, async (exact) => {
-          await discardHandoffCopy();
-          launchingBank = true;
-          try {
-            return await adapters.qrMedia.openBankApp(bankId, exact);
-          } finally {
-            launchingBank = false;
-          }
-        });
+        const outcome = await handoff(raw, (exact) => launchPaymentApp(bankId, exact));
         emitNotice({ kind: "handoff", outcome });
         return outcome;
       }),
@@ -648,6 +661,10 @@ export function createLibraryEngine(
       }
     },
 
+    renderDonationQr: async (raw: string): Promise<RenderedQr | null> => {
+      const code = donationQr(raw);
+      return code ? adapters.qrMedia.renderQr(code.raw) : null;
+    },
     renderQr: async (raw: string): Promise<RenderedQr | null> => {
       if (eligibility(raw).verdict !== "eligible") {
         return null;

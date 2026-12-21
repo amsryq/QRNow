@@ -1,6 +1,6 @@
 import { findProviderById } from "./banks";
 import type { Provider, ProviderId } from "./banks";
-import { eligibility } from "./duitnow";
+import { eligibility, inspect } from "./duitnow";
 import type { RecognizedQr } from "./duitnow";
 import { payeeDisplayName } from "./model";
 import type {
@@ -111,6 +111,51 @@ export function matchesSavedItem(
   }
   const text = parts.filter(Boolean).join(" ").toLowerCase();
   return words.every((word) => text.includes(word));
+}
+
+export type ScanOnlyQr = {
+  readonly verdict: "scan";
+  readonly wallet?: "boost" | "tng";
+  readonly raw: string;
+  readonly provider: string;
+  readonly category?: string;
+  readonly amountSen?: number | null;
+  readonly dynamic?: boolean;
+};
+
+function scanOnlyProvider(raw: string) {
+  if (/^https:\/\/qr\.tngdigital\.com\.my\/[a-zA-Z]\/\d+$/.test(raw)) {
+    return { provider: "Touch ’n Go eWallet", wallet: "tng" } as const;
+  }
+  if (/^https:\/\/toyyibpay\.com\/[A-Za-z0-9_-]+$/.test(raw)) {
+    return { provider: "ToyyibPay" } as const;
+  }
+  if (/^(?:[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{64})$/.test(raw)) {
+    return { provider: "Boost", wallet: "boost" } as const;
+  }
+  return null;
+}
+
+// Only the private-library eligible subset can be handed to a bank.
+// Wallet-specific codes can open only their corresponding wallet.
+export function donationQr(payload: string): RecognizedQr | ScanOnlyQr | null {
+  const raw = payload.trim();
+  if (!raw || raw.length > 2048) { return null; }
+  const code = eligibility(raw);
+  if (code.verdict === "eligible" || code.verdict === "fixed" || code.verdict === "dynamic") {
+    return code;
+  }
+  const provider = scanOnlyProvider(raw);
+  if (provider) { return { verdict: "scan", raw, ...provider }; }
+  if (code.verdict === "unsupported") {
+    const info = inspect(raw);
+    if (info.fields && info.fields.get("26.00")?.value === "A0000006150001" &&
+        info.fields.get("53")?.value === "458" && info.fields.get("58")?.value === "MY" &&
+        info.qrId && info.acquirer && info.qrName.trim() && (!info.amountText || info.amountSen !== null)) {
+      return { verdict: "scan", raw, provider: "DuitNow QR", amountSen: info.amountSen, dynamic: info.method === "12" };
+    }
+  }
+  return null;
 }
 
 export function matchesDirectoryListing(

@@ -16,7 +16,8 @@ import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
 import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
 import { HowItWorksSheet } from "./HowItWorksSheet";
-import { ListingSheet } from "./ListingSheet";
+import { listingLocation } from "../presenters/libraryView";
+import { ListingPreview, ListingSheet } from "./ListingSheet";
 import { PayeeSheet } from "./PayeeSheet";
 import { QrSheet } from "./QrSheet";
 import { RecentScans, Stashes } from "./RecentScans";
@@ -30,6 +31,7 @@ export type FilterSheetConfig<G extends string = string> = {
   readonly categories?: ReadonlyArray<string>;
   readonly setCategory?: (category: string) => void;
   readonly categoryHeading?: string;
+  readonly onApply?: () => void;
 };
 
 type SheetFilters = {
@@ -74,8 +76,13 @@ function resolveSheetHeader(
               : messages.sheets.titles.scanned;
       return { title };
     }
+    case "listingPreview":
+      return { title: sheet.view === "info" ? messages.sheets.titles.info : "DuitNow QR", subtitle: sheet.listing.name };
     case "listing":
-      return { title: messages.sheets.titles.listing };
+      return {
+        title: sheet.listing.name,
+        subtitle: listingLocation(sheet.listing) || sheet.listing.institutionType,
+      };
     case "payee": {
       if (sheet.editing) {
         return { title: messages.sheets.payee.edit };
@@ -155,7 +162,7 @@ export function AppSheet({
             key={entry.id}
             sheetId={entry.id}
             centerQr={centerQr}
-            initialFraction={active.kind === "recent" ? 0.6 : undefined}
+            initialFraction={active.kind === "recent" ? 0.6 : active.kind === "listing" && !active.listing.sourceOnly ? 0.88 : undefined}
             animated={entry.animated}
             closeLabel={messages.sheets.close}
             overlay={isTop ? <StatusNotice text={message} /> : undefined}
@@ -164,6 +171,12 @@ export function AppSheet({
             onDismiss={sheets.onDismiss}
             title={header.title}
             subtitle={header.subtitle}
+            footer={active.kind === "filters" && active.scope === "discover" ? (
+              <Button label={messages.library.searchButton} on={() => {
+                sheets.close();
+                filters.discover.onApply?.();
+              }} />
+            ) : undefined}
             onClose={sheets.dismiss}
           >
             <SheetBody
@@ -258,6 +271,8 @@ function SheetBody({
           fromInbox={parent?.kind === "inbox"}
         />
       );
+    case "listingPreview":
+      return <ListingPreview {...sheet} />;
     case "listing":
       return <ListingSheet listing={sheet.listing} />;
     case "howItWorks":
@@ -330,11 +345,7 @@ function FilterSheet<G extends string>({
           </ListGroup>
         </>
       )}
-      <Button
-        variant="primary"
-        label={messages.sheets.filters.apply}
-        on={close}
-      />
+      {!config.onApply && <Button label={messages.sheets.filters.apply} on={close} />}
     </>
   );
 }

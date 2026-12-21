@@ -355,7 +355,14 @@ test.each([0, 1])(
       const labels = stashes
         .findAllByType(Label)
         .map((node) => propsOf(node, Label).children);
-      expect(labels.filter((label) => label === "Save")).toHaveLength(2);
+      const saves = stashes
+        .findAllByType(Button)
+        .map((node) => propsOf(node, Button))
+        .filter((button) => button.label === "Save");
+      expect(saves).toHaveLength(2);
+      for (const button of saves) {
+        expect(button).toMatchObject({ variant: "primary", icon: "Bookmark" });
+      }
       expect(labels).not.toContain("Saved");
       expect(labels).not.toContain("Dismissed");
       expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);

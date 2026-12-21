@@ -115,23 +115,12 @@ function HistoryRow({
           </View>
         </Tap>
         {stashed && eligible && (
-          <Tap
+          <Button
+            variant="primary"
+            icon="Bookmark"
+            label={messages.sheets.stashes.save}
             on={onSave}
-            accessibilityRole="button"
-            accessibilityLabel={
-              messages.sheets.recent.save + " · " + actionLabelTitle
-            }
-            style={{
-              minWidth: 48,
-              minHeight: 48,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Label font="item" color={colors.blue}>
-              {messages.sheets.stashes.save}
-            </Label>
-          </Tap>
+          />
         )}
         {stashed && (
           <IconButton

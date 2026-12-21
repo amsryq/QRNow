@@ -161,7 +161,7 @@ type ButtonProps = {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   on: () => void;
   testID?: string;
-  pill?: boolean;
+  segment?: "start" | "end";
   iconOnly?: boolean;
   expanded?: boolean;
 };
@@ -172,7 +172,7 @@ export function Button({
   variant = "primary",
   on,
   testID,
-  pill,
+  segment,
   iconOnly,
   expanded,
 }: ButtonProps) {
@@ -211,11 +211,19 @@ export function Button({
           ...row,
           justifyContent: "center",
           gap: 8,
-          minHeight: iconOnly ? 48 : 52,
+          minHeight: iconOnly && !segment ? 48 : 52,
           width: iconOnly ? 48 : undefined,
           paddingHorizontal: iconOnly ? 0 : 12,
           paddingVertical: iconOnly ? 0 : 12,
-          borderRadius: pill ? 999 : iconOnly ? 24 : space.corner,
+          borderRadius: segment ? 999 : iconOnly ? 24 : space.corner,
+          ...(segment === "start" && {
+            borderTopEndRadius: 10,
+            borderBottomEndRadius: 10,
+          }),
+          ...(segment === "end" && {
+            borderTopStartRadius: 10,
+            borderBottomStartRadius: 10,
+          }),
           backgroundColor,
           transform: [{ scale }],
         }}

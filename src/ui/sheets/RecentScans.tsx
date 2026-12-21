@@ -114,22 +114,27 @@ function HistoryRow({
             </Label>
           </View>
         </Tap>
-        {stashed && eligible && (
-          <Button
-            variant="primary"
-            icon="Bookmark"
-            pill
-            label={messages.sheets.stashes.save}
-            on={onSave}
-          />
-        )}
         {stashed && (
-          <IconButton
-            icon="EllipsisVertical"
-            label={messages.sheets.recent.actions + " · " + actionLabelTitle}
-            expanded={expanded}
-            on={onToggle}
-          />
+          <View style={{ ...row, gap: 3 }}>
+            {eligible && (
+              <Button
+                variant="primary"
+                icon="Bookmark"
+                segment="start"
+                label={messages.sheets.stashes.save}
+                on={onSave}
+              />
+            )}
+            <Button
+              variant="secondary"
+              iconOnly
+              segment={eligible ? "end" : undefined}
+              icon="EllipsisVertical"
+              label={messages.sheets.recent.actions + " · " + actionLabelTitle}
+              expanded={expanded}
+              on={onToggle}
+            />
+          </View>
         )}
         {!stashed && pending && (
           <View

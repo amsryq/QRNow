@@ -287,7 +287,7 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
       }
     }
 
-  override fun openBank(packageName: String, raw: String, promise: Promise) {
+  override fun openBank(packageName: String, raw: String, qrName: String, promise: Promise) {
     val activity = context.currentActivity
     if (activity == null || Build.VERSION.SDK_INT < 29) {
       promise.resolve("unavailable")
@@ -304,7 +304,7 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
         promise.resolve("missing")
         return@execute
       }
-      val bytes = try { QrCodec.checkedPng(raw) } catch (_: Exception) {
+      val bytes = try { QrCodec.checkedPng(raw, handoffName = qrName) } catch (_: Exception) {
         promise.resolve("mismatch")
         return@execute
       }

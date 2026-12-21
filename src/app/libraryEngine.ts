@@ -572,7 +572,10 @@ export function createLibraryEngine(
           await discardHandoffCopy();
           launchingBank = true;
           try {
-            return await adapters.qrMedia.openBankApp(bankId, exact);
+            const checked = eligibility(exact);
+            const qrName = stored?.qrNameOverride?.trim() ||
+              ("qrName" in checked ? checked.qrName.trim() : "");
+            return await adapters.qrMedia.openBankApp(bankId, exact, qrName);
           } finally {
             launchingBank = false;
           }

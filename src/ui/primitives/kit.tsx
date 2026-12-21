@@ -200,6 +200,7 @@ export function Button({
   return (
     <Tap
       testID={testID}
+      hitSlop={segment === "end" ? { right: 8 } : undefined}
       on={on}
       accessibilityLabel={label}
       accessibilityState={expanded === undefined ? undefined : { expanded }}
@@ -211,11 +212,11 @@ export function Button({
           ...row,
           justifyContent: "center",
           gap: 8,
-          minHeight: iconOnly && !segment ? 48 : 52,
-          width: iconOnly ? 48 : undefined,
-          paddingHorizontal: iconOnly ? 0 : 12,
-          paddingVertical: iconOnly ? 0 : 12,
-          borderRadius: segment ? 999 : iconOnly ? 24 : space.corner,
+          minHeight: segment || iconOnly ? 48 : 52,
+          width: iconOnly ? (segment ? 40 : 48) : undefined,
+          paddingHorizontal: iconOnly ? 0 : segment ? 16 : 12,
+          paddingVertical: iconOnly ? 0 : segment ? 8 : 12,
+          borderRadius: segment || iconOnly ? 24 : space.corner,
           ...(segment === "start" && {
             borderTopEndRadius: 10,
             borderBottomEndRadius: 10,

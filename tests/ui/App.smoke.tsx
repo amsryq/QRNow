@@ -364,7 +364,7 @@ test.each([0, 1])(
         expect(button).toMatchObject({
           variant: "primary",
           icon: "Bookmark",
-          pill: true,
+          segment: "start",
         });
       }
       expect(labels).not.toContain("Saved");
@@ -381,7 +381,7 @@ test.each([0, 1])(
         propsOf(overflow, Button).on();
       });
       expect(
-        stashes
+        stashes.findByType(Modal)
           .findAllByType(Button)
           .filter((node) => propsOf(node, Button).label === "Dismiss"),
       ).toHaveLength(1);

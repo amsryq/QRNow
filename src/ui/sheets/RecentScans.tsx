@@ -18,6 +18,7 @@ import {
   Tap,
   useColors,
 } from "../primitives/kit";
+import { SplitButton } from "../primitives/SplitButton";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 
 const PAGE_SIZE = 100;
@@ -115,26 +116,19 @@ function HistoryRow({
           </View>
         </Tap>
         {stashed && (
-          <View style={{ ...row, gap: 3 }}>
-            {eligible && (
-              <Button
-                variant="primary"
-                icon="Bookmark"
-                segment="start"
-                label={messages.sheets.stashes.save}
-                on={onSave}
-              />
-            )}
-            <Button
-              variant="secondary"
-              iconOnly
-              segment={eligible ? "end" : undefined}
-              icon="EllipsisVertical"
-              label={messages.sheets.recent.actions + " · " + actionLabelTitle}
-              expanded={expanded}
-              on={onToggle}
-            />
-          </View>
+          <SplitButton
+            primary={
+              eligible
+                ? {
+                    icon: "Bookmark",
+                    label: messages.sheets.stashes.save,
+                    on: onSave,
+                  }
+                : undefined
+            }
+            menuLabel={messages.sheets.recent.actions + " · " + actionLabelTitle}
+            items={[{ label: messages.sheets.recent.dismiss, on: onDismiss }]}
+          />
         )}
         {!stashed && pending && (
           <View
@@ -149,15 +143,6 @@ function HistoryRow({
           </View>
         )}
       </View>
-      {stashed && expanded && (
-        <View style={{ alignItems: "flex-end" }}>
-          <Button
-            variant="ghost"
-            label={messages.sheets.recent.dismiss}
-            on={onDismiss}
-          />
-        </View>
-      )}
       {showActions && (
         <View style={{ ...row, flexWrap: "wrap", paddingBottom: 12 }}>
           {eligible && (

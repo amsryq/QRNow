@@ -118,6 +118,7 @@ function HistoryRow({
           <Button
             variant="primary"
             icon="Bookmark"
+            pill
             label={messages.sheets.stashes.save}
             on={onSave}
           />

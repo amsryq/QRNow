@@ -161,6 +161,7 @@ type ButtonProps = {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   on: () => void;
   testID?: string;
+  pill?: boolean;
   iconOnly?: boolean;
   expanded?: boolean;
 };
@@ -171,6 +172,7 @@ export function Button({
   variant = "primary",
   on,
   testID,
+  pill,
   iconOnly,
   expanded,
 }: ButtonProps) {
@@ -213,7 +215,7 @@ export function Button({
           width: iconOnly ? 48 : undefined,
           paddingHorizontal: iconOnly ? 0 : 12,
           paddingVertical: iconOnly ? 0 : 12,
-          borderRadius: iconOnly ? 24 : space.corner,
+          borderRadius: pill ? 999 : iconOnly ? 24 : space.corner,
           backgroundColor,
           transform: [{ scale }],
         }}

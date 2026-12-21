@@ -361,7 +361,11 @@ test.each([0, 1])(
         .filter((button) => button.label === "Save");
       expect(saves).toHaveLength(2);
       for (const button of saves) {
-        expect(button).toMatchObject({ variant: "primary", icon: "Bookmark" });
+        expect(button).toMatchObject({
+          variant: "primary",
+          icon: "Bookmark",
+          pill: true,
+        });
       }
       expect(labels).not.toContain("Saved");
       expect(labels).not.toContain("Dismissed");

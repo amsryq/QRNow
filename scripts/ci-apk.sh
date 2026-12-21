@@ -13,7 +13,7 @@ case "$1" in
     node node_modules/react-native/cli.js bundle --platform android --dev false \
       --reset-cache --entry-file index.js --minify false \
       --bundle-output "$work/index.android.bundle" --assets-dest "$work/res" \
-      --sourcemap-output "$work/metro.map"
+      --sourcemap-output "$work/index.android.bundle.packager.map"
     node_modules/hermes-compiler/hermesc/linux64-bin/hermesc -w -emit-binary \
       -max-diagnostic-width=80 -out "$work/$bundle" "$work/index.android.bundle" \
       -O -output-source-map

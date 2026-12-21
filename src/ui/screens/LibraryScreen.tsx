@@ -1,6 +1,8 @@
 import { ActivityIndicator, FlatList, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Mark from "../../assets/ui/Mark.svg";
+import WordmarkLight from "../../assets/ui/Wordmark.svg";
+import WordmarkDark from "../../assets/ui/WordmarkDark.svg";
+import { useTheme } from "../../theme/ThemeProvider";
 import { EmptyState } from "../primitives/EmptyState";
 import type { EmptyStateProps } from "../primitives/EmptyState";
 import { MaterialControl } from "../primitives/MaterialControl";
@@ -73,12 +75,12 @@ function Header({
   onOpenRecent,
   onOpenSettings,
 }: LibraryScreenProps["headerActions"] & { readonly brandTitle: string }) {
+  const Wordmark = useTheme().dark ? WordmarkDark : WordmarkLight;
   return (
     <View style={{ ...row, gap: 9, marginBottom: 14 }}>
-      <Mark width={28} height={28} />
-      <Label grow font="brand">
-        {brandTitle}
-      </Label>
+      <View accessible accessibilityRole="header" accessibilityLabel={brandTitle} style={{ flex: 1 }}>
+        <Wordmark width={118} height={28} />
+      </View>
       <IconButton
         icon="History"
         label={recentLabel}

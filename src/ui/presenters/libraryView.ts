@@ -33,6 +33,16 @@ export function formatQrSubtitle(
   return providerInfo?.name ?? messages.library.unknownProvider;
 }
 
+export function listingLocation({city, state}: DirectoryListing) {
+  const locality = city.trim();
+  const region = state.trim().replace(/^W\.P\.\s+/i, "");
+  if (locality.toLowerCase() === region.toLowerCase() ||
+      locality.toLowerCase() === state.trim().toLowerCase()) {
+    return region;
+  }
+  return [locality, region].filter(Boolean).join(", ");
+}
+
 export function presentDirectoryListingRow(
   listing: DirectoryListing,
   onOpen: (selected: DirectoryListing) => void,

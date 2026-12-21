@@ -5,6 +5,7 @@ export type RenderedImage = { id: string; uri: string };
 export type ContactEntry = { lookupKey: string; displayName: string };
 
 export interface Spec extends TurboModule {
+  currentLocation(): Promise<{ latitude: number; longitude: number } | null>;
   isMalay(): boolean;
   setMalay(enabled: boolean): void;
   importPhoto(uri: string): Promise<Array<string>>;

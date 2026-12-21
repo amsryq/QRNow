@@ -5,6 +5,7 @@ import {
   Linking,
   PermissionsAndroid,
   Platform,
+  Share,
 } from "react-native";
 import type { Permission } from "react-native";
 import { CameraRoll } from "@react-native-camera-roll/camera-roll";
@@ -112,6 +113,7 @@ function isPermissionError(error: unknown, code: string): boolean {
 }
 
 export function createAndroidAdapters(tools: Spec): AppAdapters {
+  let requestingLocation = false;
   return {
     openRepository: async () =>
       openEncryptedLibrary(await tools.getStorageKey()),
@@ -253,11 +255,25 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
       consumeLaunchPayeeId: () => tools.consumeConnectedAppLink(),
     },
 
-    directory: sedekahDirectory,
+    directory: {
+      ...sedekahDirectory,
+      async locate() {
+        requestingLocation = true;
+        try {
+          if (!(await ensurePermission(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION))) {
+            return null;
+          }
+          return await tools.currentLocation();
+        } finally {
+          requestingLocation = false;
+        }
+      },
+    },
 
     system: {
       isMalay: () => tools.isMalay(),
       setMalay: (enabled) => tools.setMalay(enabled),
+      shareListing: async (url) => { await Share.share({ message: url }); },
       openListingUrl: async (url) => {
         await Linking.openURL(url);
       },
@@ -270,7 +286,7 @@ export function createAndroidAdapters(tools: Spec): AppAdapters {
         let backgrounded = false;
         const subscription = AppState.addEventListener("change", (state) => {
           if (state === "background") {
-            backgrounded = true;
+            backgrounded = !requestingLocation;
           }
           if (state === "active" && backgrounded) {
             backgrounded = false;

@@ -163,6 +163,7 @@ function DuitNowCard({
 export function Preview({
   raw,
   full = false,
+  allowExport = true,
   name,
   provider,
   renderQr,
@@ -171,6 +172,7 @@ export function Preview({
 }: {
   readonly raw: string;
   readonly full?: boolean;
+  readonly allowExport?: boolean;
   readonly name?: string;
   readonly provider?: Provider | null;
   readonly renderQr: (raw: string) => Promise<RenderedQr | null>;
@@ -216,7 +218,7 @@ export function Preview({
         onExpand={onExpand}
         onImageError={() => notice(messages.sheets.preview.renderFailed)}
       />
-      {full && qrRendered && (
+      {full && allowExport && qrRendered && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Button

@@ -8,6 +8,7 @@ const fieldHeight = 50;
 
 export function TextField({
   value: controlled,
+  onSubmit,
   onFocus,
   onBlur,
   accessibilityLabel,
@@ -19,6 +20,7 @@ export function TextField({
   style,
 }: {
   value?: string;
+  onSubmit?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
   accessibilityLabel?: string;
@@ -55,6 +57,8 @@ export function TextField({
           color: c.ink,
         }}
         value={controlled ?? value}
+        returnKeyType={onSubmit ? "search" : undefined}
+        onSubmitEditing={onSubmit}
         onFocus={onFocus}
         onBlur={onBlur}
         accessibilityLabel={accessibilityLabel}

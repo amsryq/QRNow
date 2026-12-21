@@ -4,6 +4,7 @@ import type {
   BookmarkedListing,
   ConnectedAppLink,
   DirectoryListing,
+  DirectoryResult,
   LibrarySnapshot,
   ListingUrl,
   Payee,
@@ -127,16 +128,32 @@ export type ContactsPort = {
   readonly consumeLaunchPayeeId: () => Promise<string | null>;
 };
 
+export type DirectoryCriteria = {
+  query: string;
+  group: "All" | "Masjid" | "Surau";
+  state: string;
+  page: number;
+};
+
+export type Coordinates = { latitude: number; longitude: number };
+
 export type DirectoryPort = {
-  readonly search: (
-    query: string,
+  readonly locate?: () => Promise<Coordinates | null>;
+  readonly resolve: (
+    listing: DirectoryListing,
     signal: AbortSignal,
-  ) => Promise<Array<DirectoryListing>>;
+  ) => Promise<string | null | { changed: true }>;
+  readonly search: (
+    criteria: DirectoryCriteria,
+    signal: AbortSignal,
+    near?: Coordinates,
+  ) => Promise<{ items: Array<DirectoryResult>; hasMore: boolean }>;
 };
 
 export type SystemPort = {
   readonly isMalay: () => boolean;
   readonly setMalay: (enabled: boolean) => void;
+  readonly shareListing: (url: ListingUrl) => Promise<void>;
   readonly openListingUrl: (url: ListingUrl) => Promise<void>;
   readonly setColorScheme: (theme: ThemePreference) => void;
   readonly onForeground: (listener: () => void) => () => void;

@@ -47,6 +47,11 @@ export type DirectoryListing = {
   readonly url: ListingUrl;
 };
 
+export type DirectoryResult = DirectoryListing & {
+  readonly sourceOnly?: boolean;
+  readonly distanceKm?: number;
+};
+
 export type BookmarkedListing = DirectoryListing & {
   readonly favorite: boolean;
   readonly position: number;

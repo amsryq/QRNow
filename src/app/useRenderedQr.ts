@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { donationQr } from "../domain/library";
 import { eligibility } from "../domain/duitnow";
 import type { RenderedQr } from "../domain/ports";
 
@@ -6,9 +7,11 @@ export function useRenderedQr({
   raw,
   renderQr,
   onRenderError,
+  donation = false,
 }: {
   readonly raw: string;
   readonly renderQr: (raw: string) => Promise<RenderedQr | null>;
+  readonly donation?: boolean;
   readonly onRenderError: () => void;
 }) {
   const onErrorRef = useRef(onRenderError);
@@ -25,8 +28,7 @@ export function useRenderedQr({
   useEffect(() => {
     let active = true;
     let current: RenderedQr | undefined;
-    const code = eligibility(raw);
-    if (code.verdict !== "eligible") {
+    if (donation ? !donationQr(raw) : eligibility(raw).verdict !== "eligible") {
       return;
     }
     const timer = setTimeout(() => {
@@ -55,7 +57,7 @@ export function useRenderedQr({
         current.release();
       }
     };
-  }, [request, raw, renderQr]);
+  }, [request, raw, renderQr, donation]);
 
   return rendered?.request === request ? rendered.image : null;
 }

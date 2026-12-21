@@ -6,6 +6,7 @@ export type EntityRowData = {
   actions?: Array<{ label: string; onPress: () => void }>;
   title: string;
   subtitle?: string;
+  distance?: string;
   avatarIcon?: IconName;
   avatarText?: string;
   trailingIcon?: IconName;

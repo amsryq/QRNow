@@ -23,6 +23,7 @@ type Props = {
   onClose: (id: number) => void;
   onDismiss: (id: number) => void;
   children: ReactNode;
+  footer?: ReactNode;
   overlay?: ReactNode;
 };
 
@@ -91,6 +92,7 @@ export function BottomSheet({
   onClose,
   onDismiss,
   children,
+  footer,
   overlay,
 }: Props) {
   const c = useColors();
@@ -173,6 +175,7 @@ export function BottomSheet({
           </QrSheetAnchor.Provider>
         </View>
       </ScrollView>
+      {footer && <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, backgroundColor: c.paper }}>{footer}</View>}
       {overlay}
     </TrueSheet>
   );

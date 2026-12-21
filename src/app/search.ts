@@ -1,10 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  extractListingStates,
-  matchesDirectoryListing,
-} from "../domain/library";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DiscoverFilterGroup, SavedFilterGroup } from "../domain/library";
-import type { DirectoryListing } from "../domain/model";
+import type { DirectoryResult } from "../domain/model";
 import type { DirectoryPort } from "../domain/ports";
 
 export type SavedSearchState = {
@@ -50,6 +46,25 @@ export function useSavedSearch(): SavedSearchState {
   };
 }
 
+const directoryStates = [
+  "Johor",
+  "Kedah",
+  "Kelantan",
+  "Melaka",
+  "Negeri Sembilan",
+  "Pahang",
+  "Perak",
+  "Perlis",
+  "Pulau Pinang",
+  "Sabah",
+  "Sarawak",
+  "Selangor",
+  "Terengganu",
+  "W.P. Kuala Lumpur",
+  "W.P. Labuan",
+  "W.P. Putrajaya",
+];
+
 export type DirectorySearchState = {
   readonly query: string;
   readonly setQuery: (query: string) => void;
@@ -59,9 +74,15 @@ export type DirectorySearchState = {
   readonly setStateFilter: (state: string) => void;
   readonly states: Array<string>;
   readonly revision: number;
+  readonly loading: boolean;
+  readonly failed: boolean;
+  readonly loadMore?: () => Promise<void>;
+  readonly nearby: boolean;
+  readonly locationFailed: boolean;
+  readonly findNearby?: () => Promise<void>;
   readonly searched: boolean;
   readonly filtered: boolean;
-  readonly items: Array<DirectoryListing>;
+  readonly items: Array<DirectoryResult>;
   readonly clearFilters: () => void;
   readonly clearSearch: () => void;
   readonly lookup: () => Promise<void>;
@@ -71,27 +92,32 @@ export function useDirectorySearch(
   directory: DirectoryPort,
   tell: (message: string) => void,
   unavailableMessage: string,
+  rateLimitMessage: string,
 ): DirectorySearchState {
   const [query, setQueryState] = useState("");
-  const [results, setResults] = useState<Array<DirectoryListing>>([]);
+  const [results, setResults] = useState<Array<DirectoryResult>>([]);
+  const [nearby, setNearby] = useState(false);
+  const [locationFailed, setLocationFailed] = useState(false);
   const [searched, setSearched] = useState(false);
   const [group, setGroup] = useState<DiscoverFilterGroup>("All");
   const [stateFilter, setStateFilter] = useState("");
   const [revision, setRevision] = useState(0);
   const request = useRef<AbortController | null>(null);
 
-  const states = useMemo(() => {
-    const available = extractListingStates(results);
-    return stateFilter && !available.includes(stateFilter)
-      ? [stateFilter, ...available]
-      : available;
-  }, [results, stateFilter]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [nextPage, setNextPage] = useState<number | null>(null);
 
   const clearResults = useCallback(() => {
     request.current?.abort();
     request.current = null;
     setResults([]);
+    setNearby(false);
+    setLocationFailed(false);
     setSearched(false);
+    setFailed(false);
+    setLoading(false);
+    setNextPage(null);
   }, []);
 
   useEffect(
@@ -102,69 +128,117 @@ export function useDirectorySearch(
     [],
   );
 
-  const setQuery = useCallback(
-    (text: string) => {
-      setQueryState(text);
-      clearResults();
-    },
-    [clearResults],
-  );
-
-  const clearFilters = useCallback(() => {
+  const clearFilters = () => {
     setGroup("All");
     setStateFilter("");
-  }, []);
-
-  const clearSearch = useCallback(() => {
     clearResults();
-    setQueryState("");
-    setGroup("All");
-    setStateFilter("");
-    setRevision((value) => value + 1);
-  }, [clearResults]);
+  };
 
-  const visible = useMemo(
-    () =>
-      results.filter((listing) =>
-        matchesDirectoryListing(listing, group, stateFilter),
-      ),
-    [results, group, stateFilter],
-  );
-
-  const lookup = useCallback(async () => {
-    request.current?.abort();
+  async function lookup(page = 1, useLocation = false) {
+    if (request.current) {
+      return;
+    }
     const job = new AbortController();
     request.current = job;
-    const timeout = setTimeout(() => job.abort(), 10_000);
+    setLoading(true);
+    setFailed(false);
+    if (page === 1 && nearby !== useLocation) {
+      setResults([]);
+      setNextPage(null);
+      setSearched(false);
+    }
+    setNearby(useLocation);
+    setLocationFailed(false);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const items = await directory.search(query, job.signal);
-      if (request.current === job && !job.signal.aborted) {
-        setResults(items);
-        setSearched(true);
+      const near = useLocation
+        ? await directory.locate?.().catch(() => null)
+        : undefined;
+      if (request.current !== job) {
+        return;
       }
-    } catch {
+      if (useLocation && !near) {
+        setLocationFailed(true);
+        return;
+      }
+      timeout = setTimeout(() => job.abort(), useLocation ? 20_000 : 10_000);
+      const { items, hasMore } = await directory.search(
+        { query, group, state: stateFilter, page },
+        job.signal,
+        near ?? undefined,
+      );
+      if (request.current !== job) {
+        return;
+      }
+      if (job.signal.aborted) {
+        throw Error("directory_timeout");
+      }
+      const previous = page === 1 ? [] : results;
+      const ids = new Set(previous.map((item) => item.id));
+      const added = items.filter((item) => !ids.has(item.id));
+      setResults([...previous, ...added]);
+      setNextPage(hasMore && added.length ? page + 1 : null);
+      setSearched(true);
+    } catch (error) {
       if (request.current === job) {
-        tell(unavailableMessage);
+        setFailed(true);
+        if (
+          error instanceof Error &&
+          error.message === "directory_rate_limit"
+        ) {
+          tell(rateLimitMessage);
+        } else if (results.length) {
+          tell(unavailableMessage);
+        }
       }
     } finally {
       clearTimeout(timeout);
+      if (request.current === job) {
+        request.current = null;
+        setLoading(false);
+      }
     }
-  }, [directory, query, tell, unavailableMessage]);
+  }
 
   return {
     query,
-    setQuery,
     group,
-    setGroup,
     stateFilter,
-    setStateFilter,
-    states,
     revision,
     searched,
+    nearby,
+    locationFailed,
+    findNearby: directory.locate ? () => lookup(1, true) : undefined,
+    loading,
+    failed,
+    states: directoryStates,
+    setQuery(text) {
+      setQueryState(text);
+      clearResults();
+    },
+    setGroup(value) {
+      if (value === group) {
+        return;
+      }
+      setGroup(value);
+      clearResults();
+    },
+    setStateFilter(value) {
+      if (value === stateFilter) {
+        return;
+      }
+      setStateFilter(value);
+      clearResults();
+    },
     filtered: group !== "All" || Boolean(stateFilter),
-    items: visible,
+    items: results,
     clearFilters,
-    clearSearch,
-    lookup,
+    clearSearch() {
+      clearFilters();
+      setQueryState("");
+      setRevision((value) => value + 1);
+    },
+    lookup: () => lookup(),
+    loadMore: nextPage ? () => lookup(nextPage) : undefined,
   };
 }

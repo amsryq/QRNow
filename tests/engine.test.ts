@@ -49,11 +49,12 @@ function createTestAdapters(overrides?: {
       consumeLaunchPayeeId: async () => overrides?.launchPayeeId ?? null,
     },
     directory: {
-      search: async () => [],
+      resolve: async () => null, search: async () => ({items: [], hasMore: false}),
     },
     system: {
       isMalay: () => false,
       setMalay: () => {},
+      shareListing: async () => {},
       openListingUrl: async () => {},
       setColorScheme: (theme) => {
         colorSchemes.push(theme);

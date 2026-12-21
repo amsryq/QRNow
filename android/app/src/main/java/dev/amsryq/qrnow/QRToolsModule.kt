@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
+import android.os.CancellationSignal
+import androidx.core.location.LocationManagerCompat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -153,6 +156,68 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
     preferences.edit().putBoolean("malay", enabled).apply()
   }
 
+  @android.annotation.SuppressLint("MissingPermission")
+  override fun currentLocation(promise: Promise) {
+    if (!app.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+      promise.resolve(null)
+      return
+    }
+    val manager = app.getSystemService(LocationManager::class.java)
+    val signal = CancellationSignal()
+    fun complete(location: android.location.Location?) {
+      promise.resolve(location?.let {
+        Arguments.createMap().apply {
+          putDouble("latitude", it.latitude)
+          putDouble("longitude", it.longitude)
+        }
+      })
+    }
+    val timeout = Runnable {
+      signal.cancel()
+      promise.resolve(null)
+    }
+    try {
+      val recent = manager.getProviders(true).mapNotNull { provider ->
+        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+      }.maxByOrNull { it.elapsedRealtimeNanos }
+      if (recent != null && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0..300_000_000_000L) {
+        complete(recent)
+        return
+      }
+      val providers = buildList {
+        if (Build.VERSION.SDK_INT >= 31) {
+          add(LocationManager.FUSED_PROVIDER)
+          add(LocationManager.GPS_PROVIDER)
+        } else {
+          add(LocationManager.NETWORK_PROVIDER)
+        }
+      }.filter { manager.isProviderEnabled(it) }
+      if (providers.isEmpty()) {
+        complete(null)
+        return
+      }
+      main.postDelayed(timeout, 10000)
+      val requests = providers.map { CancellationSignal() }
+      signal.setOnCancelListener { requests.forEach { it.cancel() } }
+      var pending = requests.size
+      providers.forEachIndexed { index, provider ->
+        LocationManagerCompat.getCurrentLocation(
+          manager, provider, requests[index], ContextCompat.getMainExecutor(app),
+        ) { location ->
+          pending--
+          if (!signal.isCanceled && (location != null || pending == 0)) {
+            main.removeCallbacks(timeout)
+            signal.cancel()
+            complete(location)
+          }
+        }
+      }
+    } catch (_: RuntimeException) {
+      main.removeCallbacks(timeout)
+      promise.resolve(null)
+    }
+  }
+
   override fun getStorageKey(promise: Promise) =
     runIO(promise, "storage_key") { LibraryKeyProvider.sqlCipherKey(app) }
 
@@ -177,7 +242,8 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
 
   override fun renderCode(raw: String, promise: Promise) =
     runIO(promise, "render") {
-      val (id, file) = previews.create(QrCodec.checkedPng(raw, preview = true))
+      // Reserve the pink preview ink for DuitNow. Wallet cards supply their own brand frame.
+      val (id, file) = previews.create(QrCodec.checkedPng(raw, preview = raw.startsWith("0002")))
       Arguments.createMap().apply {
         putString("id", id)
         putString("uri", Uri.fromFile(file).toString())

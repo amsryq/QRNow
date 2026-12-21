@@ -2,9 +2,9 @@ appId: dev.amsryq.qrnow
 name: discovery
 ---
 - tapOn:
-    text: Discover
+    text: Charity
     retryTapIfNoChange: true
-- assertVisible: "Search donation listings"
+- assertVisible: "Search by name or city"
 - takeScreenshot: discover
 - tapOn:
     id: open-filters

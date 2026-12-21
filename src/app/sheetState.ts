@@ -1,5 +1,5 @@
 import { useCallback, useReducer } from "react";
-import type { BookmarkedListing, DirectoryListing } from "../domain/model";
+import type { DirectoryResult, DirectoryListing } from "../domain/model";
 
 export type QrSheetView =
   | "details"
@@ -31,7 +31,14 @@ export type SheetState =
     }
   | {
       readonly kind: "listing";
-      readonly listing: DirectoryListing | BookmarkedListing;
+      readonly listing: DirectoryResult;
+    }
+  | {
+      readonly kind: "listingPreview";
+      readonly payload: string;
+      readonly listing: DirectoryListing;
+      readonly fetched: string;
+      readonly view: "preview" | "info";
     }
   | { readonly kind: "howItWorks" };
 
@@ -57,6 +64,7 @@ export function sheetIdentity(sheet: ActiveSheet): string {
     case "inbox":
     case "stashes":
     case "sort":
+    case "listingPreview":
     case "howItWorks":
       return sheet.kind;
   }

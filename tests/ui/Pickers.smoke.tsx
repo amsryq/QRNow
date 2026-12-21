@@ -205,10 +205,11 @@ function createPickerAdapters(options?: {
       syncConnectedApps: jest.fn(async () => true),
       consumeLaunchPayeeId: jest.fn(async () => null),
     },
-    directory: { search: jest.fn(async () => []) },
+    directory: { resolve: async () => null, search: async () => ({items: [], hasMore: false}) },
     system: {
       isMalay: () => false,
       setMalay: jest.fn(),
+      shareListing: jest.fn(async () => undefined),
       openListingUrl: jest.fn(async () => undefined),
       setColorScheme: jest.fn(),
       onForeground: () => () => undefined,
@@ -561,6 +562,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
 test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, handles partial access, and maps contacts", async () => {
   const openBank = jest.fn(async () => "missing");
   const tools: Spec = {
+    currentLocation: async () => null,
     isMalay: () => false,
     setMalay: () => undefined,
     sharedPhotoBatch: async () => null,
@@ -614,12 +616,13 @@ test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, h
   try {
     const adapters = createAndroidAdapters(tools);
     expect(await adapters.qrMedia.availableBanks()).toEqual(["cimb", "tng", "mcash"]);
-    await adapters.qrMedia.openBankApp("mcash", cases[0].raw);
-    expect(openBank).toHaveBeenCalledWith("app.mcash.my", cases[0].raw);
-    expect(await adapters.qrMedia.openBankApp("cimb", cases[0].raw)).toBe(
+    const qrName = "Test QR";
+    await adapters.qrMedia.openBankApp("mcash", cases[0].raw, qrName);
+    expect(openBank).toHaveBeenCalledWith("app.mcash.my", cases[0].raw, qrName);
+    expect(await adapters.qrMedia.openBankApp("cimb", cases[0].raw, "")).toBe(
       "missing_app",
     );
-    expect(openBank).toHaveBeenCalledWith("com.cimb.cimbocto", cases[0].raw);
+    expect(openBank).toHaveBeenCalledWith("com.cimb.cimbocto", cases[0].raw, "");
     expect(await adapters.qrMedia.ensurePhotoAccess?.()).toBe(true);
     expect(await adapters.qrMedia.isPartialPhotoAccess?.()).toBe(true);
 

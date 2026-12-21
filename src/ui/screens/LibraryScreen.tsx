@@ -1,4 +1,4 @@
-import { ScrollView, View } from "react-native";
+import { ActivityIndicator, FlatList, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Mark from "../../assets/ui/Mark.svg";
 import { EmptyState } from "../primitives/EmptyState";
@@ -6,6 +6,7 @@ import type { EmptyStateProps } from "../primitives/EmptyState";
 import { MaterialControl } from "../primitives/MaterialControl";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import {
+  Avatar,
   Button,
   IconButton,
   Glyph,
@@ -42,6 +43,7 @@ export type LibraryScreenProps = {
     readonly activeFilterLabel?: string;
     readonly onOpenFilters: () => void;
     readonly onClearFilters: () => void;
+    readonly nearby?: { label: string; onPress: () => void };
     readonly submitLabel?: string;
     readonly onSubmit?: () => void;
   };
@@ -52,6 +54,10 @@ export type LibraryScreenProps = {
   readonly list: {
     readonly heading: string;
     readonly items: Array<EntityRowData>;
+    readonly directory?: boolean;
+    readonly toggle?: {label: string; onPress: () => void};
+    readonly loading?: boolean;
+    readonly more?: { label: string; onPress: () => void };
     readonly sort?: {
       readonly label: string;
       readonly onPress: () => void;
@@ -106,6 +112,7 @@ function SearchSection({
         </View>
       )}
       <TextField
+        onSubmit={search.onSubmit}
         placeholder={search.placeholder}
         onChangeText={search.onQueryChange}
         marginBottom={12}
@@ -146,11 +153,10 @@ function SearchSection({
         </Tap>
       ) : null}
       {search.submitLabel && search.onSubmit && (
-        <Button
-          variant="primary"
-          label={search.submitLabel}
-          on={search.onSubmit}
-        />
+        <View style={row}>
+          <View style={{flex:1}}><Button label={search.submitLabel} on={search.onSubmit} /></View>
+          {search.nearby && <View style={{flex:1}}><Button variant="secondary" icon="Compass" label={search.nearby.label} on={search.nearby.onPress} /></View>}
+        </View>
       )}
     </>
   );
@@ -204,7 +210,66 @@ export function LibraryScreen({
           </Tap>
         )}
       </View>
-      {list.items.length ? (
+      {list.directory && list.items.length ? (
+        <FlatList
+          key={scrollKey}
+          style={{ flex: 1, marginBottom: 84 + safe.bottom }}
+          data={list.items}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingBottom: 8,
+            gap: 2,
+          }}
+          ListHeaderComponent={
+            <View style={row}>
+              <Label font="heading" grow style={{ paddingVertical: 12 }}>{list.heading}</Label>
+              {list.toggle && !list.loading && <Tap on={list.toggle.onPress} style={{...row, minHeight:48, gap:6}}>
+                <Glyph name="Compass" size={16} color={c.blue} />
+                <Label color={c.blue} font="item">{list.toggle.label}</Label>
+              </Tap>}
+            </View>
+          }
+          renderItem={({ item, index }) => (
+            <Tap
+              on={item.onPress}
+              style={{
+                ...row,
+                gap: 12,
+                padding: 14,
+                borderTopLeftRadius: index === 0 ? 20 : 4,
+                borderTopRightRadius: index === 0 ? 20 : 4,
+                borderBottomLeftRadius: index === list.items.length - 1 ? 20 : 4,
+                borderBottomRightRadius: index === list.items.length - 1 ? 20 : 4,
+                backgroundColor: c.surface,
+              }}
+            >
+              <Avatar label={item.avatarText} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Label font="item">{item.title}</Label>
+                {item.subtitle ? (
+                  <Label muted font="meta">
+                    {item.subtitle}
+                  </Label>
+                ) : null}
+              </View>
+              {item.distance ? <Label font="meta" color={c.blue} style={{fontVariant:["tabular-nums"]}}>{item.distance}</Label> :
+                <Glyph name="ChevronRight" size={18} color={c.secondary} />}
+            </Tap>
+          )}
+          ListFooterComponent={
+            list.loading ? (
+              <ActivityIndicator color={c.blue} style={{ padding: 20 }} />
+            ) : list.more ? (
+              <Button
+                variant="ghost"
+                label={list.more.label}
+                on={list.more.onPress}
+              />
+            ) : undefined
+          }
+        />
+      ) : list.items.length ? (
         <MaterialControl
           key={scrollKey}
           style={{ flex: 1, marginHorizontal: 20 }}
@@ -259,6 +324,7 @@ export function LibraryScreen({
             paddingBottom: bottomPadding + safe.bottom,
           }}
         >
+          {list.loading && <ActivityIndicator size="large" color={c.blue} />}
           {emptyState && <EmptyState {...emptyState} />}
         </ScrollView>
       )}

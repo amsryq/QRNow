@@ -26,6 +26,9 @@ jobs:
       CCACHE_MAXSIZE: 1G
       # Each runner installs a fresh NDK with different compiler timestamps.
       CCACHE_COMPILERCHECK: content
+      # React Native and Reanimated use Clang precompiled headers.
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CCACHE_PCH_EXTSUM: "true"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -59,7 +62,7 @@ jobs:
 
       # Reuse unchanged translation units even when a dependency changes.
       # ccache checks compiler, flags, source and headers on each invocation.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ runner.arch }}-arm64-v1-${{ hashFiles('bun.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/**/CMakeLists.txt', 'android/app/src/main/jni/**', 'src/platform/NativeQRTools.ts', '.github/workflows/android-release.yml') }}
@@ -83,9 +86,9 @@ jobs:
             {
               echo '### Native compiler cache'
               echo '```'
-              ccache --show-stats
+              ccache --show-stats --verbose
               echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Rename APK

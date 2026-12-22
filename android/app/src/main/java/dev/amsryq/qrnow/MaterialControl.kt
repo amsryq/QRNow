@@ -97,10 +97,48 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
   }
 
   var model by mutableStateOf<ReadableMap?>(null)
-
   private fun send(action: String, key: String = "") {
     UIManagerHelper.getEventDispatcherForReactTag(react, id)
       ?.dispatchEvent(ActionEvent(UIManagerHelper.getSurfaceId(this), id, action, key))
+  }
+
+  @Composable
+  private fun Overflow(data: ReadableMap) {
+    val items = data.getArray("items") ?: return
+    val segmented = data.getBoolean("segmented")
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    FilledTonalIconButton(
+      onClick = { expanded = true },
+      modifier = Modifier.fillMaxSize(),
+      shape = if (segmented && !expanded) RoundedCornerShape(
+        topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp,
+      ) else CircleShape,
+      colors = IconButtonDefaults.filledTonalIconButtonColors(
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
+      ),
+    ) {
+      Icon(painterResource(R.drawable.ic_overflow), data.text("label"), Modifier.size(24.dp))
+    }
+    DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+      DropdownMenuGroup(shapes = MenuDefaults.groupShapes(), modifier = Modifier.widthIn(min = 208.dp)) {
+        for (index in 0 until items.size()) {
+          val item = items.getMap(index) ?: continue
+          DropdownMenuItem(
+            onClick = {
+              expanded = false
+              send("select", index.toString())
+            },
+            shape = MenuDefaults.itemShape(index, items.size()).shape,
+            text = { Text(item.text("label")) },
+            trailingContent = if (item.text("icon") == "X") {
+              { Icon(painterResource(R.drawable.ic_close), null, Modifier.size(MenuDefaults.TrailingIconSize)) }
+            } else null,
+          )
+        }
+      }
+    }
   }
 
   @Composable
@@ -121,6 +159,7 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
         when (data.text("kind")) {
           "dock" -> Dock(data)
           "list" -> Library(data)
+          "overflow" -> Overflow(data)
           "button" -> {
             val danger = data.getBoolean("danger")
             Button(

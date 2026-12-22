@@ -355,15 +355,35 @@ test.each([0, 1])(
       const labels = stashes
         .findAllByType(Label)
         .map((node) => propsOf(node, Label).children);
-      expect(
-        stashes
-          .findAllByType(Button)
-          .filter((node) => propsOf(node, Button).label === "Save to library"),
-      ).toHaveLength(2);
+      const saves = stashes
+        .findAllByType(Button)
+        .map((node) => propsOf(node, Button))
+        .filter((button) => button.label === "Save");
+      expect(saves).toHaveLength(2);
+      for (const button of saves) {
+        expect(button).toMatchObject({
+          variant: "primary",
+          icon: "Bookmark",
+          segment: "start",
+        });
+      }
       expect(labels).not.toContain("Saved");
       expect(labels).not.toContain("Dismissed");
       expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
-      expect(labels).toContain("Maybe later");
+      expect(labels).not.toContain("Maybe later");
+      const overflow = stashes
+        .findAllByType(MaterialControl)
+        .find((node) => propsOf(node, MaterialControl).model.kind === "overflow");
+      if (!overflow) {
+        throw new Error("Missing scan actions");
+      }
+      const overflowModel = propsOf(overflow, MaterialControl).model;
+      expect(overflowModel.kind).toBe("overflow");
+      if (overflowModel.kind === "overflow") {
+        expect(overflowModel.segmented).toBe(true);
+        expect(overflowModel.items).toEqual([{ label: "Dismiss", icon: "X" }]);
+      }
+      expect(stashes.findAllByType(Modal)).toHaveLength(0);
     } finally {
       await act(async () => screen.unmount());
     }

@@ -207,7 +207,7 @@ export function createMessages(isMalay: boolean) {
         add: t("Add QR", "Tambah QR"),
         recent: t("Recent scans", "Imbasan terkini"),
         inbox: t("QR codes found", "Kod QR ditemui"),
-        stashes: t("Stashes", "Simpanan sementara"),
+        stashes: t("Unsaved QRs", "QR belum disimpan"),
         payee: t("Payee", "Penerima"),
         sort: t("Sort by", "Isih mengikut"),
         filters: t("Filters", "Penapis"),
@@ -248,13 +248,8 @@ export function createMessages(isMalay: boolean) {
         bankEmpty: t("No banks found", "Tiada bank ditemui"),
       },
       stashes: {
-        subtitle: t(
-          "Continue where you left off",
-          "Sambung dari tempat terakhir",
-        ),
-        later: t("Maybe later", "Nanti dulu"),
         done: t("All caught up", "Semua sudah disemak"),
-        close: t("Done", "Selesai"),
+        save: t("Save", "Simpan"),
       },
       recent: {
         all: t("All scans", "Semua imbasan"),
@@ -498,14 +493,36 @@ export function createMessages(isMalay: boolean) {
     format: {
       currencyAmount: (amount: string) => `RM ${amount}`,
       amountFromSen: (sen: number) => `RM${(sen / 100).toFixed(2)}`,
-      timestamp: (timestamp: number) =>
-        new Date(timestamp).toLocaleString(isMalay ? "ms-MY" : "en-MY", {
+      timestamp: (timestamp: number, relative = false) => {
+        const date = new Date(timestamp);
+        const locale = isMalay ? "ms-MY" : "en-MY";
+        if (relative) {
+          const today = new Date();
+          const yesterday = new Date(today);
+          yesterday.setDate(today.getDate() - 1);
+          const day = date.toDateString();
+          const prefix =
+            day === today.toDateString()
+              ? t("Today", "Hari ini")
+              : day === yesterday.toDateString()
+                ? t("Yesterday", "Semalam")
+                : undefined;
+          if (prefix) {
+            const time = date.toLocaleTimeString(locale, {
+              hour: "numeric",
+              minute: "2-digit",
+            });
+            return prefix + ", " + time;
+          }
+        }
+        return date.toLocaleString(locale, {
           day: "numeric",
           month: "short",
           year: "numeric",
           hour: "numeric",
           minute: "2-digit",
-        }),
+        });
+      },
     },
   };
 }

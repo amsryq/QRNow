@@ -161,6 +161,7 @@ type ButtonProps = {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   on: () => void;
   testID?: string;
+  segment?: "start" | "end";
   iconOnly?: boolean;
   expanded?: boolean;
 };
@@ -171,6 +172,7 @@ export function Button({
   variant = "primary",
   on,
   testID,
+  segment,
   iconOnly,
   expanded,
 }: ButtonProps) {
@@ -198,6 +200,7 @@ export function Button({
   return (
     <Tap
       testID={testID}
+      hitSlop={segment === "end" ? { right: 8 } : undefined}
       on={on}
       accessibilityLabel={label}
       accessibilityState={expanded === undefined ? undefined : { expanded }}
@@ -209,11 +212,20 @@ export function Button({
           ...row,
           justifyContent: "center",
           gap: 8,
-          minHeight: iconOnly ? 48 : 52,
-          width: iconOnly ? 48 : undefined,
-          paddingHorizontal: iconOnly ? 0 : 12,
-          paddingVertical: iconOnly ? 0 : 12,
-          borderRadius: iconOnly ? 24 : space.corner,
+          minHeight: segment || iconOnly ? 48 : 52,
+          width: iconOnly ? (segment ? 40 : 48) : undefined,
+          paddingHorizontal: iconOnly ? 0 : segment ? 16 : 12,
+          paddingVertical: iconOnly ? 0 : segment ? 8 : 12,
+          borderRadius: segment || iconOnly ? 24 : space.corner,
+          ...(segment === "start" && {
+            borderTopEndRadius: 10,
+            borderBottomEndRadius: 10,
+          }),
+          ...(segment === "end" && {
+            paddingEnd: 4,
+            borderTopStartRadius: 10,
+            borderBottomStartRadius: 10,
+          }),
           backgroundColor,
           transform: [{ scale }],
         }}

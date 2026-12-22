@@ -372,19 +372,18 @@ test.each([0, 1])(
       expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
       expect(labels).not.toContain("Maybe later");
       const overflow = stashes
-        .findAllByType(Button)
-        .find((node) => propsOf(node, Button).icon === "EllipsisVertical");
+        .findAllByType(MaterialControl)
+        .find((node) => propsOf(node, MaterialControl).model.kind === "overflow");
       if (!overflow) {
         throw new Error("Missing scan actions");
       }
-      await act(async () => {
-        propsOf(overflow, Button).on();
-      });
-      expect(
-        stashes.findByType(Modal)
-          .findAllByType(Button)
-          .filter((node) => propsOf(node, Button).label === "Dismiss"),
-      ).toHaveLength(1);
+      const overflowModel = propsOf(overflow, MaterialControl).model;
+      expect(overflowModel.kind).toBe("overflow");
+      if (overflowModel.kind === "overflow") {
+        expect(overflowModel.segmented).toBe(true);
+        expect(overflowModel.items).toEqual([{ label: "Dismiss", icon: "X" }]);
+      }
+      expect(stashes.findAllByType(Modal)).toHaveLength(0);
     } finally {
       await act(async () => screen.unmount());
     }

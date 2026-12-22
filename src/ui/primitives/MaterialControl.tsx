@@ -4,6 +4,12 @@ import { useTheme } from "../../theme/ThemeProvider";
 
 type Props = ViewProps & {
   model:
+    | {
+        kind: "overflow";
+        label: string;
+        segmented: boolean;
+        items: Array<{ label: string; icon?: "X" }>;
+      }
     | { kind: "button"; label: string; icon?: string; danger: boolean }
     | {
         kind: "dock";

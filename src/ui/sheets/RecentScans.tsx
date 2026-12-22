@@ -127,7 +127,7 @@ function HistoryRow({
                 : undefined
             }
             menuLabel={messages.sheets.recent.actions + " · " + actionLabelTitle}
-            items={[{ label: messages.sheets.recent.dismiss, on: onDismiss }]}
+            items={[{ label: messages.sheets.recent.dismiss, icon: "X", on: onDismiss }]}
           />
         )}
         {!stashed && pending && (

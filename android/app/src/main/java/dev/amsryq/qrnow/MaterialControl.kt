@@ -115,8 +115,8 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
         topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp,
       ) else CircleShape,
       colors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = if (segmented && !expanded) colors.primary else colors.primaryContainer,
-        contentColor = if (segmented && !expanded) colors.onPrimary else colors.onPrimaryContainer,
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
       ),
     ) {
       Icon(painterResource(R.drawable.ic_overflow), data.text("label"), Modifier.size(24.dp))

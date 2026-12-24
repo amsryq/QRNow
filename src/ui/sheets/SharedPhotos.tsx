@@ -104,7 +104,7 @@ export function SharedPhotos({
   if (!progress) {
     return null;
   }
-  const label = t("Scanning photos", "Mengimbas foto");
+  const label = t("Scanning files", "Mengimbas fail");
   return (
     <StatusNotice
       text={label + " · " + progress.text}

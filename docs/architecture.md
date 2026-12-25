@@ -19,7 +19,9 @@ If the database exists and the key is missing or unreadable, block writes. Gener
 
 A scan records an event. A saved QR belongs to a payee. Compare the complete payload for duplicates. Two codes with the same name or acquirer can carry different references.
 
-When a photo contains multiple codes, the engine drops unsupported and invalid payloads and counts distinct remaining strings. Exactly one follows the single-scan path below. Otherwise the engine returns the inbox without recording a scan. The [engine tests](../tests/engine.test.ts) cover both paths.
+[SharedPhotos](../src/ui/sheets/SharedPhotos.tsx) collects QR payloads across all files in an Android share. [QrCodec](../android/app/src/main/java/com/margelo/nitro/app/qrtools/QrCodec.kt) scans images and PDF pages. For Office, OpenDocument and ZIP files, it looks for embedded images and PDFs. Page and archive limits mean a scan can miss codes in large files.
+
+For a shared batch or a photo with multiple codes, the engine drops invalid and unsupported payloads and counts distinct remaining strings. Exactly one follows the single-scan path below. Otherwise the engine returns the inbox without recording a scan. The [engine tests](../tests/engine.test.ts) cover both paths.
 
 | Action | Stored result |
 | --- | --- |

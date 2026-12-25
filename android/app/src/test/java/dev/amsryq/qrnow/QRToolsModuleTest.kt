@@ -198,6 +198,60 @@ class QRToolsModuleTest {
     assertEquals(listOf(two), SharedPhotos.current()?.photos)
   }
 
+  @Test fun sharedDocumentsAndMixedBatchesAreCapturedWhileUnsupportedTypesAreRejected() {
+    val pdf = Uri.parse("content://docs/invoice.pdf")
+    val docx = Uri.parse("content://docs/poster.docx")
+    val zip = Uri.parse("content://docs/qrs.zip")
+    val img = Uri.parse("content://gallery/qr.png")
+
+    assertFalse(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "*/*"
+      putExtra(Intent.EXTRA_STREAM, pdf)
+    }))
+    assertFalse(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "video/mp4"
+      putExtra(Intent.EXTRA_STREAM, pdf)
+    }))
+    assertFalse(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "application/octet-stream"
+      putExtra(Intent.EXTRA_STREAM, pdf)
+    }))
+
+    assertTrue(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "application/pdf; charset=binary"
+      putExtra(Intent.EXTRA_STREAM, pdf)
+    }))
+    assertTrue(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      putExtra(Intent.EXTRA_STREAM, docx)
+    }))
+    assertTrue(SharedPhotos.capture(Intent(Intent.ACTION_SEND).apply {
+      type = "application/zip"
+      putExtra(Intent.EXTRA_STREAM, zip)
+    }))
+    assertTrue(SharedPhotos.capture(Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+      type = "*/*"
+      clipData = ClipData.newRawUri("mixed", img).apply {
+        addItem(ClipData.Item(pdf))
+      }
+    }))
+
+    val first = requireNotNull(SharedPhotos.current())
+    assertEquals(listOf(pdf), first.photos)
+    SharedPhotos.finish(first.id)
+
+    val second = requireNotNull(SharedPhotos.current())
+    assertEquals(listOf(docx), second.photos)
+    SharedPhotos.finish(second.id)
+
+    val third = requireNotNull(SharedPhotos.current())
+    assertEquals(listOf(zip), third.photos)
+    SharedPhotos.finish(third.id)
+
+    val fourth = requireNotNull(SharedPhotos.current())
+    assertEquals(listOf(img, pdf), fourth.photos)
+  }
+
   @Test fun importPhotoEnforcesPermissionAndDecodesContentUri() {
     val app = RuntimeEnvironment.getApplication()
     val png = QrCodec.checkedPng("QRNOW SYNTHETIC TEST")

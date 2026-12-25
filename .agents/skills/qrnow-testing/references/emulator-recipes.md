@@ -30,7 +30,7 @@ adb -s <serial> shell pm grant dev.amsryq.qrnow android.permission.READ_MEDIA_IM
 
 Maestro's `payees`, `qr-details`, and `sharing` flows expect an English library containing a `multi-qr-payee` row (one payee with 2+ reusable QRs).
 
-1. Render 2+ eligible static payloads from [docs/qr-cases.json](../../../../docs/qr-cases.json) — for example `personal` and `merchant-reference` (both have `qrName: "TEST ONLY"` and no fixed amount; optionally add `merchant-embedded-crc-marker` for a second payee) — into PNG files locally under `build/seed-qrs/`.
+1. Render 2+ eligible static payloads from [tests/fixtures/qr-cases.json](../../../../tests/fixtures/qr-cases.json) — for example `personal` and `merchant-reference` (both have `qrName: "TEST ONLY"` and no fixed amount; optionally add `merchant-embedded-crc-marker` for a second payee) — into PNG files locally under `build/seed-qrs/`.
 2. Push the PNGs to the emulator and register them with MediaStore (run from PowerShell or prefix `MSYS_NO_PATHCONV=1` in Git Bash/MSYS so `/sdcard/...` is not rewritten):
    ```powershell
    adb -s <serial> shell mkdir -p /sdcard/Pictures/QRNow-Test

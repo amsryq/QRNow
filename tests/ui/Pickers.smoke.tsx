@@ -2,7 +2,7 @@ import { FlatList, PermissionsAndroid, Platform, TextInput } from "react-native"
 import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
-import cases from "../../docs/qr-cases.json";
+import cases from "../fixtures/qr-cases.json";
 import { App } from "../../src/App";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
 import type {

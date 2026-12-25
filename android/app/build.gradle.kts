@@ -49,7 +49,7 @@ react {
 
 android {
   defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-  sourceSets["test"].resources.srcDir(rootProject.file("../docs"))
+  sourceSets["test"].resources.srcDir(rootProject.file("../tests/fixtures"))
 }
 
 dependencies {

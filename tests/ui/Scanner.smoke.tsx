@@ -1,7 +1,7 @@
 import { act, create } from "react-test-renderer";
 import { AppState } from "react-native";
 import { Camera } from "react-native-vision-camera";
-import cases from "../../docs/qr-cases.json";
+import cases from "../fixtures/qr-cases.json";
 import { ScannerSheet } from "../../src/ui/sheets/ScannerSheet";
 import { Button } from "../../src/ui/primitives/kit";
 

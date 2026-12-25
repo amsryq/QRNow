@@ -79,11 +79,11 @@ Available flows: `library`, `recent`, `payees`, `qr-details`, `sharing`, `discov
   - Derive tap coordinates from `ui_find_element` or `ui_dump` bounds (native device pixels); MCP `screenshot` previews are downscaled and return inline base64 only.
   - After tapping controls that open sheets or React Native `Modal` dialogs, wait for an expected element (poll `ui_find_element` or pause ~600ms) before dumping, tapping again, or screenshotting — scrcpy's frame settle does not cover JS-driven modal/sheet animations.
 
-For full-res PNG artifact capture (`build/<feature>-preview/`), resetting/seeding a synthetic multi-QR test library from `docs/qr-cases.json`, or recording motion clips and `ffmpeg` frame strips to check animation timing/easing, read [references/emulator-recipes.md](references/emulator-recipes.md).
+For full-res PNG artifact capture (`build/<feature>-preview/`), resetting/seeding a synthetic multi-QR test library from `tests/fixtures/qr-cases.json`, or recording motion clips and `ffmpeg` frame strips to check animation timing/easing, read [references/emulator-recipes.md](references/emulator-recipes.md).
 
 ### Feature checklist (permissions, scanner, pickers)
 
-- **Privacy & data hygiene:** Never expose personal contacts, personal media filenames, screenshots, or real QR payloads/identifiers in replies. Never tap or authorize bank payments. Use synthetic payees/QRs (e.g., payloads from [docs/qr-cases.json](../../../docs/qr-cases.json)) when testing pickers and payees.
+- **Privacy & data hygiene:** Never expose personal contacts, personal media filenames, screenshots, or real QR payloads/identifiers in replies. Never tap or authorize bank payments. Use synthetic payees/QRs (e.g., payloads from [tests/fixtures/qr-cases.json](../../../tests/fixtures/qr-cases.json)) when testing pickers and payees.
 - **Permissions (only test deny -> retry -> grant when initially `granted=false` in `dumpsys package dev.amsryq.qrnow`):**
   - Camera (`CAMERA`): **Add QR -> Scan QR** triggers `GrantPermissionsActivity`; denying shows fallback action (`Allow camera access to scan`); retrying re-prompts; granting starts `LiveScanner`.
   - Photos (`READ_MEDIA_IMAGES`, `READ_MEDIA_VISUAL_USER_SELECTED`): **Add QR -> Choose photo** triggers `GrantPermissionsActivity`; denying shows notice (`Allow photo access to choose a QR image.`); retrying re-prompts; granting opens `PhotoPickerSheet`.

@@ -825,7 +825,7 @@ export function findProviderByAcquirerId(
   return PROVIDERS_BY_ACQUIRER.get(acquirerId.trim()) ?? null;
 }
 
-// Fave only scans its own merchant QRs. See docs/05_phase_1.md.
+// Fave only scans its own merchant QRs. See docs/bank-apps.md.
 const paymentProviders = PROVIDERS.filter(
   (provider) => provider.androidPackage !== null && provider.id !== "fave",
 );

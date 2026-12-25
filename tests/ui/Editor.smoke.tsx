@@ -1,7 +1,7 @@
 import { Modal, TextInput, View } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
-import cases from "../../docs/qr-cases.json";
+import cases from "../fixtures/qr-cases.json";
 import { Tap } from "../../src/ui/primitives/kit";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import { BankPickerSheet } from "../../src/ui/sheets/BankPickerSheet";

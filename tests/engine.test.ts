@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import cases from "../docs/qr-cases.json";
+import cases from "./fixtures/qr-cases.json";
 import { createLibraryEngine } from "../src/app/libraryEngine";
 import type { EngineEvent } from "../src/app/libraryEngine";
 import type { BankHandoffResult } from "../src/domain/duitnow";

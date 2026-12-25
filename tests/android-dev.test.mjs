@@ -7,7 +7,7 @@ import {
 test("classifyChangedFiles separates clean, non-app, js, android, and native changes", () => {
   expect(classifyChangedFiles([])).toEqual({ kind: "clean", label: "clean" });
   expect(
-    classifyChangedFiles([".agents/skills/qrnow-testing/SKILL.md", "docs/05_phase_1.md"]),
+    classifyChangedFiles([".agents/skills/qrnow-testing/SKILL.md", "docs/android-testing.md"]),
   ).toEqual({
     kind: "non-app",
     label: "non-app (no APK rebuild needed)",

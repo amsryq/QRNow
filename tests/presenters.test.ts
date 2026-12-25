@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import cases from "../docs/qr-cases.json";
+import cases from "./fixtures/qr-cases.json";
 import { crc16 } from "../src/domain/duitnow";
 import { parseListingUrl } from "../src/domain/model";
 import type { BookmarkedListing, DirectoryListing } from "../src/domain/model";

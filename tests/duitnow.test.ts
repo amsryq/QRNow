@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import cases from "../docs/qr-cases.json";
-import variations from "../docs/qr-variations.json";
+import cases from "./fixtures/qr-cases.json";
+import variations from "./fixtures/qr-variations.json";
 import {
   crc16,
   eligibility,

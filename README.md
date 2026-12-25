@@ -53,4 +53,4 @@ You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Andr
 - `bun run verify` runs lint, type checks, unit tests, and UI smoke tests. It also runs Android unit tests when Android files change.
 - `bun run verify --all` runs all JavaScript and Android checks.
 
-See the [Android testing guide](./docs/05_phase_1.md) for Maestro setup and screenshot comparisons.
+See the [contributor guides](./docs/README.md) for QR rules, Android testing and release checks.

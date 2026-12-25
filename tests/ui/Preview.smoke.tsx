@@ -1,6 +1,6 @@
 import { act, create } from "react-test-renderer";
 import type { ReactTestRenderer } from "react-test-renderer";
-import cases from "../../docs/qr-cases.json";
+import cases from "../fixtures/qr-cases.json";
 import type { RenderedQr } from "../../src/domain/ports";
 import { Preview } from "../../src/ui/sheets/Preview";
 

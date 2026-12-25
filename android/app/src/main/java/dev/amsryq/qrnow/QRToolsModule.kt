@@ -305,7 +305,7 @@ class QRToolsModule(private val context: ReactApplicationContext) : NativeQRTool
       try {
         val batch = requireNotNull(SharedPhotos.current()?.takeIf { it.id == id })
         val uri = requireNotNull(batch.photos[index.toInt()])
-        val values = QrCodec.importPhoto(app.contentResolver, uri)
+        val values = QrCodec.importSharedFile(app.contentResolver, uri, app.cacheDir)
         promise.resolve(Arguments.createArray().apply { values.forEach(::pushString) })
       } catch (_: Exception) {
         promise.reject("decode", "decode")

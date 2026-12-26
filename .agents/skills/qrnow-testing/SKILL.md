@@ -24,10 +24,9 @@ Done when you know the target device serial (if deploying/testing) and whether a
 ## 2. Verify code (`verify`)
 
 ```powershell
-bun run verify          # JS/TS/UI checks + Android unit tests if android/ changed
+bun run verify          # All device-free checks including Android JVM tests
 bun run verify --js     # Fast JS/TS/UI-only pass (skips Gradle)
 bun run verify --native # Android JVM unit tests only (:app:testDebugUnitTest, zero CMake)
-bun run verify --all    # Full gate before finishing
 ```
 
 Done when output ends with `ALL CHECKS PASSED`. Fix every failure before moving to device/E2E testing.
@@ -56,7 +55,9 @@ Done when `deploy` prints `OK deploy -> <serial> ... | reverse:8081=ok | metro=r
 
 ## 4. Run E2E & visual checks
 
-### Maestro visual regression (disposable emulator with synthetic data only)
+### Maestro journeys and optional visual regression (disposable emulator with synthetic data only)
+
+Follow [Maestro setup](../../../docs/android-testing.md#maestro-journeys). Stop Metro, run `bun run test:maestro --deploy --device <serial>` to install the bundled fixture app and check user journeys. Omit `--deploy` to reuse the build. Add `--capture` for screenshots.
 
 Available flows: `library`, `recent`, `payees`, `qr-details`, `sharing`, `discovery`, `settings` (or omit flow names for the full suite). Pass `--device <serial>` whenever multiple devices are attached.
 
@@ -94,8 +95,8 @@ For full-res PNG artifact capture (`build/<feature>-preview/`), resetting/seedin
 
 ## 5. Completion gate
 
-1. `bun run verify --all` passes.
-2. For UI changes, `bun run test:maestro --device <serial> --compare` (or full capture) passes for covered screens, and any changed states outside the existing flows (e.g., dialogs, Editor help, pickers, transient states) are verified with ad-hoc PNG captures in `build/<feature>-preview/` (or an updated Maestro flow). Note which screens were verified via Maestro vs ad-hoc captures.
+1. `bun run verify` passes.
+2. For UI changes, `bun run test:maestro --device <serial> --compare` (or `--capture` when no baseline exists) passes for covered screens, and any changed states outside the existing flows (e.g., dialogs, Editor help, pickers, transient states) are verified with ad-hoc PNG captures in `build/<feature>-preview/` (or an updated Maestro flow). Note which screens were verified via Maestro vs ad-hoc captures.
 3. No personal contacts, media filenames, screenshots, or real QR payloads appear in replies. Never authorize bank payments.
 
 For WSA wake/focus recovery, DEX or CMake blockers, and physical-device notes, read [references/device-troubleshooting.md](references/device-troubleshooting.md).

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import {
   captureScope,
+  prepareScreenshot,
   visualRegression,
 } from "../scripts/visual-regression.mjs";
 
@@ -97,5 +98,22 @@ test("uninitialized comparisons report new screens and reject ambiguous capture 
     ]);
     await expect(check("baseline", [path, path])).rejects.toThrow("unique");
     await expect(check("baseline", [])).rejects.toThrow("No screenshots");
+  });
+});
+
+test("visual captures exclude only a matching visible Android status bar", async () => {
+  await fixture(async ({ picture, latest }) => {
+    const source = await picture("raw", 255);
+    const target = join(latest, "prepared.png");
+    for (const [frame, height] of [
+      ["type=statusBars frame=[0,0][2,1] visible=true", 1],
+      ["type=statusBars frame=[0,0][2,1] visible=false", 2],
+      ["type=statusBars frame=[0,0][3,1] visible=true", 2],
+      ["", 2],
+    ]) {
+      await prepareScreenshot(source, target, frame);
+      expect((await sharp(target).metadata()).height).toBe(height);
+    }
+    expect((await sharp(source).metadata()).height).toBe(2);
   });
 });

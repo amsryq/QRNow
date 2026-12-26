@@ -6,7 +6,11 @@ name: open-payee
     index: 0
 - assertVisible: "Edit payee"
 - assertVisible: "View payee"
-- takeScreenshot: payee-actions
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: payee-actions
 - back
 - assertNotVisible: "Edit payee"
 - tapOn:

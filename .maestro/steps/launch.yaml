@@ -1,30 +1,13 @@
 appId: dev.amsryq.qrnow
-name: launch
+name: Launch synthetic library
 ---
-- retry:
-    maxRetries: 1
-    commands:
-      - launchApp
-      - extendedWaitUntil:
-          visible:
-            id: "add-qr|close-sheet"
-          timeout: 60000
-      - runFlow:
-          when:
-            visible:
-              id: close-sheet
-          commands:
-            - waitForAnimationToEnd
-            - runFlow:
-                when:
-                  true: ${CAPTURE_STARTUP == 'yes'}
-                commands:
-                  - takeScreenshot: startup-sheet
-            - tapOn:
-                id: close-sheet
-            - waitForAnimationToEnd
-      - assertNotVisible:
-          id: close-sheet
-      - assertVisible:
-          id: add-qr
-      - assertVisible: "Search saved QRs"
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: maestro-fixture
+    timeout: 60000
+- assertVisible:
+    id: multi-qr-payee
+- assertVisible:
+    id: add-qr
+- assertVisible: "Search saved QRs"

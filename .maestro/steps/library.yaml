@@ -4,30 +4,55 @@ name: library
 - tapOn:
     id: open-filters
 - assertVisible: "Apply filters"
-- takeScreenshot: saved-filters
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: saved-filters
 - tapOn:
     id: close-sheet
 - assertNotVisible:
     id: close-sheet
+- tapOn:
+    id: open-sort
+- assertVisible: "Recently used"
 - runFlow:
     when:
-      visible:
-        id: open-sort
+      true: ${VISUAL == 'yes'}
     commands:
-      - tapOn:
-          id: open-sort
-      - assertVisible: "Recently used"
       - takeScreenshot: sort-options
-      - tapOn:
-          id: close-sheet
-      - assertNotVisible:
-          id: close-sheet
+- tapOn:
+    id: close-sheet
+- assertNotVisible:
+    id: close-sheet
 - tapOn:
     id: add-qr
 - assertVisible: "Scan QR"
 - assertVisible: "Choose photo"
 - assertNotVisible:
     id: close-sheet
-- takeScreenshot: add-qr-menu
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: add-qr-menu
 - back
 - assertNotVisible: "Choose photo"
+- tapOn: "Search saved QRs"
+- inputText: "Ali"
+- pressKey: Enter
+- assertVisible: "No matches"
+- tapOn:
+    id: open-filters
+- tapOn: "Favorites"
+- tapOn: "Apply filters"
+- assertVisible: "Clear filters"
+- assertVisible: "Clear filters, Favorites"
+- tapOn:
+    id: clear-filters
+- assertNotVisible:
+    id: clear-filters
+- assertVisible: "Ali"
+- tapOn: "Clear search"
+- assertVisible:
+    id: multi-qr-payee

@@ -23,7 +23,7 @@ Edit [NativeQRTools.ts](src/platform/NativeQRTools.ts) for Codegen changes. Grad
 ## Build and verify
 
 - Install dependencies with `bun install --frozen-lockfile`. See the [README](README.md) for prerequisites.
-- Run `bun run verify` for lint, three TypeScript projects, Bun tests and UI smoke tests. It includes Android unit tests when `android/` changes. Use `--js`, `--native` or `--all` to select checks.
+- Run `bun test` during development and `bun run verify` for all device-free checks. Use Jest with React Native Testing Library for isolated React tests and `bun run test:maestro` for user journeys. See [Android testing](docs/android-testing.md) for setup.
 - Use Metro Fast Refresh for JavaScript and TypeScript edits. Rebuild for native code, Codegen, Android resources or native dependencies.
 - Load the [qrnow-testing skill](.agents/skills/qrnow-testing/SKILL.md) for build, deploy, emulator, WSA and Maestro workflows. Use only disposable emulators with synthetic data for screenshots. Never authorize a payment.
 

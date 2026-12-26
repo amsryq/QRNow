@@ -1,6 +1,13 @@
 name: Android release APK
 
 on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: First release is 0.1.0, then select the version bump
+        type: choice
+        options: [patch, minor]
+        default: patch
   pull_request:
   push:
     branches: [master]
@@ -13,7 +20,7 @@ permissions:
 
 concurrency:
   group: android-release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -38,7 +45,9 @@ jobs:
 
   release:
     needs: verify
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     env:
       # Keep Ninja and Gradle workers from oversubscribing the 4-core runner.
@@ -140,16 +149,54 @@ jobs:
       - name: Check Gradle output and cache native APK
         if: steps.native.outputs.cache-hit != 'true'
         run: bash scripts/ci-apk.sh seed
-      - name: Verify signature, alignment and embedded Hermes bundle
+      - name: Select release version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          git fetch --tags --quiet
+          latest=$(git tag --list 'v0.*' --sort=-v:refname | grep -Ex 'v0\.[0-9]+\.[0-9]+' | sed -n '1p' || true)
+          version=0.1.0
+          if [[ -n "$latest" ]]; then
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            if [[ "$BUMP" == minor ]]; then
+              version="0.$((minor+1)).0"
+            else
+              version="0.$minor.$((patch+1))"
+            fi
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version="$version-nightly.$GITHUB_RUN_NUMBER"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "CODE=$((GITHUB_RUN_NUMBER+3))" >> "$GITHUB_ENV"
+      - name: Sign APK with the QRNow release key
+        env:
+          QRNOW_KEYSTORE: ${{ secrets.QRNOW_KEYSTORE }}
+          QRNOW_PASSWORD: ${{ secrets.QRNOW_PASSWORD }}
+        run: bash scripts/ci-apk.sh sign
+      - name: Verify signature, version, alignment and embedded Hermes bundle
         run: bash scripts/ci-apk.sh verify
 
-      - name: Rename APK
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mv android/app/build/outputs/apk/release/app-release.apk \
-            "android/app/build/outputs/apk/release/QRNow-arm64-v8a-release-${{ github.sha }}.apk"
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: QRNow-release-${{ github.sha }}
-          path: android/app/build/outputs/apk/release/QRNow-arm64-v8a-release-${{ github.sha }}.apk
-          if-no-files-found: error
+          apk=QRNow-arm64-v8a.apk
+          mv android/app/build/outputs/apk/release/app-release.apk "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh release create "v$VERSION" "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
+              --title "QRNow $VERSION" --prerelease --generate-notes
+          else
+            title="QRNow $VERSION"
+            notes=$(git log -1 --format='%h %s')
+            if gh release view nightly >/dev/null 2>&1; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" \
+                -f sha="$GITHUB_SHA" -F force=true --silent
+              gh release upload nightly "$apk" "$apk.sha256" --clobber
+              gh release edit nightly --title "$title" --notes "$notes" --prerelease
+            else
+              gh release create nightly "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
+                --title "$title" --notes "$notes" --prerelease
+            fi
+          fi

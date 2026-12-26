@@ -40,13 +40,26 @@ case "$1" in
       zip -qd new.apk "$bundle" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
       zip -q0 new.apk "$bundle"
     )
-    "$tools/zipalign" -P 16 -f 4 "$work/new.apk" "$work/aligned.apk"
-    "$tools/apksigner" sign --ks android/app/debug.keystore --ks-key-alias androiddebugkey \
-      --ks-pass pass:android --key-pass pass:android --out "$apk" "$work/aligned.apk"
+    mv "$work/new.apk" "$apk"
+    ;;
+  sign)
+    unzip -p "$apk" AndroidManifest.xml > "$work/AndroidManifest.xml"
+    python3 scripts/version-manifest.py "$work/AndroidManifest.xml" "$VERSION" "$CODE"
+    zip -qd "$apk" AndroidManifest.xml 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
+    zip -qj "$apk" "$work/AndroidManifest.xml"
+    "$tools/zipalign" -P 16 -f 4 "$apk" "$work/aligned.apk"
+    umask 077
+    trap 'rm -f "$work/key.p12"' EXIT
+    printf %s "$QRNOW_KEYSTORE" | base64 -d > "$work/key.p12"
+    "$tools/apksigner" sign --ks "$work/key.p12" --ks-key-alias qrnow \
+      --ks-pass env:QRNOW_PASSWORD --out "$apk" "$work/aligned.apk"
     ;;
   verify)
     "$tools/zipalign" -c -P 16 4 "$apk"
-    "$tools/apksigner" verify --print-certs "$apk"
+    "$tools/apksigner" verify --print-certs "$apk" > "$work/certs"
+    grep -Fx 'Signer #1 certificate SHA-256 digest: bcbf5569c259582094e3b4a76ac87c9d081424a9d8c9f99b0290af5a4897897c' "$work/certs"
+    "$tools/aapt2" dump badging "$apk" > "$work/badging"
+    grep -F "package: name='dev.amsryq.qrnow' versionCode='$CODE' versionName='$VERSION'" "$work/badging"
     unzip -p "$apk" "$bundle" | cmp - "$work/$bundle"
     ;;
   *) exit 2 ;;

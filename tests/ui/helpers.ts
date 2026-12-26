@@ -1,8 +1,22 @@
-import type { ReactTestInstance } from "react-test-renderer";
+import type { ReactElement } from "react";
+import { act, create } from "react-test-renderer";
+import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
 import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
+import { Label, ListRow, Button, IconButton } from "../../src/ui/primitives/kit";
+import {
+  MaterialControl,
+} from "../../src/ui/primitives/MaterialControl";
+import type { MaterialControlModel } from "../../src/ui/primitives/MaterialControl";
 import { makePayee } from "../factories";
 import cases from "../fixtures/qr-cases.json";
+import {
+  TextInput,
+  createMockViewRef,
+  isMockTextInputRef,
+  isTapGestureRecognizer,
+} from "./renderer";
+import type { MockTextInputRef, TapGestureRecognizer } from "./renderer";
 
 export function createFakeAdapters(options?: {
   items?: Array<LibraryItem>;
@@ -137,4 +151,236 @@ export function propsOf<P extends object>(
     throw new Error("Unexpected component");
   }
   return node.props;
+}
+
+export type RenderedScreen = {
+  readonly renderer: ReactTestRenderer;
+  readonly root: ReactTestInstance;
+  readonly rerender: (element: ReactElement) => Promise<void>;
+  readonly unmount: () => Promise<void>;
+};
+
+export async function renderScreen(
+  element: ReactElement,
+): Promise<RenderedScreen> {
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(element);
+  });
+  return {
+    renderer,
+    get root() {
+      return renderer.root;
+    },
+    async rerender(next: ReactElement) {
+      await act(async () => {
+        renderer.update(next);
+      });
+    },
+    async unmount() {
+      await act(async () => {
+        renderer.unmount();
+      });
+    },
+  };
+}
+
+function isHostType(value: unknown, expected: string): boolean {
+  return value === expected;
+}
+
+export function findTapRecognizer(
+  node: ReactTestInstance,
+): TapGestureRecognizer | undefined {
+  const candidates = node.findAll(
+    (item) =>
+      isHostType(item.type, "nitro-view") &&
+      Array.isArray(item.props.gestureRecognizers) &&
+      item.props.gestureRecognizers.some(isTapGestureRecognizer),
+  );
+  const target = candidates[0];
+  if (!target) {
+    return undefined;
+  }
+  const recognizers: unknown = target.props.gestureRecognizers;
+  if (!Array.isArray(recognizers)) {
+    return undefined;
+  }
+  return recognizers.find(isTapGestureRecognizer);
+}
+
+export function pressNode(node: ReactTestInstance) {
+  const tap = findTapRecognizer(node);
+  if (!tap?.onTap) {
+    throw new Error("Expected a pressable NitroUI node with TapGestureRecognizer");
+  }
+  tap.onTap(tap, createMockViewRef());
+}
+
+export async function press(node: ReactTestInstance) {
+  await act(async () => {
+    pressNode(node);
+  });
+}
+
+function isTextChangedHandler(
+  value: unknown,
+): value is (change: { text: string }) => void {
+  return typeof value === "function";
+}
+
+function isScrollHandler(
+  value: unknown,
+): value is (event: { contentOffset: { x: number; y: number } }) => void {
+  return typeof value === "function";
+}
+
+function getInputInstance(node: ReactTestInstance): {
+  node: ReactTestInstance;
+  ref: MockTextInputRef;
+} {
+  const input = isHostType(node.type, "nitro-text-input")
+    ? node
+    : node.find((item) => isHostType(item.type, "nitro-text-input"));
+  const ref: unknown = input.props._ref;
+  if (!isMockTextInputRef(ref)) {
+    throw new Error("Expected mocked TextInput ref");
+  }
+  return { node: input, ref };
+}
+
+export function getInputValue(node: ReactTestInstance): string {
+  return getInputInstance(node).ref.text;
+}
+
+export function typeTextSync(node: ReactTestInstance, text: string) {
+  const { node: input } = getInputInstance(node);
+  const handler: unknown = input.props.onTextChanged;
+  if (!isTextChangedHandler(handler)) {
+    throw new Error("Expected TextInput onTextChanged handler");
+  }
+  handler({ text });
+}
+
+export async function typeText(node: ReactTestInstance, text: string) {
+  await act(async () => {
+    typeTextSync(node, text);
+  });
+}
+
+export function focusInput(node: ReactTestInstance) {
+  const { ref } = getInputInstance(node);
+  ref.focus();
+}
+
+export function blurInput(node: ReactTestInstance) {
+  const { ref } = getInputInstance(node);
+  ref.blur();
+}
+
+export function findTextInputByPlaceholder(
+  root: ReactTestInstance,
+  placeholder: string,
+): ReactTestInstance {
+  return root.find(
+    (node) =>
+      node.type === TextInput && node.props.placeholder === placeholder,
+  );
+}
+
+export function allLabels(root: ReactTestInstance): Array<string> {
+  return root
+    .findAllByType(Label)
+    .map((node) => String(propsOf(node, Label).children));
+}
+
+export function findLabel(
+  root: ReactTestInstance,
+  text: string,
+): ReactTestInstance | undefined {
+  return root.findAllByType(Label).find(
+    (node) => propsOf(node, Label).children === text,
+  );
+}
+
+export function findButton(
+  root: ReactTestInstance,
+  label: string,
+): ReactTestInstance {
+  const match = root
+    .findAllByType(Button)
+    .find((node) => propsOf(node, Button).label === label);
+  if (!match) {
+    throw new Error(`Missing Button with label "${label}"`);
+  }
+  return match;
+}
+
+export function findIconButton(
+  root: ReactTestInstance,
+  label: string,
+): ReactTestInstance {
+  const match = root
+    .findAllByType(IconButton)
+    .find((node) => propsOf(node, IconButton).label === label);
+  if (!match) {
+    throw new Error(`Missing IconButton with label "${label}"`);
+  }
+  return match;
+}
+
+export function findListRow(
+  root: ReactTestInstance,
+  label: string,
+): ReactTestInstance {
+  const match = root
+    .findAllByType(ListRow)
+    .find((node) => propsOf(node, ListRow).label === label);
+  if (!match) {
+    throw new Error(`Missing ListRow with label "${label}"`);
+  }
+  return match;
+}
+
+export function findControls(
+  root: ReactTestInstance,
+  kind: MaterialControlModel["kind"],
+): Array<ReactTestInstance> {
+  return root
+    .findAllByType(MaterialControl)
+    .filter((node) => propsOf(node, MaterialControl).model.kind === kind);
+}
+
+export function findControl(
+  root: ReactTestInstance,
+  kind: MaterialControlModel["kind"],
+): ReactTestInstance {
+  const match = findControls(root, kind)[0];
+  if (!match) {
+    throw new Error(`Missing MaterialControl with kind "${kind}"`);
+  }
+  return match;
+}
+
+export async function scrollTo(node: ReactTestInstance, y: number) {
+  const scroller = isHostType(node.type, "nitro-scroll-view")
+    ? node
+    : node.find((item) => isHostType(item.type, "nitro-scroll-view"));
+  const onScroll: unknown = scroller.props.onScroll;
+  if (!isScrollHandler(onScroll)) {
+    throw new Error("Expected ScrollView onScroll handler");
+  }
+  await act(async () => {
+    onScroll({ contentOffset: { x: 0, y } });
+  });
+}
+
+export function findSheetCloseButton(sheet: ReactTestInstance) {
+  const match = sheet
+    .findAllByType(IconButton)
+    .find((node) => propsOf(node, IconButton).icon === "X");
+  if (!match) {
+    throw new Error("Missing sheet close IconButton");
+  }
+  return match;
 }

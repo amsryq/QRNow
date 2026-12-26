@@ -1,0 +1,17 @@
+dependencies {
+  implementation "com.google.zxing:core:3.5.4"
+  implementation "net.zetetic:sqlcipher-android:4.9.0"
+  implementation "androidx.sqlite:sqlite:2.5.2"
+  implementation "androidx.work:work-runtime-ktx:2.10.1"
+  implementation "androidx.camera:camera-camera2:1.4.2"
+  implementation "androidx.camera:camera-lifecycle:1.4.2"
+  implementation "androidx.camera:camera-view:1.4.2"
+}
+
+android.sourceSets.test.java.srcDir(rootProject.file("../Modules/LibraryStore/android/src/test/java"))
+android.sourceSets.test.resources.srcDir(rootProject.file("../tests/fixtures"))
+
+// QRNow exercises several API levels. Allow Robolectric to resolve their SDKs.
+android.testOptions.unitTests.all {
+  systemProperties.remove("robolectric.dependency.dir")
+}

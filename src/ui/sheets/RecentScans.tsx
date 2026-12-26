@@ -1,25 +1,23 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
-import {
-  findSavedQrByPayload,
-  inspectQrPayload,
-} from "../../domain/library";
+import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import { EmptyState } from "../primitives/EmptyState";
 import {
   Button,
+  HAIRLINE,
   IconButton,
   Label,
-  row,
   Tap,
+  row,
   useColors,
 } from "../primitives/kit";
-import { SplitButton } from "../primitives/SplitButton";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
+import { SplitButton } from "../primitives/SplitButton";
 
 const PAGE_SIZE = 100;
 
@@ -53,36 +51,30 @@ function HistoryRow({
   const status = messages.sheets.recent.status[event.status];
   const eligible = code?.verdict === "eligible";
   const actionLabelTitle =
-    contact ??
-    providerInfo?.name ??
-    qrName ??
-    messages.sheets.recent.unknown;
+    contact ?? providerInfo?.name ?? qrName ?? messages.sheets.recent.unknown;
 
   const pending = event.status === "UNHANDLED";
   const showActions = pending && expanded && !stashed;
   return (
     <View
+      layout={{ paddingHorizontal: stashed ? 0 : 12 }}
       style={{
-        paddingHorizontal: stashed ? 0 : 12,
-        backgroundColor: showActions ? colors.surface : colors.paper,
-        borderRadius: showActions ? 16 : 0,
-        borderBottomWidth: showActions ? 0 : StyleSheet.hairlineWidth,
-        borderBottomColor: colors.line,
+        background: showActions ? colors.surface : colors.paper,
+        cornerRadius: showActions ? 16 : 0,
       }}
     >
-      <View style={row}>
-        <Tap on={onOpen} style={{ ...row, flex: 1, paddingVertical: 16 }}>
+      <View layout={row}>
+        <Tap on={onOpen} layout={{ ...row, flex: 1, paddingVertical: 16 }}>
           {!stashed && (
             <View
+              layout={{ width: 7, height: 7 }}
               style={{
-                width: 7,
-                height: 7,
-                borderRadius: 4,
-                backgroundColor: pending ? colors.blue : "transparent",
+                cornerRadius: 4,
+                background: pending ? colors.blue : undefined,
               }}
             />
           )}
-          <View style={{ flex: 1, gap: 5 }}>
+          <View layout={{ flex: 1, gap: 5 }}>
             {contact ? (
               <>
                 <Label font={stashed ? "name" : "item"}>{contact}</Label>
@@ -127,26 +119,29 @@ function HistoryRow({
                 : undefined
             }
             menuLabel={messages.sheets.recent.actions + " · " + actionLabelTitle}
-            items={[{ label: messages.sheets.recent.dismiss, icon: "X", on: onDismiss }]}
+            items={[
+              {
+                label: messages.sheets.recent.dismiss,
+                icon: "X",
+                on: onDismiss,
+              },
+            ]}
           />
         )}
         {!stashed && pending && (
-          <View
-            style={{ transform: [{ rotate: expanded ? "-90deg" : "90deg" }] }}
-          >
+          <View style={{ rotate: expanded ? -90 : 90 }}>
             <IconButton
               icon="ChevronRight"
               label={messages.sheets.recent.actions + " · " + actionLabelTitle}
-              expanded={expanded}
               on={onToggle}
             />
           </View>
         )}
       </View>
       {showActions && (
-        <View style={{ ...row, flexWrap: "wrap", paddingBottom: 12 }}>
+        <View layout={{ ...row, flexWrap: "wrap", paddingBottom: 12 }}>
           {eligible && (
-            <View style={{ flexGrow: 1, minWidth: 160 }}>
+            <View layout={{ flexGrow: 1, minWidth: 160 }}>
               <Button
                 variant="primary"
                 icon="Bookmark"
@@ -161,6 +156,9 @@ function HistoryRow({
             on={onDismiss}
           />
         </View>
+      )}
+      {!showActions && (
+        <View layout={{ height: HAIRLINE }} style={{ background: colors.line }} />
       )}
     </View>
   );
@@ -223,44 +221,43 @@ function ScanList({
     <>
       {lead && <Label muted>{lead}</Label>}
       {events.length > 0 && (
-        <View style={{ gap: stashed ? 0 : 4 }}>
+        <View layout={{ gap: stashed ? 0 : 4 }}>
           {!stashed && (
-            <View
-              style={{
-                ...row,
-                gap: 20,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: colors.line,
-              }}
-            >
-              {[false, true].map((review) => (
-                <Tap
-                  key={String(review)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: review === reviewOnly }}
-                  on={() => setReviewOnly(review)}
-                  style={{
-                    minHeight: 48,
-                    justifyContent: "center",
-                    borderBottomWidth: 2,
-                    borderBottomColor:
-                      review === reviewOnly ? colors.blue : "transparent",
-                  }}
-                >
-                  <Label
-                    font="item"
-                    color={
-                      review === reviewOnly ? colors.blue : colors.secondary
-                    }
-                  >
-                    {review
-                      ? messages.sheets.recent.status.UNHANDLED +
-                        " · " +
-                        state.unhandledScanCount
-                      : messages.sheets.recent.all}
-                  </Label>
-                </Tap>
-              ))}
+            <View>
+              <View layout={{ ...row, gap: 20 }}>
+                {[false, true].map((review) => {
+                  const selected = review === reviewOnly;
+                  return (
+                    <Tap
+                      key={String(review)}
+                      on={() => setReviewOnly(review)}
+                      layout={{ minHeight: 48, justifyContent: "space-between" }}
+                    >
+                      <View layout={{ height: 2 }} />
+                      <Label
+                        font="item"
+                        color={selected ? colors.blue : colors.secondary}
+                      >
+                        {review
+                          ? messages.sheets.recent.status.UNHANDLED +
+                            " · " +
+                            state.unhandledScanCount
+                          : messages.sheets.recent.all}
+                      </Label>
+                      <View
+                        layout={{ height: 2 }}
+                        style={{
+                          background: selected ? colors.blue : undefined,
+                        }}
+                      />
+                    </Tap>
+                  );
+                })}
+              </View>
+              <View
+                layout={{ height: HAIRLINE }}
+                style={{ background: colors.line }}
+              />
             </View>
           )}
           {reviewOnly && !state.unhandledScanCount && (
@@ -315,7 +312,9 @@ function ScanList({
           label={
             loading ? messages.app.working : messages.sheets.recent.loadMore
           }
-          on={() => void loadMore()}
+          on={() => {
+            void loadMore();
+          }}
         />
       )}
       {footer}

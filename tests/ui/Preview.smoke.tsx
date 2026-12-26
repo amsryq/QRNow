@@ -1,11 +1,20 @@
-import { act, renderAsync } from "@testing-library/react-native";
-import cases from "../fixtures/qr-cases.json";
+import { act } from "react-test-renderer";
 import type { RenderedQr } from "../../src/domain/ports";
 import { Preview } from "../../src/ui/sheets/Preview";
+import cases from "../fixtures/qr-cases.json";
+import { findButton, renderScreen } from "./helpers";
+import type { RenderedScreen } from "./helpers";
+import { Text } from "./renderer";
+
+function allText(root: RenderedScreen["root"]): Array<string> {
+  return root
+    .findAllByType(Text)
+    .map((node) => String(node.props.children));
+}
 
 test("discards a late preview after switching to an invalid payload", async () => {
   jest.useFakeTimers();
-  let screen!: Awaited<ReturnType<typeof renderAsync>>;
+  let screen!: RenderedScreen;
   const notice = jest.fn();
   const release = jest.fn();
   let finish!: (image: RenderedQr) => void;
@@ -17,14 +26,14 @@ test("discards a late preview after switching to an invalid payload", async () =
   );
 
   try {
-    screen = await renderAsync(
+    screen = await renderScreen(
       <Preview raw={cases[0].raw} renderQr={renderQr} notice={notice} />,
     );
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
     expect(renderQr).toHaveBeenCalledTimes(1);
-    await screen.rerenderAsync(
+    await screen.rerender(
       <Preview raw="invalid" renderQr={renderQr} notice={notice} />,
     );
     await act(async () => {
@@ -39,14 +48,14 @@ test("discards a late preview after switching to an invalid payload", async () =
     expect(renderQr).toHaveBeenCalledTimes(1);
     expect(notice).not.toHaveBeenCalled();
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
     jest.useRealTimers();
   }
 });
 
 test("shares a card labeled with the assigned payee", async () => {
   jest.useFakeTimers();
-  let screen!: Awaited<ReturnType<typeof renderAsync>>;
+  let screen!: RenderedScreen;
   const renderQr = jest.fn(async (): Promise<RenderedQr> => ({
     uri: "file:///card.png",
     exportImage: jest.fn(async () => true),
@@ -54,7 +63,7 @@ test("shares a card labeled with the assigned payee", async () => {
   }));
 
   try {
-    screen = await renderAsync(
+    screen = await renderScreen(
       <Preview
         full
         name="Assigned name"
@@ -68,11 +77,11 @@ test("shares a card labeled with the assigned payee", async () => {
     });
     expect(renderQr).toHaveBeenCalledTimes(1);
     expect(renderQr).toHaveBeenCalledWith(cases[0].raw);
-    expect(screen.getByText("Assigned name")).toBeOnTheScreen();
-    expect(screen.getByText("Share")).toBeOnTheScreen();
-    expect(screen.getByText("Save image")).toBeOnTheScreen();
+    expect(allText(screen.root)).toContain("Assigned name");
+    expect(findButton(screen.root, "Share")).toBeDefined();
+    expect(findButton(screen.root, "Save image")).toBeDefined();
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
     jest.useRealTimers();
   }
 });

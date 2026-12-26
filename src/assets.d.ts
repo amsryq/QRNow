@@ -1,12 +1,24 @@
-declare module "*.svg" {
+declare module "*.svg.qrnow" {
   import type { FC } from "react";
-  import type { SvgProps } from "react-native-svg";
-  const Icon: FC<SvgProps>;
+  import type { VectorIconProps } from "@qrnow/asset-types";
+  const Icon: FC<VectorIconProps>;
   export default Icon;
 }
 
-declare module "*.jpg" {
-  import type { ImageSourcePropType } from "react-native";
-  const image: ImageSourcePropType;
+declare module "*.jpg.qrnow" {
+  import type { Asset } from "@qrnow/asset-types";
+  const image: Asset;
+  export default image;
+}
+
+declare module "*.png.qrnow" {
+  import type { Asset } from "@qrnow/asset-types";
+  const image: Asset;
+  export default image;
+}
+
+declare module "*.webp.qrnow" {
+  import type { Asset } from "@qrnow/asset-types";
+  const image: Asset;
   export default image;
 }

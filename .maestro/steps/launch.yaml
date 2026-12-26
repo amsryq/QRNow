@@ -1,10 +1,11 @@
-appId: dev.amsryq.qrnow
+appId: dev.amsryq.qrnow.maestro
 name: Launch synthetic library
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - extendedWaitUntil:
     visible:
-      id: maestro-fixture
+      text: "TEST ONLY"
     timeout: 60000
 - assertVisible:
     id: multi-qr-payee

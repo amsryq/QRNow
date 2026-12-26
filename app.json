@@ -1,1 +1,4 @@
-{ "name": "QRNow", "displayName": "QRNow" }
+{
+  "name": "qrnow",
+  "bundler": { "plugins": ["./bundler/qrnow.ts"] }
+}

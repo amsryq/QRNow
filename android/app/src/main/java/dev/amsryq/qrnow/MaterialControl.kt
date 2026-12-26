@@ -38,49 +38,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReadableMap
-import com.facebook.react.uimanager.SimpleViewManager
-import com.facebook.react.uimanager.ThemedReactContext
-import com.facebook.react.uimanager.UIManagerHelper
-import com.facebook.react.uimanager.annotations.ReactProp
-import com.facebook.react.uimanager.events.Event
+import android.content.Context
+import org.json.JSONObject
 
-class MaterialControlManager : SimpleViewManager<MaterialControl>() {
-  override fun getName() = "QRMaterialControl"
-  override fun createViewInstance(context: ThemedReactContext) = MaterialControl(context)
+private fun JSONObject.text(name: String) = if (isNull(name)) "" else optString(name)
 
-  @ReactProp(name = "model")
-  fun setModel(view: MaterialControl, model: ReadableMap?) { view.model = model }
-
-  override fun getExportedCustomDirectEventTypeConstants() =
-    mapOf("topAction" to mapOf("registrationName" to "onAction"))
-}
-
-private class ActionEvent(surface: Int, tag: Int, val action: String, val key: String) :
-  Event<ActionEvent>(surface, tag) {
-  override fun getEventName() = "topAction"
-  override fun canCoalesce() = false
-  override fun getEventData() = Arguments.createMap().apply {
-    putString("action", action)
-    putString("key", key)
-  }
-}
-
-private fun ReadableMap.text(name: String) = if (hasKey(name)) getString(name).orEmpty() else ""
-
-class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react) {
-  private val content = ComposeView(react)
-
+class MaterialControl(context: Context) : FrameLayout(context) {
+  private val content = ComposeView(context)
+  var onAction: (String, String) -> Unit = { _, _ -> }
   init { clipChildren = false }
 
-  // Fabric measures sheet children before TrueSheet attaches them to its window.
   // Wait for a window lifecycle before Compose asks for its recomposer.
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     content.setContent { Content() }
     addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-    // Child attachment runs after the parent callback. Fabric can already have
+    // Child attachment runs after the parent callback. NitroUI can already have
     // assigned the final bounds and may skip a second layout pass.
     post {
       if (content.isAttachedToWindow && width > 0 && height > 0) {
@@ -96,15 +69,14 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
     super.onDetachedFromWindow()
   }
 
-  var model by mutableStateOf<ReadableMap?>(null)
+  var model by mutableStateOf<JSONObject?>(null)
   private fun send(action: String, key: String = "") {
-    UIManagerHelper.getEventDispatcherForReactTag(react, id)
-      ?.dispatchEvent(ActionEvent(UIManagerHelper.getSurfaceId(this), id, action, key))
+    onAction(action, key)
   }
 
   @Composable
-  private fun Overflow(data: ReadableMap) {
-    val items = data.getArray("items") ?: return
+  private fun Overflow(data: JSONObject) {
+    val items = data.optJSONArray("items") ?: return
     val segmented = data.getBoolean("segmented")
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -123,14 +95,14 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
     }
     DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuGroup(shapes = MenuDefaults.groupShapes(), modifier = Modifier.widthIn(min = 208.dp)) {
-        for (index in 0 until items.size()) {
-          val item = items.getMap(index) ?: continue
+        for (index in 0 until items.length()) {
+          val item = items.optJSONObject(index) ?: continue
           DropdownMenuItem(
             onClick = {
               expanded = false
               send("select", index.toString())
             },
-            shape = MenuDefaults.itemShape(index, items.size()).shape,
+            shape = MenuDefaults.itemShape(index, items.length()).shape,
             text = { Text(item.text("label")) },
             trailingContent = if (item.text("icon") == "X") {
               { Icon(painterResource(R.drawable.ic_close), null, Modifier.size(MenuDefaults.TrailingIconSize)) }
@@ -157,6 +129,16 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
     )) {
       Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         when (data.text("kind")) {
+          "progress" -> {
+            val color = Color(android.graphics.Color.parseColor(data.text("color")))
+            if (data.optBoolean("reduced")) {
+              androidx.compose.material3.CircularProgressIndicator(
+                progress = { 0.75f }, modifier = Modifier.fillMaxSize(), color = color, strokeWidth = 2.dp)
+            } else {
+              androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.fillMaxSize(), color = color, strokeWidth = 2.dp)
+            }
+          }
           "dock" -> Dock(data)
           "list" -> Library(data)
           "overflow" -> Overflow(data)
@@ -192,7 +174,7 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
   }
 
   @Composable
-  private fun Dock(data: ReadableMap) {
+  private fun Dock(data: JSONObject) {
     val expanded = data.getBoolean("expanded")
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -299,21 +281,21 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
   }
 
   @Composable
-  private fun Library(data: ReadableMap) {
-    val rows = data.getArray("rows")!!
-    val favorites = data.getArray("favorites")!!
+  private fun Library(data: JSONObject) {
+    val rows = data.optJSONArray("rows")!!
+    val favorites = data.optJSONArray("favorites")!!
     val colors = MaterialTheme.colorScheme
     LazyColumn(
       contentPadding = PaddingValues(bottom = data.getDouble("bottom").toInt().dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      if (favorites.size() > 0) {
+      if (favorites.length() > 0) {
         item {
           Text(data.text("favoritesTitle"), color = colors.onSurface, style = MaterialTheme.typography.titleLargeEmphasized)
           LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(vertical = 10.dp)) {
-            items(favorites.size(), key = { favorites.getMap(it)!!.text("key") }) { index ->
-              val tile = favorites.getMap(index)!!
+            items(favorites.length(), key = { favorites.optJSONObject(it)!!.text("key") }) { index ->
+              val tile = favorites.optJSONObject(index)!!
               FilledTonalButton(
                 modifier = Modifier.width(180.dp).heightIn(min = 100.dp).animateItem(),
                 shapes = ButtonDefaults.shapes(shape = RoundedCornerShape(22.dp)),
@@ -348,8 +330,8 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
           }
         }
       }
-      items(rows.size(), key = { "row:" + rows.getMap(it)!!.text("key") }) { index ->
-        val row = rows.getMap(index)!!
+      items(rows.length(), key = { "row:" + rows.optJSONObject(it)!!.text("key") }) { index ->
+        val row = rows.optJSONObject(index)!!
         val key = row.text("key")
         var menu by remember { mutableStateOf(false) }
         Box(Modifier.animateItem()) {
@@ -357,7 +339,7 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
             onClick = { send("open", key) },
             onLongClick = { menu = true },
             modifier = Modifier.testTag(row.text("testID")),
-            shapes = ListItemDefaults.segmentedShapes(index, rows.size()),
+            shapes = ListItemDefaults.segmentedShapes(index, rows.length()),
             colors = ListItemDefaults.colors(containerColor = colors.surface),
             leadingContent = {
               Surface(shape = CircleShape, color = colors.primaryContainer) {
@@ -376,8 +358,8 @@ class MaterialControl(private val react: ThemedReactContext) : FrameLayout(react
             },
           ) { Text(row.text("title"), style = MaterialTheme.typography.titleMedium) }
           DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            val actions = row.getArray("actions")!!
-            repeat(actions.size()) { i ->
+            val actions = row.optJSONArray("actions")!!
+            repeat(actions.length()) { i ->
               DropdownMenuItem(text = { Text(actions.getString(i).orEmpty()) }, onClick = {
                 menu = false
                 send("action:$i", key)

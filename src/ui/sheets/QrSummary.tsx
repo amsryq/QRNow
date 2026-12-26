@@ -1,7 +1,14 @@
-import { useContext, useEffect, useState } from "react";
-import { QrSheetAnchor } from "../primitives/BottomSheet";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { View, useViewSize } from "nitro-ui-renderer";
+import type { ViewRef } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { BANK_OPTIONS, findProviderById } from "../../domain/banks";
 import type { BankId } from "../../domain/banks";
@@ -9,10 +16,11 @@ import { formatQrTag } from "../../domain/duitnow";
 import type { RecognizedQr } from "../../domain/duitnow";
 import { bankIcons } from "../../theme/bankIcons";
 import { useMessages } from "../../theme/Localization";
+import { QrSheetAnchor } from "../primitives/BottomSheet";
 import { IconStrip } from "../primitives/IconStrip";
-import { Button, Glyph, Label, Tap, useTheme } from "../primitives/kit";
-import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { InfoDialog } from "../primitives/InfoDialog";
+import { Button, Glyph, HAIRLINE, Label, Tap, useTheme } from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { Preview } from "./Preview";
 
 export function QrCodeShell({
@@ -46,11 +54,33 @@ export function QrCodeShell({
   const { engine, sheets, tell } = useApp();
   const eligible = code.verdict === "eligible";
   const [available, setAvailable] = useState<ReadonlyArray<BankId> | null>(null);
+  const cardViewRef = useRef<ViewRef | null>(null);
+  const { ref: cardSizeRef, size: cardSize } = useViewSize();
+
+  const attachCardRef = useCallback(
+    (view: ViewRef | null) => {
+      cardViewRef.current = view;
+      if (typeof cardSizeRef === "function") {
+        return cardSizeRef(view);
+      }
+    },
+    [cardSizeRef],
+  );
+
+  useLayoutEffect(() => {
+    if (cardSize && reportQrCenter && cardViewRef.current) {
+      // Compact Preview: frame + panel padding + logo + gap + half the QR.
+      const y = cardViewRef.current.getFrame().y;
+      reportQrCenter(y + 8 + 10 + 52 + 4 + 144 / 2);
+    }
+  }, [cardSize, reportQrCenter]);
+
   useEffect(() => {
     if (eligible && !preview) {
       return engine.watchAvailableBanks(setAvailable);
     }
   }, [eligible, engine, preview]);
+
   const providerInfo = findProviderById(providerOverride ?? code.providerId);
   const previewName =
     qrNameOverride?.trim() ||
@@ -79,17 +109,14 @@ export function QrCodeShell({
       )}
       {eligible ? (
         <View
-          // Compact Preview: frame + panel padding + logo + gap + half the QR.
-          onLayout={(event) =>
-            reportQrCenter?.(
-              event.nativeEvent.layout.y + 8 + 10 + 52 + 4 + 144 / 2,
-            )
-          }
-          style={{
-            backgroundColor: c.surface,
-            borderRadius: 20,
+          ref={attachCardRef}
+          layout={{
             overflow: "hidden",
-            borderWidth: StyleSheet.hairlineWidth,
+            borderWidth: HAIRLINE,
+          }}
+          style={{
+            background: c.surface,
+            cornerRadius: 20,
             borderColor: c.line,
           }}
         >
@@ -117,28 +144,36 @@ export function QrCodeShell({
                 enabled,
                 onPress: enabled
                   ? () => {
-                      void engine.handoffToBank(handoffTarget, bank.id).then((outcome) => {
-                        if (outcome === "missing_app") {
-                          setAvailable((ids) => ids?.filter((id) => id !== bank.id) ?? null);
-                        }
-                      });
+                      void engine
+                        .handoffToBank(handoffTarget, bank.id)
+                        .then((outcome) => {
+                          if (outcome === "missing_app") {
+                            setAvailable(
+                              (ids) =>
+                                ids?.filter((id) => id !== bank.id) ?? null,
+                            );
+                          }
+                        });
                     }
                   : undefined,
               };
             }).sort((a, b) => Number(b.enabled) - Number(a.enabled))}
           />
           {available?.length === 0 && (
-            <Label muted font="meta" style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+            <Label
+              muted
+              font="meta"
+              layout={{ paddingHorizontal: 12, paddingBottom: 8 }}
+            >
               {messages.sheets.entry.noBankApps}
             </Label>
           )}
+          <View layout={{ height: HAIRLINE }} style={{ background: c.line }} />
           <View
-            style={{
+            layout={{
               flexDirection: "row",
               alignItems: "center",
               gap: 8,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: c.line,
               paddingHorizontal: 12,
               paddingVertical: 10,
             }}
@@ -149,10 +184,14 @@ export function QrCodeShell({
             </Label>
             <Tap
               on={onHowItWorks}
-              hitSlop={8}
-              style={{ flexDirection: "row", alignItems: "center", gap: 2 }}
+              layout={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 2,
+                paddingVertical: 4,
+              }}
             >
-              <Label font="meta" color={c.blue} style={{ fontWeight: "700" }}>
+              <Label font="meta" color={c.blue} weight="bold">
                 {messages.sheets.entry.howItWorksLink}
               </Label>
               <Glyph name="ChevronRight" size={14} color={c.blue} />
@@ -161,11 +200,10 @@ export function QrCodeShell({
         </View>
       ) : (
         <View
+          layout={{ padding: 14, gap: 8 }}
           style={{
-            padding: 14,
-            backgroundColor: c.surface,
-            borderRadius: 18,
-            gap: 8,
+            background: c.surface,
+            cornerRadius: 18,
           }}
         >
           <ProviderWordmark
@@ -175,13 +213,11 @@ export function QrCodeShell({
             fallbackLabel={messages.library.unknownProvider}
           />
           {code.reference && (
-            <View style={{ gap: 2 }}>
+            <View layout={{ gap: 2 }}>
               <Label muted font="meta">
                 {messages.sheets.entry.referenceLabel}
               </Label>
-              <Label style={{ fontVariant: ["tabular-nums"] }}>
-                {code.reference}
-              </Label>
+              <Label>{code.reference}</Label>
             </View>
           )}
         </View>
@@ -233,7 +269,7 @@ function CompatibilityBadge({
   const reasons = deviations.map((key) => entry.compatibilityReasons[key]);
 
   return (
-    <View style={{ alignItems: "center", paddingHorizontal: 10 }}>
+    <View layout={{ alignItems: "center", paddingHorizontal: 10 }}>
       <InfoDialog
         warning
         details={reasons}
@@ -241,28 +277,27 @@ function CompatibilityBadge({
         title={entry.compatibilityWarning}
       >
         <View
-          style={{
+          layout={{
             flexDirection: "row",
             alignItems: "center",
             gap: 5,
             paddingHorizontal: 10,
             paddingVertical: 4,
-            borderRadius: 999,
             borderWidth: 1,
+          }}
+          style={{
+            cornerRadius: 999,
             borderColor: c.warnBorder,
-            backgroundColor: c.warnBg,
+            background: c.warnBg,
           }}
         >
           <Glyph name="Info" size={13} color={c.warnIcon} />
           <Label
             font="meta"
             color={c.warnInk}
-            style={{
-              flexShrink: 1,
-              fontSize: 11,
-              lineHeight: 15,
-              fontWeight: "700",
-            }}
+            size={11}
+            lineHeight={15}
+            weight="bold"
           >
             {entry.compatibilityWarning}
           </Label>
@@ -279,7 +314,7 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
 
   return (
     <View
-      style={{
+      layout={{
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
@@ -291,18 +326,14 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
         advice={entry.referenceAdvice}
         title={entry.referenceValueLabel}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <Label muted font="meta">
             {entry.referenceValueLabel}
           </Label>
           <Glyph name="Info" size={14} color={c.secondary} />
         </View>
       </InfoDialog>
-      <Label
-        grow
-        font="meta"
-        style={{ textAlign: "right", fontVariant: ["tabular-nums"] }}
-      >
+      <Label grow font="meta" align="end">
         {reference}
       </Label>
     </View>
@@ -312,23 +343,16 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
 function InfoRow({
   label,
   value,
-  tabular = false,
 }: {
   readonly label: string;
   readonly value: string;
-  readonly tabular?: boolean;
 }) {
   return (
-    <View style={{ gap: 2 }}>
+    <View layout={{ gap: 2 }}>
       <Label muted font="meta">
         {label}
       </Label>
-      <Label
-        font="item"
-        style={tabular ? { fontVariant: ["tabular-nums"] } : undefined}
-      >
-        {value}
-      </Label>
+      <Label font="item">{value}</Label>
     </View>
   );
 }
@@ -349,14 +373,13 @@ export function QrInfoDetails({
 
   return (
     <View
+      layout={{ padding: 16, gap: 14 }}
       style={{
-        backgroundColor: c.surface,
-        borderRadius: 18,
-        padding: 16,
-        gap: 14,
+        background: c.surface,
+        cornerRadius: 18,
       }}
     >
-      <View style={{ gap: 4 }}>
+      <View layout={{ gap: 4 }}>
         <Label muted font="meta">
           {entry.providerLabel}
         </Label>
@@ -367,7 +390,7 @@ export function QrInfoDetails({
           fallbackLabel={messages.library.unknownProvider}
         />
       </View>
-      <InfoRow label={entry.acquirerIdLabel} value={code.acquirer} tabular />
+      <InfoRow label={entry.acquirerIdLabel} value={code.acquirer} />
       <InfoRow label={entry.nameInQr} value={code.qrName} />
       {linkedName && (
         <Label muted font="meta">
@@ -388,18 +411,14 @@ export function QrInfoDetails({
         />
       )}
       {code.reference && (
-        <View style={{ gap: 4 }}>
-          <InfoRow
-            label={entry.referenceValueLabel}
-            value={code.reference}
-            tabular
-          />
+        <View layout={{ gap: 4 }}>
+          <InfoRow label={entry.referenceValueLabel} value={code.reference} />
           <Label muted font="meta">
             {entry.referenceLabel}
           </Label>
         </View>
       )}
-      <InfoRow label={entry.qrTagLabel} value={formatQrTag(code.raw)} tabular />
+      <InfoRow label={entry.qrTagLabel} value={formatQrTag(code.raw)} />
       {duplicate && (
         <Label muted font="meta">
           {entry.duplicateNote}

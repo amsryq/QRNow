@@ -12,7 +12,7 @@ if (args.has("--help") || args.has("-h")) {
       "Usage: bun run verify [--js | --native | --all]",
       "  (default)  Run all device-free checks, including Android JVM tests.",
       "  --js       JS/TS/UI checks only (skips Gradle).",
-      "  --native   Android JVM unit tests only (:app:testDebugUnitTest, zero CMake).",
+      "  --native   Android JVM unit tests only (:runtime:testDebugUnitTest, zero CMake).",
       "  --all      Always run both JS/TS/UI and Android unit tests.",
       "",
     ].join("\n"),
@@ -177,8 +177,9 @@ if (!args.has("--js")) {
   process.stdout.write("Running Android JVM tests...\n");
   const androidDir = resolve(repoRoot, "android");
   const res = await runGradle(androidDir, [
-    ":app:testDebugUnitTest",
+    ":runtime:testDebugUnitTest",
     "--console=plain",
+    "--tests", "dev.amsryq.qrnow.*", "--tests", "com.margelo.nitro.app.*",
   ]);
   if (res.code === 0) {
     process.stdout.write(

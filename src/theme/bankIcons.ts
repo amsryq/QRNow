@@ -1,133 +1,132 @@
 import type { FC } from "react";
-import type { ImageSourcePropType } from "react-native";
-import type { SvgProps } from "react-native-svg";
 import type { BankId, ProviderId } from "../domain/banks";
+import type { Asset, VectorIconProps } from "../host/assets";
 
-import aeonbankIcon from "../assets/banks/icons/aeonbank.svg";
-import affinIcon from "../assets/banks/icons/affin.svg";
-import agrobankIcon from "../assets/banks/icons/agrobank.svg";
-import allianceIcon from "../assets/banks/icons/alliance.svg";
-import alrajhiIcon from "../assets/banks/icons/alrajhi.jpg";
-import ambankIcon from "../assets/banks/icons/ambank.svg";
-import bankrakyatIcon from "../assets/banks/icons/bankrakyat.svg";
-import bigpayIcon from "../assets/banks/icons/bigpay.jpg";
-import bimbIcon from "../assets/banks/icons/bimb.svg";
-import bnpparibasIcon from "../assets/banks/icons/bnpparibas.svg";
-import bocIcon from "../assets/banks/icons/boc.svg";
-import boostIcon from "../assets/banks/icons/boost.svg";
-import boostbankIcon from "../assets/banks/icons/boostbank.svg";
-import bsnIcon from "../assets/banks/icons/bsn.svg";
-import cimbIcon from "../assets/banks/icons/cimb.svg";
-import citibankIcon from "../assets/banks/icons/citibank.svg";
-import coopbankIcon from "../assets/banks/icons/coopbank.jpg";
-import deutschebankIcon from "../assets/banks/icons/deutschebank.svg";
-import faveIcon from "../assets/banks/icons/fave.svg";
-import fiuuIcon from "../assets/banks/icons/fiuu.svg";
-import grabpayIcon from "../assets/banks/icons/grabpay.svg";
-import gxbankIcon from "../assets/banks/icons/gxbank.svg";
-import hlbIcon from "../assets/banks/icons/hlb.svg";
-import hsbcIcon from "../assets/banks/icons/hsbc.svg";
-import icbcIcon from "../assets/banks/icons/icbc.jpg";
-import kafbankIcon from "../assets/banks/icons/kafbank.jpg";
-import kfhIcon from "../assets/banks/icons/kfh.svg";
-import maybankIcon from "../assets/banks/icons/maybank.svg";
-import mbsbIcon from "../assets/banks/icons/mbsb.svg";
-import merchantradeIcon from "../assets/banks/icons/merchantrade.jpg";
-import muamalatIcon from "../assets/banks/icons/muamalat.svg";
-import ocbcIcon from "../assets/banks/icons/ocbc.svg";
-import publicbankIcon from "../assets/banks/icons/publicbank.svg";
-import rhbIcon from "../assets/banks/icons/rhb.svg";
-import rytbankIcon from "../assets/banks/icons/rytbank.svg";
-import scbIcon from "../assets/banks/icons/scb.svg";
-import setelIcon from "../assets/banks/icons/setel.svg";
-import shopeepayIcon from "../assets/banks/icons/shopeepay.svg";
-import spayglobalIcon from "../assets/banks/icons/spayglobal.svg";
-import tngIcon from "../assets/banks/icons/tng.svg";
-import uobIcon from "../assets/banks/icons/uob.svg";
-import wiseIcon from "../assets/banks/icons/wise.jpg";
+import aeonbankIcon from "../assets/banks/icons/aeonbank.svg.qrnow";
+import affinIcon from "../assets/banks/icons/affin.svg.qrnow";
+import agrobankIcon from "../assets/banks/icons/agrobank.svg.qrnow";
+import allianceIcon from "../assets/banks/icons/alliance.svg.qrnow";
+import alrajhiIcon from "../assets/banks/icons/alrajhi.jpg.qrnow";
+import ambankIcon from "../assets/banks/icons/ambank.svg.qrnow";
+import bankrakyatIcon from "../assets/banks/icons/bankrakyat.svg.qrnow";
+import bigpayIcon from "../assets/banks/icons/bigpay.jpg.qrnow";
+import bimbIcon from "../assets/banks/icons/bimb.svg.qrnow";
+import bnpparibasIcon from "../assets/banks/icons/bnpparibas.svg.qrnow";
+import bocIcon from "../assets/banks/icons/boc.svg.qrnow";
+import boostIcon from "../assets/banks/icons/boost.svg.qrnow";
+import boostbankIcon from "../assets/banks/icons/boostbank.svg.qrnow";
+import bsnIcon from "../assets/banks/icons/bsn.svg.qrnow";
+import cimbIcon from "../assets/banks/icons/cimb.svg.qrnow";
+import citibankIcon from "../assets/banks/icons/citibank.svg.qrnow";
+import coopbankIcon from "../assets/banks/icons/coopbank.jpg.qrnow";
+import deutschebankIcon from "../assets/banks/icons/deutschebank.svg.qrnow";
+import faveIcon from "../assets/banks/icons/fave.svg.qrnow";
+import fiuuIcon from "../assets/banks/icons/fiuu.svg.qrnow";
+import grabpayIcon from "../assets/banks/icons/grabpay.svg.qrnow";
+import gxbankIcon from "../assets/banks/icons/gxbank.svg.qrnow";
+import hlbIcon from "../assets/banks/icons/hlb.svg.qrnow";
+import hsbcIcon from "../assets/banks/icons/hsbc.svg.qrnow";
+import icbcIcon from "../assets/banks/icons/icbc.jpg.qrnow";
+import kafbankIcon from "../assets/banks/icons/kafbank.jpg.qrnow";
+import kfhIcon from "../assets/banks/icons/kfh.svg.qrnow";
+import maybankIcon from "../assets/banks/icons/maybank.svg.qrnow";
+import mbsbIcon from "../assets/banks/icons/mbsb.svg.qrnow";
+import merchantradeIcon from "../assets/banks/icons/merchantrade.jpg.qrnow";
+import muamalatIcon from "../assets/banks/icons/muamalat.svg.qrnow";
+import ocbcIcon from "../assets/banks/icons/ocbc.svg.qrnow";
+import publicbankIcon from "../assets/banks/icons/publicbank.svg.qrnow";
+import rhbIcon from "../assets/banks/icons/rhb.svg.qrnow";
+import rytbankIcon from "../assets/banks/icons/rytbank.svg.qrnow";
+import scbIcon from "../assets/banks/icons/scb.svg.qrnow";
+import setelIcon from "../assets/banks/icons/setel.svg.qrnow";
+import shopeepayIcon from "../assets/banks/icons/shopeepay.svg.qrnow";
+import spayglobalIcon from "../assets/banks/icons/spayglobal.svg.qrnow";
+import tngIcon from "../assets/banks/icons/tng.svg.qrnow";
+import uobIcon from "../assets/banks/icons/uob.svg.qrnow";
+import wiseIcon from "../assets/banks/icons/wise.jpg.qrnow";
 
-import aeonbankWordmark from "../assets/banks/wordmarks/aeonbank.svg";
-import affinWordmark from "../assets/banks/wordmarks/affin.svg";
-import agrobankWordmark from "../assets/banks/wordmarks/agrobank.svg";
-import allianceWordmark from "../assets/banks/wordmarks/alliance.svg";
-import alrajhiWordmark from "../assets/banks/wordmarks/alrajhi.svg";
-import ambankWordmark from "../assets/banks/wordmarks/ambank.svg";
-import bankrakyatWordmark from "../assets/banks/wordmarks/bankrakyat.svg";
-import bimbWordmark from "../assets/banks/wordmarks/bimb.svg";
-import bnpparibasWordmark from "../assets/banks/wordmarks/bnpparibas.svg";
-import bocWordmark from "../assets/banks/wordmarks/boc.svg";
-import boostWordmark from "../assets/banks/wordmarks/boost.svg";
-import boostbankWordmark from "../assets/banks/wordmarks/boostbank.svg";
-import bsnWordmark from "../assets/banks/wordmarks/bsn.svg";
-import cimbWordmark from "../assets/banks/wordmarks/cimb.svg";
-import citibankWordmark from "../assets/banks/wordmarks/citibank.svg";
-import deutschebankWordmark from "../assets/banks/wordmarks/deutschebank.svg";
-import faveWordmark from "../assets/banks/wordmarks/fave.svg";
-import fiuuWordmark from "../assets/banks/wordmarks/fiuu.svg";
-import grabpayWordmark from "../assets/banks/wordmarks/grabpay.svg";
-import gxbankWordmark from "../assets/banks/wordmarks/gxbank.svg";
-import hlbWordmark from "../assets/banks/wordmarks/hlb.svg";
-import hsbcWordmark from "../assets/banks/wordmarks/hsbc.svg";
-import kfhWordmark from "../assets/banks/wordmarks/kfh.svg";
-import maybankWordmark from "../assets/banks/wordmarks/maybank.svg";
-import mbsbWordmark from "../assets/banks/wordmarks/mbsb.svg";
-import muamalatWordmark from "../assets/banks/wordmarks/muamalat.svg";
-import ocbcWordmark from "../assets/banks/wordmarks/ocbc.svg";
-import publicbankWordmark from "../assets/banks/wordmarks/publicbank.svg";
-import rhbWordmark from "../assets/banks/wordmarks/rhb.svg";
-import rytbankWordmark from "../assets/banks/wordmarks/rytbank.svg";
-import scbWordmark from "../assets/banks/wordmarks/scb.svg";
-import setelWordmark from "../assets/banks/wordmarks/setel.svg";
-import shopeepayWordmark from "../assets/banks/wordmarks/shopeepay.svg";
-import tngWordmark from "../assets/banks/wordmarks/tng.svg";
-import uobWordmark from "../assets/banks/wordmarks/uob.svg";
-import wiseWordmark from "../assets/banks/wordmarks/wise.svg";
+import aeonbankWordmark from "../assets/banks/wordmarks/aeonbank.svg.qrnow";
+import affinWordmark from "../assets/banks/wordmarks/affin.svg.qrnow";
+import agrobankWordmark from "../assets/banks/wordmarks/agrobank.svg.qrnow";
+import allianceWordmark from "../assets/banks/wordmarks/alliance.svg.qrnow";
+import alrajhiWordmark from "../assets/banks/wordmarks/alrajhi.svg.qrnow";
+import ambankWordmark from "../assets/banks/wordmarks/ambank.svg.qrnow";
+import bankrakyatWordmark from "../assets/banks/wordmarks/bankrakyat.svg.qrnow";
+import bimbWordmark from "../assets/banks/wordmarks/bimb.svg.qrnow";
+import bnpparibasWordmark from "../assets/banks/wordmarks/bnpparibas.svg.qrnow";
+import bocWordmark from "../assets/banks/wordmarks/boc.svg.qrnow";
+import boostWordmark from "../assets/banks/wordmarks/boost.svg.qrnow";
+import boostbankWordmark from "../assets/banks/wordmarks/boostbank.svg.qrnow";
+import bsnWordmark from "../assets/banks/wordmarks/bsn.svg.qrnow";
+import cimbWordmark from "../assets/banks/wordmarks/cimb.svg.qrnow";
+import citibankWordmark from "../assets/banks/wordmarks/citibank.svg.qrnow";
+import deutschebankWordmark from "../assets/banks/wordmarks/deutschebank.svg.qrnow";
+import faveWordmark from "../assets/banks/wordmarks/fave.svg.qrnow";
+import fiuuWordmark from "../assets/banks/wordmarks/fiuu.svg.qrnow";
+import grabpayWordmark from "../assets/banks/wordmarks/grabpay.svg.qrnow";
+import gxbankWordmark from "../assets/banks/wordmarks/gxbank.svg.qrnow";
+import hlbWordmark from "../assets/banks/wordmarks/hlb.svg.qrnow";
+import hsbcWordmark from "../assets/banks/wordmarks/hsbc.svg.qrnow";
+import kfhWordmark from "../assets/banks/wordmarks/kfh.svg.qrnow";
+import maybankWordmark from "../assets/banks/wordmarks/maybank.svg.qrnow";
+import mbsbWordmark from "../assets/banks/wordmarks/mbsb.svg.qrnow";
+import muamalatWordmark from "../assets/banks/wordmarks/muamalat.svg.qrnow";
+import ocbcWordmark from "../assets/banks/wordmarks/ocbc.svg.qrnow";
+import publicbankWordmark from "../assets/banks/wordmarks/publicbank.svg.qrnow";
+import rhbWordmark from "../assets/banks/wordmarks/rhb.svg.qrnow";
+import rytbankWordmark from "../assets/banks/wordmarks/rytbank.svg.qrnow";
+import scbWordmark from "../assets/banks/wordmarks/scb.svg.qrnow";
+import setelWordmark from "../assets/banks/wordmarks/setel.svg.qrnow";
+import shopeepayWordmark from "../assets/banks/wordmarks/shopeepay.svg.qrnow";
+import tngWordmark from "../assets/banks/wordmarks/tng.svg.qrnow";
+import uobWordmark from "../assets/banks/wordmarks/uob.svg.qrnow";
+import wiseWordmark from "../assets/banks/wordmarks/wise.svg.qrnow";
 
-import aeonbankApp from "../assets/icons/aeonbankApp.jpg";
-import affinApp from "../assets/icons/affinApp.jpg";
-import agrobankApp from "../assets/icons/agrobankApp.jpg";
-import allianceApp from "../assets/icons/allianceApp.jpg";
-import alrajhiApp from "../assets/icons/alrajhiApp.jpg";
-import bankrakyatApp from "../assets/icons/bankrakyatApp.jpg";
-import bigpayApp from "../assets/icons/bigpayApp.jpg";
-import bocApp from "../assets/icons/bocApp.jpg";
-import boostApp from "../assets/icons/boostApp.jpg";
-import bsnApp from "../assets/icons/bsnApp.jpg";
-import coopbankApp from "../assets/icons/coopbankApp.jpg";
-import fasspayApp from "../assets/icons/fasspayApp.jpg";
-import finexusApp from "../assets/icons/finexusApp.jpg";
-import grabpayApp from "../assets/icons/grabpayApp.jpg";
-import hsbcApp from "../assets/icons/hsbcApp.jpg";
-import icbcApp from "../assets/icons/icbcApp.jpg";
-import imuamalatApp from "../assets/icons/imuamalatApp.jpg";
-import instapayApp from "../assets/icons/instapayApp.jpg";
-import kafbankApp from "../assets/icons/kafbankApp.jpg";
-import mbsbApp from "../assets/icons/mbsbApp.jpg";
-import mcashApp from "../assets/icons/mcashApp.jpg";
-import merchantradeApp from "../assets/icons/merchantradeApp.jpg";
-import muamalatApp from "../assets/icons/muamalatApp.jpg";
-import ocbcApp from "../assets/icons/ocbcApp.jpg";
-import rytbankApp from "../assets/icons/rytbankApp.jpg";
-import scbApp from "../assets/icons/scbApp.jpg";
-import setelApp from "../assets/icons/setelApp.jpg";
-import shopeeApp from "../assets/icons/shopeeApp.jpg";
-import shopeepayApp from "../assets/icons/shopeepayApp.jpg";
-import spayglobalApp from "../assets/icons/spayglobalApp.jpg";
-import tngApp from "../assets/icons/tngApp.jpg";
-import wannapayApp from "../assets/icons/wannapayApp.jpg";
-import wiseApp from "../assets/icons/wiseApp.jpg";
-import amonline from "../assets/icons/amonline.jpg";
-import bimb from "../assets/icons/bimb.jpg";
-import boost from "../assets/icons/boost.jpg";
-import gxbank from "../assets/icons/gxbank.jpg";
-import hlb from "../assets/icons/hlb.jpg";
-import mae from "../assets/icons/mae.jpg";
-import mypb from "../assets/icons/mypb.jpg";
-import octo from "../assets/icons/octo.jpg";
-import rhb from "../assets/icons/rhb.jpg";
-import uob from "../assets/icons/uob.jpg";
+import aeonbankApp from "../assets/icons/aeonbankApp.jpg.qrnow";
+import affinApp from "../assets/icons/affinApp.jpg.qrnow";
+import agrobankApp from "../assets/icons/agrobankApp.jpg.qrnow";
+import allianceApp from "../assets/icons/allianceApp.jpg.qrnow";
+import alrajhiApp from "../assets/icons/alrajhiApp.jpg.qrnow";
+import bankrakyatApp from "../assets/icons/bankrakyatApp.jpg.qrnow";
+import bigpayApp from "../assets/icons/bigpayApp.jpg.qrnow";
+import bocApp from "../assets/icons/bocApp.jpg.qrnow";
+import boostApp from "../assets/icons/boostApp.jpg.qrnow";
+import bsnApp from "../assets/icons/bsnApp.jpg.qrnow";
+import coopbankApp from "../assets/icons/coopbankApp.jpg.qrnow";
+import fasspayApp from "../assets/icons/fasspayApp.jpg.qrnow";
+import finexusApp from "../assets/icons/finexusApp.jpg.qrnow";
+import grabpayApp from "../assets/icons/grabpayApp.jpg.qrnow";
+import hsbcApp from "../assets/icons/hsbcApp.jpg.qrnow";
+import icbcApp from "../assets/icons/icbcApp.jpg.qrnow";
+import imuamalatApp from "../assets/icons/imuamalatApp.jpg.qrnow";
+import instapayApp from "../assets/icons/instapayApp.jpg.qrnow";
+import kafbankApp from "../assets/icons/kafbankApp.jpg.qrnow";
+import mbsbApp from "../assets/icons/mbsbApp.jpg.qrnow";
+import mcashApp from "../assets/icons/mcashApp.jpg.qrnow";
+import merchantradeApp from "../assets/icons/merchantradeApp.jpg.qrnow";
+import muamalatApp from "../assets/icons/muamalatApp.jpg.qrnow";
+import ocbcApp from "../assets/icons/ocbcApp.jpg.qrnow";
+import rytbankApp from "../assets/icons/rytbankApp.jpg.qrnow";
+import scbApp from "../assets/icons/scbApp.jpg.qrnow";
+import setelApp from "../assets/icons/setelApp.jpg.qrnow";
+import shopeeApp from "../assets/icons/shopeeApp.jpg.qrnow";
+import shopeepayApp from "../assets/icons/shopeepayApp.jpg.qrnow";
+import spayglobalApp from "../assets/icons/spayglobalApp.jpg.qrnow";
+import tngApp from "../assets/icons/tngApp.jpg.qrnow";
+import wannapayApp from "../assets/icons/wannapayApp.jpg.qrnow";
+import wiseApp from "../assets/icons/wiseApp.jpg.qrnow";
+import amonline from "../assets/icons/amonline.jpg.qrnow";
+import bimb from "../assets/icons/bimb.jpg.qrnow";
+import boost from "../assets/icons/boost.jpg.qrnow";
+import gxbank from "../assets/icons/gxbank.jpg.qrnow";
+import hlb from "../assets/icons/hlb.jpg.qrnow";
+import mae from "../assets/icons/mae.jpg.qrnow";
+import mypb from "../assets/icons/mypb.jpg.qrnow";
+import octo from "../assets/icons/octo.jpg.qrnow";
+import rhb from "../assets/icons/rhb.jpg.qrnow";
+import uob from "../assets/icons/uob.jpg.qrnow";
 
-export const bankIcons: Record<BankId, ImageSourcePropType> = {
+export const bankIcons: Record<BankId, Asset> = {
   maybank: mae,
   cimb: octo,
   rhb,
@@ -173,7 +172,7 @@ export const bankIcons: Record<BankId, ImageSourcePropType> = {
   wise: wiseApp,
 };
 
-export const providerSvgIcons: Partial<Record<ProviderId, FC<SvgProps>>> = {
+export const providerSvgIcons: Partial<Record<ProviderId, FC<VectorIconProps>>> = {
   maybank: maybankIcon,
   cimb: cimbIcon,
   rhb: rhbIcon,
@@ -212,7 +211,7 @@ export const providerSvgIcons: Partial<Record<ProviderId, FC<SvgProps>>> = {
 };
 
 export const providerRasterIcons: Partial<
-  Record<ProviderId, ImageSourcePropType>
+  Record<ProviderId, Asset>
 > = {
   kafbank: kafbankIcon,
   alrajhi: alrajhiIcon,
@@ -224,7 +223,7 @@ export const providerRasterIcons: Partial<
 };
 
 export type WordmarkAsset = {
-  readonly Component: FC<SvgProps>;
+  readonly Component: FC<VectorIconProps>;
   readonly aspectRatio: number;
   readonly lightColor?: string;
   readonly darkColor?: string;

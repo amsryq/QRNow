@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from "react-native";
-import type { ListRenderItemInfo } from "react-native";
+import { ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
 import type { ContactRecord } from "../../domain/ports";
+import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
 import { space } from "../../theme/tokens";
 import { entryInitials } from "../presenters/libraryView";
 import { TextField } from "../primitives/TextField";
 import {
-  Button,
   Avatar,
+  Button,
   Glyph,
   Label,
+  Spinner,
   Tap,
   row,
   useColors,
@@ -34,8 +29,7 @@ export function ContactPickerSheet({
 }) {
   const messages = useMessages();
   const c = useColors();
-  const { height } = useWindowDimensions();
-  const listRef = useRef<FlatList<ContactRecord>>(null);
+  const { height } = useWindowSize();
   const { sheetRef, isSettled, finish, close, onDidDismiss } =
     usePickerSheet<ContactRecord | null>({
       cancelledValue: null,
@@ -125,52 +119,32 @@ export function ContactPickerSheet({
     [finish, isSettled],
   );
 
-  const renderContact = useCallback(
-    ({ item }: ListRenderItemInfo<ContactRecord>) => (
-      <Tap
-        testID="contact-row"
-        on={() => selectContact(item)}
-        style={{
-          ...row,
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          backgroundColor: c.surface,
-          borderRadius: space.inner,
-        }}
-      >
-        <Avatar label={entryInitials(item.displayName)} />
-        <View style={{ flex: 1 }}>
-          <Label font="item">{item.displayName}</Label>
-        </View>
-      </Tap>
-    ),
-    [c.surface, selectContact],
-  );
-
   return (
     <PickerSheet
       title={pickersCopy.contactTitle}
       closeLabel={messages.sheets.close}
-      scrollableRef={listRef}
       sheetRef={sheetRef}
       onClose={close}
       onDidDismiss={onDidDismiss}
       headerExtra={
-        <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
           <TextField
             value={query}
             onChangeText={updateQuery}
             placeholder={pickersCopy.contactSearch}
-            accessibilityLabel={pickersCopy.contactSearch}
             leading={<Glyph name="Search" size={18} />}
             trailing={
               query.length > 0 ? (
                 <Tap
                   testID="clear-contact-search"
-                  accessibilityLabel={pickersCopy.contactClearSearch}
+                  label={pickersCopy.contactClearSearch}
                   on={clearSearch}
-                  style={styles.clearButton}
+                  layout={{
+                    width: 48,
+                    height: 48,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
                 >
                   <Glyph name="X" size={18} />
                 </Tap>
@@ -180,63 +154,80 @@ export function ContactPickerSheet({
         </View>
       }
     >
-      <FlatList
-        ref={listRef}
-        data={contacts}
-        keyExtractor={(item) => item.lookupKey}
-        renderItem={renderContact}
-        keyboardShouldPersistTaps="handled"
-        style={{ height: listHeight }}
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingBottom: 20,
-          gap: space.seam,
-          flexGrow: 1,
-        }}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            {loading ? (
-              <ActivityIndicator color={c.blue} />
-            ) : error ? (
-              <>
-                <Label muted>{messages.sheets.payee.contactFailed}</Label>
-                <Button
-                  variant="secondary"
-                  label={pickersCopy.retry}
-                  on={retry}
-                />
-              </>
-            ) : (
-              <>
-                <Label muted>{pickersCopy.contactEmpty}</Label>
-                {query.trim().length > 0 && (
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        isNestedScrollingEnabled
+        layout={{ flex: 0, height: listHeight }}
+      >
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: 20,
+            paddingBottom: 20,
+            gap: space.seam,
+            flexGrow: 1,
+          }}
+        >
+          {contacts.length > 0 ? (
+            contacts.map((item) => (
+              <Tap
+                key={item.lookupKey}
+                testID="contact-row"
+                label={item.displayName}
+                on={() => selectContact(item)}
+                layout={{
+                  ...row,
+                  gap: 12,
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                }}
+                style={{
+                  background: c.surface,
+                  cornerRadius: space.inner,
+                }}
+              >
+                <Avatar label={entryInitials(item.displayName)} />
+                <View layout={{ flex: 1 }}>
+                  <Label font="item">{item.displayName}</Label>
+                </View>
+              </Tap>
+            ))
+          ) : (
+            <View
+              layout={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+                paddingVertical: 32,
+                gap: 12,
+              }}
+            >
+              {loading ? (
+                <Spinner color={c.blue} />
+              ) : error ? (
+                <>
+                  <Label muted>{messages.sheets.payee.contactFailed}</Label>
                   <Button
                     variant="secondary"
-                    label={pickersCopy.contactClearSearch}
-                    on={clearSearch}
+                    label={pickersCopy.retry}
+                    on={retry}
                   />
-                )}
-              </>
-            )}
-          </View>
-        }
-      />
+                </>
+              ) : (
+                <>
+                  <Label muted>{pickersCopy.contactEmpty}</Label>
+                  {query.trim().length > 0 && (
+                    <Button
+                      variant="secondary"
+                      label={pickersCopy.contactClearSearch}
+                      on={clearSearch}
+                    />
+                  )}
+                </>
+              )}
+            </View>
+          )}
+        </ScrollViewContent>
+      </ScrollView>
     </PickerSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  clearButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 32,
-    gap: 12,
-  },
-});

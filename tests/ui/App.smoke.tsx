@@ -1,39 +1,67 @@
-import { Animated, Modal } from "react-native";
-import { AlertDialog } from "../../src/ui/primitives/AlertDialog";
-import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
-import { InfoDialog } from "../../src/ui/primitives/InfoDialog";
-import { act, renderAsync } from "@testing-library/react-native";
-import { createFakeAdapters, propsOf } from "./helpers";
-import cases from "../fixtures/qr-cases.json";
+import { act } from "react-test-renderer";
 import { App } from "../../src/App";
-import { parseInstitutionsResponse } from "../../src/platform/directoryResponse";
 import { BANK_OPTIONS } from "../../src/domain/banks";
 import { crc16 } from "../../src/domain/duitnow";
 import type { LibraryItem } from "../../src/domain/model";
 import type { AppAdapters } from "../../src/domain/ports";
+import { dispatchBackPress } from "../../src/host/native";
+import { parseInstitutionsResponse } from "../../src/platform/directoryResponse";
+import { AlertDialog } from "../../src/ui/primitives/AlertDialog";
 import { BottomSheet } from "../../src/ui/primitives/BottomSheet";
+import { Dialog } from "../../src/ui/primitives/Dialog";
 import { IconStrip } from "../../src/ui/primitives/IconStrip";
-import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
-import { QrInbox } from "../../src/ui/sheets/QrInbox";
-import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
+import { InfoDialog } from "../../src/ui/primitives/InfoDialog";
 import {
   Button,
-  ListRow,
   Glyph,
+  IconButton,
   Label,
   ListGroup,
+  ListRow,
   Tap,
 } from "../../src/ui/primitives/kit";
+import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
+import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
+import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
 import { Preview } from "../../src/ui/sheets/Preview";
+import { QrInbox } from "../../src/ui/sheets/QrInbox";
 import { QrSheet } from "../../src/ui/sheets/QrSheet";
 import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
 import { ScanReviewSheet } from "../../src/ui/sheets/ScanReviewSheet";
 import { makePayee, makeQr } from "../factories";
+import cases from "../fixtures/qr-cases.json";
+import {
+  allLabels,
+  createFakeAdapters,
+  findButton,
+  findControl,
+  findListRow,
+  press,
+  propsOf,
+  renderScreen,
+} from "./helpers";
+import type { RenderedScreen } from "./helpers";
+import { animationSpy, setMockAutoRunAnimations } from "./renderer";
 
-function isAction(value: unknown): value is () => void {
-  return typeof value === "function";
+function findSheetCloseButtons(root: RenderedScreen["root"]) {
+  return root
+    .findAllByType(IconButton)
+    .filter((node) => propsOf(node, IconButton).icon === "X");
+}
+
+function findTopSheetCloseButton(root: RenderedScreen["root"]) {
+  const button = findSheetCloseButtons(root).at(-1);
+  if (!button) {
+    throw new Error("Missing top sheet close IconButton");
+  }
+  return button;
+}
+
+function findCloseButtonForSheet(sheet: RenderedScreen["root"]) {
+  const buttons = findSheetCloseButtons(sheet);
+  return buttons[0];
 }
 
 test("shared photos open an inbox, then review one code at a time across queued shares", async () => {
@@ -71,9 +99,9 @@ test("shared photos open an inbox, then review one code at a time across queued 
     openRepository: async () => ({ ...repo, recordScan }),
     qrMedia: { ...adapters.qrMedia, sharedPhotos: source },
   };
-  const screen = await renderAsync(<App adapters={shared} />);
+  const screen = await renderScreen(<App adapters={shared} />);
   const dismissTop = async () => {
-    const top = screen.UNSAFE_root.findAllByType(BottomSheet).at(-1);
+    const top = screen.root.findAllByType(BottomSheet).at(-1);
     if (!top) {
       throw new Error("Expected an open sheet");
     }
@@ -81,48 +109,43 @@ test("shared photos open an inbox, then review one code at a time across queued 
     await act(async () => sheet.onDismiss(sheet.sheetId));
   };
   try {
-    const inbox = screen.UNSAFE_root.findByType(QrInbox);
+    const inbox = screen.root.findByType(QrInbox);
     const choices = inbox.findAllByType(Tap);
     expect(choices).toHaveLength(2);
-    expect(screen.UNSAFE_root.findAllByType(Stashes)).toHaveLength(0);
+    expect(screen.root.findAllByType(Stashes)).toHaveLength(0);
     expect(recordScan).not.toHaveBeenCalled();
     expect(captureQr).not.toHaveBeenCalled();
-    await act(async () => propsOf(choices[1], Tap).on());
+    await press(choices[1]);
     expect(recordScan).toHaveBeenCalledWith(cases[1].raw);
-    expect(screen.UNSAFE_root.findByType(ScanReviewSheet).props.scanId).toBe(1);
+    expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(1);
     await dismissTop();
-    expect(screen.UNSAFE_root.findByType(QrInbox)).toBe(inbox);
+    expect(screen.root.findByType(QrInbox)).toBe(inbox);
     expect(queue).toHaveLength(3);
     await dismissTop();
-    expect(screen.UNSAFE_root.findAllByType(QrInbox)).toHaveLength(0);
-    expect(screen.UNSAFE_root.findByType(ScanReviewSheet).props.scanId).toBe(0);
+    expect(screen.root.findAllByType(QrInbox)).toHaveLength(0);
+    expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(0);
     expect(queue).toHaveLength(2);
     await dismissTop();
-    expect(
-      screen.UNSAFE_root.findAllByProps({
-        children: "No supported DuitNow QR codes found.",
-      }).length,
-    ).toBeGreaterThan(0);
+    expect(allLabels(screen.root)).toContain(
+      "No supported DuitNow QR codes found.",
+    );
     await dismissTop();
     expect(queue).toHaveLength(0);
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 }, 60_000);
 
 test("expands the native import menu without requesting photo access", async () => {
   const { adapters, openRepository, captureQr } = createFakeAdapters();
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     expect(openRepository).toHaveBeenCalledTimes(1);
-    expect(
-      screen.UNSAFE_root.findAllByProps({ children: "New payee" }),
-    ).toHaveLength(0);
-    const dock = () =>
-      propsOf(screen.UNSAFE_root.findByType(MaterialControl), MaterialControl);
+    expect(allLabels(screen.root)).not.toContain("New payee");
+    const dock = () => propsOf(findControl(screen.root, "dock"), MaterialControl);
     expect(dock().model).toMatchObject({ kind: "dock", add: "Add QR" });
     await act(async () => {
-      dock().onAction({ nativeEvent: { action: "expand", key: "" } });
+      dock().onAction("expand", "");
     });
     expect(dock().model).toMatchObject({
       expanded: true,
@@ -130,42 +153,36 @@ test("expands the native import menu without requesting photo access", async () 
     });
     expect(captureQr).not.toHaveBeenCalled();
     await act(async () => {
-      dock().onAction({ nativeEvent: { action: "photo", key: "" } });
+      dock().onAction("photo", "");
     });
     expect(captureQr).toHaveBeenCalledTimes(1);
     expect(dock().model).toMatchObject({ expanded: false, closing: true });
-    expect(dock().style).toMatchObject({ top: 0 });
+    expect(dock().layout).toMatchObject({ top: 0 });
     await act(async () => {
-      dock().onAction({ nativeEvent: { action: "collapsed", key: "" } });
+      dock().onAction("collapsed", "");
     });
     expect(dock().model).toMatchObject({ closing: false });
-    expect(dock().style).toHaveProperty("height");
+    expect(dock().layout).toHaveProperty("height");
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 }, 60_000);
 
 test("switches language without reopening the library", async () => {
   const { adapters, openRepository } = createFakeAdapters();
   const setMalay = jest.spyOn(adapters.system, "setMalay");
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const library = propsOf(
-      screen.UNSAFE_root.findByType(LibraryScreen),
+      screen.root.findByType(LibraryScreen),
       LibraryScreen,
     );
     await act(async () => library.headerActions.onOpenSettings());
-    const change: unknown = screen.UNSAFE_root.findByProps({
-      label: "Bahasa Melayu",
-    }).props.on;
-    if (!isAction(change)) {
-      throw Error("Missing language action");
-    }
-    await act(async () => change());
+    await press(findListRow(screen.root, "Bahasa Melayu"));
     expect(setMalay).toHaveBeenCalledWith(true);
     expect(openRepository).toHaveBeenCalledTimes(1);
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -176,18 +193,15 @@ test.each([0, 1])(
     const { adapters, triggerForeground } = createFakeAdapters({
       getPendingCount: () => pendingCount,
     });
-    let screen!: Awaited<ReturnType<typeof renderAsync>>;
+    const screen = await renderScreen(<App adapters={adapters} />);
     try {
-      screen = await renderAsync(<App adapters={adapters} />);
-      expect(screen.UNSAFE_root.findAllByType(Stashes)).toHaveLength(initial);
+      expect(screen.root.findAllByType(Stashes)).toHaveLength(initial);
       pendingCount = 2;
       await act(async () => {
         triggerForeground();
       });
-      const stashes = screen.UNSAFE_root.findByType(Stashes);
-      const labels = stashes
-        .findAllByType(Label)
-        .map((node) => propsOf(node, Label).children);
+      const stashes = screen.root.findByType(Stashes);
+      const labels = allLabels(stashes);
       const saves = stashes
         .findAllByType(Button)
         .map((node) => propsOf(node, Button))
@@ -202,7 +216,7 @@ test.each([0, 1])(
       }
       expect(labels).not.toContain("Saved");
       expect(labels).not.toContain("Dismissed");
-      expect(screen.UNSAFE_root.findAllByType(RecentScans)).toHaveLength(0);
+      expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
       expect(labels).not.toContain("Maybe later");
       const overflow = stashes
         .findAllByType(MaterialControl)
@@ -218,29 +232,30 @@ test.each([0, 1])(
         expect(overflowModel.segmented).toBe(true);
         expect(overflowModel.items).toEqual([{ label: "Dismiss", icon: "X" }]);
       }
-      expect(stashes.findAllByType(Modal)).toHaveLength(0);
+      expect(stashes.findAllByType(Dialog)).toHaveLength(0);
     } finally {
-      await screen.unmountAsync();
+      await screen.unmount();
     }
   },
 );
 
 test("an empty library offers both import methods even after a blank query", async () => {
   const { adapters } = createFakeAdapters();
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const library = () =>
-      propsOf(screen.UNSAFE_root.findByType(LibraryScreen), LibraryScreen);
+      propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
     await act(async () => library().search.onQueryChange("  "));
     expect(library().emptyState?.title).toBe("No saved QRs yet");
     await act(async () => library().emptyState?.action?.onPress());
-    const actions =
-      screen.UNSAFE_root.findByType(BottomSheet).findAllByType(Button);
-    expect(actions.map((node) => propsOf(node, Button).label)).toEqual(
+    const actions = screen.root
+      .findAllByType(Button)
+      .map((node) => propsOf(node, Button).label);
+    expect(actions).toEqual(
       expect.arrayContaining(["Scan QR", "Choose photo"]),
     );
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -266,12 +281,11 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
     }),
   ];
   const { adapters } = createFakeAdapters({ items, payees: [payee] });
-  let screen!: Awaited<ReturnType<typeof renderAsync>>;
   for (const favorite of [false, true]) {
-    screen = await renderAsync(<App adapters={adapters} />);
+    const screen = await renderScreen(<App adapters={adapters} />);
     try {
       const props = propsOf(
-        screen.UNSAFE_root.findByType(LibraryScreen),
+        screen.root.findByType(LibraryScreen),
         LibraryScreen,
       );
       expect(props.list.items).toHaveLength(1);
@@ -280,28 +294,25 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       await act(async () => {
         row?.onPress();
       });
-      const choices = screen.UNSAFE_root.findAllByType(Tap)
-        .map((node) => propsOf(node, Tap))
-        .filter((item) => item.testID === "payee-code");
+      const payeeGroups = screen.root.findByType(PayeeSheet).findAllByType(ListGroup);
+      const choices = payeeGroups[0].findAllByType(Tap);
       expect(choices).toHaveLength(2);
       expect(
-        screen.UNSAFE_root.findAllByProps({ label: "Unlink contact" }),
+        screen.root
+          .findAllByType(ListRow)
+          .filter((node) => propsOf(node, ListRow).label === "Unlink contact"),
       ).toHaveLength(0);
       const suffix = "QR #" + raw.slice(-4);
-      expect(choices[1]?.accessibilityLabel).toBe("Unknown, QR 2");
-      await act(async () => {
-        choices[1]?.on();
-      });
-      expect(screen.UNSAFE_root.findAllByType(PayeeSheet)).toHaveLength(0);
-      expect(screen.UNSAFE_root.findAllByType(BottomSheet)).toHaveLength(1);
-      const labels = screen.UNSAFE_root.findAllByType(Label).map(
-        (node) => propsOf(node, Label).children,
-      );
+      expect(allLabels(choices[1])).toEqual(["Unknown", "QR 2"]);
+      await press(choices[1]);
+      expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
+      expect(screen.root.findAllByType(BottomSheet)).toHaveLength(1);
+      const labels = allLabels(screen.root);
       expect(labels).toContain("Open in a bank app or e-wallet");
       expect(labels).toContain("MAE");
       expect(labels).toContain("CIMB OCTO");
       const { options } = propsOf(
-        screen.UNSAFE_root.findByType(IconStrip),
+        screen.root.findByType(IconStrip),
         IconStrip,
       );
       expect(options[0]).toMatchObject({ id: "cimb", enabled: true });
@@ -315,120 +326,85 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
         raw,
         "TEST ONLY",
       );
-      const empty = propsOf(
-        screen.UNSAFE_root.findByType(IconStrip),
-        IconStrip,
-      );
+      const empty = propsOf(screen.root.findByType(IconStrip), IconStrip);
       expect(empty.options).toHaveLength(BANK_OPTIONS.length);
       expect(empty.options).toContainEqual(
         expect.objectContaining({ id: "tng", enabled: false }),
       );
+      expect(empty.options.every((item) => !item.enabled && !item.onPress)).toBe(
+        true,
+      );
       expect(
-        empty.options.every((item) => !item.enabled && !item.onPress),
-      ).toBe(true);
-      expect(
-        screen.UNSAFE_root.findAllByType(Label).some((node) =>
-          String(propsOf(node, Label).children).startsWith(
-            "No payment app shortcuts",
-          ),
+        allLabels(screen.root).some((label) =>
+          label.startsWith("No payment app shortcuts"),
         ),
       ).toBe(true);
       expect(labels).toContain("Temporary gallery copy");
       expect(labels).toContain("How it works");
       expect(labels).toContain("Manage");
-      const topSheet = screen.UNSAFE_root.findAllByType(BottomSheet).at(-1);
+      const topSheet = screen.root.findAllByType(BottomSheet).at(-1);
       if (!topSheet) {
         throw new Error("Missing QR sheet");
       }
       expect(propsOf(topSheet, BottomSheet).title).toBe("QR details");
       expect(labels).toContain("Reference");
       expect(labels).toContain("SAMPLE");
-      const dialogs = topSheet.findAllByType(InfoDialog);
+
+      const dialogs = screen.root.findAllByType(InfoDialog);
       expect(dialogs).toHaveLength(2);
       for (const dialog of dialogs) {
         const trigger = dialog.findByType(Tap);
-        expect(propsOf(trigger, Tap).accessibilityLabel).toBe(
-          propsOf(dialog, InfoDialog).title,
-        );
-        expect(propsOf(trigger, Tap).accessibilityState).toEqual({
-          expanded: false,
-        });
-        expect(dialog.findAllByType(Modal)).toHaveLength(0);
-        await act(async () => {
-          propsOf(trigger, Tap).on();
-        });
-        const modal = dialog.findByType(Modal);
-        expect(propsOf(modal, Modal).visible).toBe(true);
-        expect(propsOf(trigger, Tap).accessibilityState).toEqual({
-          expanded: true,
-        });
-        const copy = modal
-          .findAllByType(Label)
-          .map((node) => propsOf(node, Label).children);
+        expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
+        await press(trigger);
+        expect(screen.root.findAllByType(Dialog)).toHaveLength(1);
+        const copy = allLabels(screen.root);
         if (propsOf(dialog, InfoDialog).warning) {
           expect(copy).toContain("This QR uses a different payment format.");
           expect(copy).toContain(
             "The postcode in this QR isn’t in the usual five-digit format.",
           );
-          await act(async () => {
-            propsOf(modal.findByType(Button), Button).on();
-          });
+          await press(findButton(screen.root, "Got it"));
         } else {
           expect(copy).toContain("SAMPLE");
           await act(async () => {
-            const backdrop = propsOf(
-              modal.find(
-                (node) =>
-                  node.type === Tap && propsOf(node, Tap).accessible === false,
-              ),
-              Tap,
-            );
-            expect(propsOf(modal, Modal).onRequestClose).toBe(backdrop.on);
-            backdrop.on();
+            expect(dispatchBackPress()).toBe(true);
           });
         }
-        expect(dialog.findAllByType(Modal)).toHaveLength(0);
+        await act(async () => {
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 200);
+          });
+        });
+        expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
       }
+
       expect(labels).not.toContain("Name in QR");
       expect(labels).not.toContain("BANGI");
-      expect(labels.some((label) => String(label).includes(suffix))).toBe(
-        false,
+      expect(labels.some((label) => label.includes(suffix))).toBe(false);
+      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).qrId).toBe(
+        "wallet",
       );
-      expect(
-        propsOf(screen.UNSAFE_root.findByType(QrSheet), QrSheet).qrId,
-      ).toBe("wallet");
-      const deleteRow = topSheet.findByProps({ label: "Delete from library" });
-      await act(async () => propsOf(deleteRow, ListRow).on());
-      expect(screen.UNSAFE_root.findAllByType(BottomSheet).at(-1)).toBe(
-        topSheet,
-      );
-      const cancel = topSheet
-        .findByType(Modal)
-        .findByProps({ label: "Cancel" });
-      await act(async () => propsOf(cancel, Button).on());
-      expect(screen.UNSAFE_root.findAllByType(Modal)).toHaveLength(0);
-      expect(screen.UNSAFE_root.findAllByType(BottomSheet).at(-1)).toBe(
-        topSheet,
-      );
-      const favAction = screen.UNSAFE_root.findAllByType(ListRow)
-        .map((node) => propsOf(node, ListRow))
-        .find((item) => item.label === "Favorite");
-      expect(favAction?.checked).toBe(true);
-      const infoRow = screen.UNSAFE_root.findAllByType(ListRow)
-        .map((node) => propsOf(node, ListRow))
-        .find((item) => item.label === "QR info");
-      expect(infoRow).toBeDefined();
+
+      await press(findListRow(screen.root, "Delete from library"));
+      expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
+      await press(findButton(screen.root, "Cancel"));
       await act(async () => {
-        infoRow?.on();
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 200);
+        });
       });
+      expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
+      expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
+
+      const favAction = propsOf(findListRow(screen.root, "Favorite"), ListRow);
+      expect(favAction.checked).toBe(true);
+      await press(findListRow(screen.root, "QR info"));
       expect(
-        screen.UNSAFE_root.findAllByType(QrSheet).map(
-          (node) => propsOf(node, QrSheet).view,
-        ),
+        screen.root
+          .findAllByType(QrSheet)
+          .map((node) => propsOf(node, QrSheet).view),
       ).toEqual(["details", "info"]);
-      const infoLabels = screen.UNSAFE_root.findAllByType(Label).map(
-        (node) => propsOf(node, Label).children,
-      );
+      const infoLabels = allLabels(screen.root);
       expect(infoLabels).toContain("Bank / Provider");
       expect(infoLabels).toContain("Provider ID");
       expect(infoLabels).toContain("Name in QR");
@@ -436,78 +412,77 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(infoLabels).toContain("QR tag");
       expect(infoLabels).toContain(suffix);
       expect(infoLabels).toContain("Check this reference before reuse");
-      const closeAfterInfo = screen.UNSAFE_root.findAllByType(Tap)
-        .map((node) => propsOf(node, Tap))
-        .filter((item) => item.testID === "close-sheet");
+      await press(findTopSheetCloseButton(screen.root));
       await act(async () => {
-        closeAfterInfo.at(-1)?.on();
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 260);
+        });
       });
+      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
+        "details",
+      );
+
+      const expandTap = screen.root
+        .findByType(Preview)
+        .findByType(Tap);
+      await press(expandTap);
       expect(
-        propsOf(screen.UNSAFE_root.findByType(QrSheet), QrSheet).view,
-      ).toBe("details");
-      const expandTap = propsOf(
-        screen.UNSAFE_root.findByProps({ accessibilityLabel: "Expand QR" }),
-        Tap,
-      );
-      await act(async () => {
-        expandTap.on();
-      });
-      const stackedQrSheets = screen.UNSAFE_root.findAllByType(QrSheet).map(
-        (node) => propsOf(node, QrSheet).view,
-      );
-      expect(stackedQrSheets).toEqual(["details", "preview"]);
-      const closeButtons = screen.UNSAFE_root.findAllByType(Tap)
-        .map((node) => propsOf(node, Tap))
-        .filter((item) => item.testID === "close-sheet");
+        screen.root
+          .findAllByType(QrSheet)
+          .map((node) => propsOf(node, QrSheet).view),
+      ).toEqual(["details", "preview"]);
+      const closeButtons = findSheetCloseButtons(screen.root);
       expect(closeButtons).toHaveLength(2);
-      await act(async () => {
-        closeButtons.at(-1)?.on();
-      });
-      expect(
-        propsOf(screen.UNSAFE_root.findByType(QrSheet), QrSheet).view,
-      ).toBe("details");
-      const howItWorksTap = screen.UNSAFE_root.findAllByType(Tap).find((node) =>
-        node
-          .findAllByType(Label)
-          .some((l) => propsOf(l, Label).children === "How it works"),
-      );
-      if (!howItWorksTap) {
-        throw Error("Missing How it works link");
+      const topClose = closeButtons.at(-1);
+      if (!topClose) {
+        throw new Error("Missing top sheet close IconButton");
       }
+      await press(topClose);
       await act(async () => {
-        propsOf(howItWorksTap, Tap).on();
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 260);
+        });
       });
-      const howLabels = screen.UNSAFE_root.findAllByType(Label).map(
-        (node) => propsOf(node, Label).children,
+      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
+        "details",
       );
+
+      const howItWorksTap = screen.root
+        .findAllByType(Tap)
+        .find((node) => allLabels(node).includes("How it works"));
+      if (!howItWorksTap) {
+        throw new Error("Missing How it works link");
+      }
+      await press(howItWorksTap);
+      const howLabels = allLabels(screen.root);
       expect(howLabels).toContain("How to open a payment app");
       expect(howLabels).toContain("Choose a bank or e-wallet");
       expect(howLabels).toContain("Scan from gallery");
       expect(howLabels).toContain("We clean up");
-      const gotItAction = propsOf(
-        screen.UNSAFE_root.findByProps({ label: "Got it" }),
-        Button,
+      await press(findButton(screen.root, "Got it"));
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 260);
+        });
+      });
+      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
+        "details",
       );
-      await act(async () => {
-        gotItAction.on();
-      });
-      expect(
-        propsOf(screen.UNSAFE_root.findByType(QrSheet), QrSheet).view,
-      ).toBe("details");
-      const closeDetails = screen.UNSAFE_root.findAllByType(Tap)
-        .map((node) => propsOf(node, Tap))
-        .filter((item) => item.testID === "close-sheet");
+      const closeDetails = findSheetCloseButtons(screen.root);
       expect(closeDetails).toHaveLength(1);
+      await press(closeDetails[0]);
       await act(async () => {
-        closeDetails[0].on();
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 260);
+        });
       });
-      expect(screen.UNSAFE_root.findAllByType(BottomSheet)).toHaveLength(0);
+      expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
       await act(async () => {
         row?.onPress();
       });
-      expect(screen.UNSAFE_root.findAllByType(PayeeSheet)).toHaveLength(1);
+      expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(1);
     } finally {
-      await screen.unmountAsync();
+      await screen.unmount();
     }
   }
 }, 60_000);
@@ -517,11 +492,11 @@ test("switching saved QRs discards the previous handoff without opening a bank",
     payees: [makePayee("a", "First"), makePayee("b", "Second")],
     items: [makeQr("one", "a", cases[0].raw), makeQr("two", "b", cases[1].raw)],
   });
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     for (const index of [0, 1]) {
       const { list } = propsOf(
-        screen.UNSAFE_root.findByType(LibraryScreen),
+        screen.root.findByType(LibraryScreen),
         LibraryScreen,
       );
       await act(async () => {
@@ -530,19 +505,16 @@ test("switching saved QRs discards the previous handoff without opening a bank",
       expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalledTimes(
         index + 1,
       );
-      const close = screen.UNSAFE_root.findAllByType(Tap).find(
-        (node) => propsOf(node, Tap).testID === "close-sheet",
-      );
-      if (!close) {
-        throw Error("Missing QR close button");
-      }
+      await press(findCloseButtonForSheet(screen.root));
       await act(async () => {
-        propsOf(close, Tap).on();
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 260);
+        });
       });
     }
     expect(adapters.qrMedia.openBankApp).not.toHaveBeenCalled();
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -551,106 +523,101 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     payees: [makePayee("a", "First"), makePayee("b", "Second")],
     items: [makeQr("one", "a", cases[0].raw), makeQr("two", "b", cases[1].raw)],
   });
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const list = propsOf(
-      screen.UNSAFE_root.findByType(LibraryScreen).findByType(MaterialControl),
+      findControl(screen.root.findByType(LibraryScreen), "list"),
       MaterialControl,
     );
     if (list.model.kind !== "list") {
-      throw Error("Missing library list");
+      throw new Error("Missing library list");
     }
     const index = list.model.rows[1].actions.indexOf("Delete from library");
     expect(index).toBeGreaterThanOrEqual(0);
-    await act(async () =>
-      list.onAction({ nativeEvent: { action: `action:${index}`, key: "two" } }),
+    await act(async () => {
+      list.onAction(`action:${index}`, "two");
+    });
+    expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
+    expect(screen.root.findAllByType(Dialog)).toHaveLength(1);
+    await act(async () => {
+      expect(dispatchBackPress()).toBe(true);
+    });
+    expect(allLabels(screen.root)).toContain(
+      "Remove Second from your library? Shared copies will remain.",
     );
-    expect(screen.UNSAFE_root.findAllByType(BottomSheet)).toHaveLength(0);
-    const modal = screen.UNSAFE_root.findByType(Modal);
+    await press(findButton(screen.root, "Cancel"));
     await act(async () => {
-      const requestClose: unknown = propsOf(modal, Modal).onRequestClose;
-      if (!isAction(requestClose)) {
-        throw Error("Missing modal Back handler");
-      }
-      requestClose();
-      expect(
-        modal.findAllByProps({ accessible: false, pressedOpacity: 1 }),
-      ).toHaveLength(0);
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 200);
+      });
     });
-    expect(
-      modal.findAllByType(Label).map((node) => propsOf(node, Label).children),
-    ).toContain("Remove Second from your library? Shared copies will remain.");
-    await act(async () => {
-      propsOf(modal.findByProps({ label: "Cancel" }), Button).on();
-    });
-    expect(screen.UNSAFE_root.findAllByType(QrSheet)).toHaveLength(0);
+    expect(screen.root.findAllByType(QrSheet)).toHaveLength(0);
     expect(removeItem).not.toHaveBeenCalled();
-    await act(async () =>
-      list.onAction({ nativeEvent: { action: `action:${index}`, key: "two" } }),
-    );
-    const confirm = screen.UNSAFE_root.findByType(Modal).findByProps({
-      label: "Delete from library",
+
+    await act(async () => {
+      list.onAction(`action:${index}`, "two");
     });
+    const confirm = findButton(screen.root, "Delete from library");
     await act(async () => {
       propsOf(confirm, Button).on();
       propsOf(confirm, Button).on();
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 200);
+      });
     });
     expect(removeItem).toHaveBeenCalledTimes(1);
     expect(removeItem).toHaveBeenCalledWith("two");
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
 test("recent scans opens partially and expands only one pending scan at a time", async () => {
   const { adapters } = createFakeAdapters({ getPendingCount: () => 2 });
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     await act(async () => {
       propsOf(
-        screen.UNSAFE_root.findByType(LibraryScreen),
+        screen.root.findByType(LibraryScreen),
         LibraryScreen,
       ).headerActions.onOpenRecent();
     });
-    const recent = screen.UNSAFE_root.findByType(RecentScans);
-    const sheet = screen.UNSAFE_root.findAllByType(BottomSheet).find(
-      (node) => node.findAllByType(RecentScans).length > 0,
-    );
+    const recent = screen.root.findByType(RecentScans);
+    const sheet = screen.root
+      .findAllByType(BottomSheet)
+      .find((node) => propsOf(node, BottomSheet).title === "Recent scans");
     expect(sheet?.props.initialFraction).toBe(0.6);
     const toggles = () =>
       recent
-        .findAllByType(Button)
-        .map((node) => propsOf(node, Button))
-        .filter((button) => button.expanded !== undefined);
-    expect(toggles().map((button) => button.expanded)).toEqual([true, false]);
-    await act(async () => toggles()[1].on());
-    expect(toggles().map((button) => button.expanded)).toEqual([false, true]);
-    expect(
+        .findAllByType(IconButton)
+        .filter((node) => propsOf(node, IconButton).icon === "ChevronRight");
+    const expandedCount = () =>
       recent
         .findAllByType(Button)
-        .filter((node) => node.props.label === "Save to library"),
-    ).toHaveLength(1);
-    await act(async () => toggles()[1].on());
-    expect(toggles().map((button) => button.expanded)).toEqual([false, false]);
+        .filter((node) => propsOf(node, Button).label === "Save to library")
+        .length;
+    expect(toggles()).toHaveLength(2);
+    expect(expandedCount()).toBe(1);
+    await press(toggles()[1]);
+    expect(expandedCount()).toBe(1);
+    await press(toggles()[1]);
+    expect(expandedCount()).toBe(0);
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
 test("recent scan sheet renders DuitNow card, bank strip, and actions", async () => {
   const { adapters } = createFakeAdapters({ getPendingCount: () => 1 });
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
-    const stashes = screen.UNSAFE_root.findByType(Stashes);
-    const openTap = stashes.findAllByType(Tap)[0];
-    await act(async () => {
-      propsOf(openTap, Tap).on();
-    });
-    const scanReview = screen.UNSAFE_root.findByType(ScanReviewSheet);
+    const stashes = screen.root.findByType(Stashes);
+    await press(stashes.findAllByType(Tap)[0]);
+    const scanReview = screen.root.findByType(ScanReviewSheet);
     expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalled();
-    const labels = screen.UNSAFE_root.findAllByType(Label).map(
-      (node) => propsOf(node, Label).children,
-    );
+    const labels = allLabels(screen.root);
     expect(labels).toContain("Recent scan");
     expect(labels).toContain("Open in a bank app or e-wallet");
     expect(labels).toContain("Temporary gallery copy");
@@ -667,7 +634,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
       "destructive",
     );
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -696,34 +663,29 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
     payees: [payee],
     launchPayeeId: payee.id,
   });
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const sheet = propsOf(
-      screen.UNSAFE_root.findByType(BottomSheet),
+      screen.root.findByType(BottomSheet),
       BottomSheet,
     );
     expect(sheet.title).toBe("Ali");
     expect(sheet.subtitle).toBe("From Contacts · 2 QRs");
 
-    const payeeSheet = screen.UNSAFE_root.findByType(PayeeSheet);
+    const payeeSheet = screen.root.findByType(PayeeSheet);
     const groups = payeeSheet.findAllByType(ListGroup);
     expect(groups).toHaveLength(2);
 
-    const labels = payeeSheet
-      .findAllByType(Label)
-      .map((node) => propsOf(node, Label).children);
+    const labels = allLabels(payeeSheet);
     expect(labels).toContain("Choose a QR code");
     expect(labels).toContain("Unknown");
-    expect(labels.some((l) => String(l).includes("QR #"))).toBe(false);
+    expect(labels.some((l) => l.includes("QR #"))).toBe(false);
     expect(labels).not.toContain("Business");
     expect(labels).not.toContain("Personal");
     expect(labels).not.toContain("Unknown · Personal");
 
-    const rows = groups[0]
-      .findAllByType(Tap)
-      .filter((node) => propsOf(node, Tap).testID === "payee-code");
+    const rows = groups[0].findAllByType(Tap);
     expect(rows).toHaveLength(2);
-    expect(propsOf(rows[0], Tap).accessibilityLabel).toBe("Maybank");
     expect(
       propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
@@ -732,16 +694,13 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
     expect(
       rows[0].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["Star", "ChevronRight"]);
-    expect(
-      rows[1].findAllByType(Label).map((n) => propsOf(n, Label).children),
-    ).toEqual(["Unknown"]);
+    expect(allLabels(rows[1])).toEqual(["Unknown"]);
     expect(
       rows[1].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["ChevronRight"]);
 
     const editAction = propsOf(groups[1].findByType(ListRow), ListRow);
     expect(editAction).toMatchObject({
-      testID: "edit-payee",
       icon: "Pencil",
       chevron: true,
       label: "Edit payee",
@@ -750,12 +709,12 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
       editAction.on();
     });
     expect(
-      screen.UNSAFE_root.findAllByType(PayeeSheet).map(
-        (node) => propsOf(node, PayeeSheet).editing,
-      ),
+      screen.root
+        .findAllByType(PayeeSheet)
+        .map((node) => propsOf(node, PayeeSheet).editing),
     ).toEqual([undefined, true]);
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -777,41 +736,33 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
     items,
     payees: [payee],
   });
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const library = propsOf(
-      screen.UNSAFE_root.findByType(LibraryScreen),
+      screen.root.findByType(LibraryScreen),
       LibraryScreen,
     );
     await act(async () => {
       library.list.items[0]?.onPress();
     });
-    const rows = screen.UNSAFE_root.findByType(PayeeSheet)
-      .findAllByType(Tap)
-      .filter((node) => propsOf(node, Tap).testID === "payee-code");
+    const rows = screen.root
+      .findByType(PayeeSheet)
+      .findAllByType(ListGroup)[0]
+      .findAllByType(Tap);
     expect(rows).toHaveLength(3);
-    expect(propsOf(rows[0], Tap).accessibilityLabel).toBe("Maybank, QR 1");
     expect(
       propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("maybank");
-    expect(
-      rows[0].findAllByType(Label).map((n) => propsOf(n, Label).children),
-    ).toEqual(["QR 1"]);
-    expect(propsOf(rows[1], Tap).accessibilityLabel).toBe("Maybank, QR 2");
-    expect(
-      rows[1].findAllByType(Label).map((n) => propsOf(n, Label).children),
-    ).toEqual(["QR 2"]);
-    expect(propsOf(rows[2], Tap).accessibilityLabel).toBe(
-      "Touch 'n Go eWallet",
-    );
+    expect(allLabels(rows[0])).toEqual(["QR 1"]);
+    expect(allLabels(rows[1])).toEqual(["QR 2"]);
     expect(
       propsOf(rows[2].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("tng");
     expect(rows[2].findAllByType(Label)).toHaveLength(0);
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -824,16 +775,16 @@ test.each([undefined, "Cafe"])(
       items: [item],
       payees: [payee],
     });
-    const screen = await renderAsync(<App adapters={adapters} />);
+    const screen = await renderScreen(<App adapters={adapters} />);
     try {
       const library = propsOf(
-        screen.UNSAFE_root.findByType(LibraryScreen),
+        screen.root.findByType(LibraryScreen),
         LibraryScreen,
       );
       await act(async () => {
         library.list.items[0]?.onPress();
       });
-      const preview = propsOf(screen.UNSAFE_root.findByType(Preview), Preview);
+      const preview = propsOf(screen.root.findByType(Preview), Preview);
       expect(preview.raw).toBe(cases[0].raw);
       expect(preview.name).toBe(qrNameOverride ?? cases[0].qrName);
       expect(preview.name).not.toBe("Custom Payee Name");
@@ -841,7 +792,7 @@ test.each([undefined, "Cafe"])(
         preview.onExpand?.();
       });
       const expanded = propsOf(
-        screen.UNSAFE_root.find(
+        screen.root.find(
           (node) => node.type === Preview && node.props.full === true,
         ),
         Preview,
@@ -850,59 +801,47 @@ test.each([undefined, "Cafe"])(
       expect(expanded.name).toBe(preview.name);
       expect(expanded.raw).toBe(cases[0].raw);
     } finally {
-      await screen.unmountAsync();
+      await screen.unmount();
     }
   },
 );
 
 test("interrupted dialog exit delivers one explicit choice", async () => {
+  jest.useFakeTimers();
+  setMockAutoRunAnimations(false);
   const onConfirm = jest.fn();
   const onCancel = jest.fn();
-  const start = jest.fn<
-    ReturnType<Animated.CompositeAnimation["start"]>,
-    Parameters<Animated.CompositeAnimation["start"]>
-  >();
-  const timing = jest.spyOn(Animated, "timing").mockReturnValue({
-    start,
-    stop: jest.fn(),
-    reset: jest.fn(),
-  });
-  let screen!: Awaited<ReturnType<typeof renderAsync>>;
+  const screen = await renderScreen(
+    <ReducedMotion value={false}>
+      <AlertDialog
+        title="Delete?"
+        confirmLabel="Delete"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      >
+        <Label>Test</Label>
+      </AlertDialog>
+    </ReducedMotion>,
+  );
   try {
-    screen = await renderAsync(
-      <ReducedMotion value={false}>
-        <AlertDialog
-          title="Delete?"
-          confirmLabel="Delete"
-          onConfirm={onConfirm}
-          onCancel={onCancel}
-        >
-          <Label>Test</Label>
-        </AlertDialog>
-      </ReducedMotion>,
-    );
-    const modal = screen.UNSAFE_root.findByType(Modal);
-    const show: unknown = propsOf(modal, Modal).onShow;
-    if (!isAction(show)) {
-      throw Error("Missing dialog entrance");
-    }
+    animationSpy.mockClear();
+    const confirm = propsOf(findButton(screen.root, "Delete"), Button);
+    const cancel = propsOf(findButton(screen.root, "Cancel"), Button);
     await act(async () => {
-      show();
-      const confirm = propsOf(modal.findByProps({ label: "Delete" }), Button);
       confirm.on();
       confirm.on();
-      propsOf(modal.findByProps({ label: "Cancel" }), Button).on();
+      cancel.on();
     });
-    expect(start).toHaveBeenCalledTimes(2);
+    expect(animationSpy).toHaveBeenCalledTimes(2);
     expect(onConfirm).not.toHaveBeenCalled();
     await act(async () => {
-      start.mock.calls[1][0]?.({ finished: false });
+      jest.advanceTimersByTime(165);
     });
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();
   } finally {
-    timing.mockRestore();
-    await screen.unmountAsync();
+    await screen.unmount();
+    jest.useRealTimers();
   }
 });
 
@@ -924,25 +863,20 @@ test("Charity browses on request and opens the same QR in compact and full previ
     (item) => item.id === "merchant-embedded-crc-marker",
   )?.raw;
   if (!raw) {
-    throw Error("Missing merchant fixture");
+    throw new Error("Missing merchant fixture");
   }
   const search = jest.fn(async () => ({ items, hasMore: false }));
   const resolve = jest.fn(async () => raw);
   const app = { ...adapters, directory: { search, resolve } };
-  const screen = await renderAsync(<App adapters={app} />);
+  const screen = await renderScreen(<App adapters={app} />);
   try {
-    const dock = propsOf(
-      screen.UNSAFE_root.findByType(MaterialControl),
-      MaterialControl,
-    );
+    const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
     expect(dock.model).toMatchObject({ discover: "Charity" });
-    await act(async () =>
-      dock.onAction({ nativeEvent: { action: "discover", key: "" } }),
-    );
+    await act(async () => dock.onAction("discover", ""));
     const charity = () => {
-      const tab = screen.UNSAFE_root.findAllByType(LibraryScreen).at(-1);
+      const tab = screen.root.findAllByType(LibraryScreen).at(-1);
       if (!tab) {
-        throw Error("Missing Charity tab");
+        throw new Error("Missing Charity tab");
       }
       return propsOf(tab, LibraryScreen);
     };
@@ -952,13 +886,13 @@ test("Charity browses on request and opens the same QR in compact and full previ
     expect(charity().list.items[0].subtitle).toBe("Klang, Selangor");
     await act(async () => charity().list.items[0].onPress());
     expect(resolve).toHaveBeenCalledTimes(1);
-    const compact = propsOf(screen.UNSAFE_root.findByType(Preview), Preview);
+    const compact = propsOf(screen.root.findByType(Preview), Preview);
     expect(compact.raw).toBe(raw);
-    expect(screen.UNSAFE_root.findAllByType(IconStrip)).toHaveLength(1);
+    expect(screen.root.findAllByType(IconStrip)).toHaveLength(1);
     await act(async () => compact.onExpand?.());
-    const expanded = screen.UNSAFE_root.findAllByType(Preview).at(-1);
+    const expanded = screen.root.findAllByType(Preview).at(-1);
     if (!expanded) {
-      throw Error("Expected an expanded QR");
+      throw new Error("Expected an expanded QR");
     }
     expect(propsOf(expanded, Preview)).toMatchObject({
       full: true,
@@ -966,7 +900,7 @@ test("Charity browses on request and opens the same QR in compact and full previ
       allowExport: false,
     });
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -980,28 +914,23 @@ test("Charity retries, appends unique results and shares only the link after a c
   });
   const search = jest
     .fn()
-    .mockRejectedValueOnce(Error("offline"))
+    .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce({ items: items.slice(0, 1), hasMore: true })
     .mockResolvedValueOnce({ items, hasMore: false });
   const directory: AppAdapters["directory"] = {
     search,
     resolve: async () => ({ changed: true }),
   };
-  const screen = await renderAsync(
+  const screen = await renderScreen(
     <App adapters={{ ...adapters, directory }} />,
   );
   try {
-    const dock = propsOf(
-      screen.UNSAFE_root.findByType(MaterialControl),
-      MaterialControl,
-    );
-    await act(async () =>
-      dock.onAction({ nativeEvent: { action: "discover", key: "" } }),
-    );
+    const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
+    await act(async () => dock.onAction("discover", ""));
     const charity = () => {
-      const tab = screen.UNSAFE_root.findAllByType(LibraryScreen).at(-1);
+      const tab = screen.root.findAllByType(LibraryScreen).at(-1);
       if (!tab) {
-        throw Error("Missing Charity tab");
+        throw new Error("Missing Charity tab");
       }
       return propsOf(tab, LibraryScreen);
     };
@@ -1020,18 +949,12 @@ test("Charity retries, appends unique results and shares only the link after a c
     ]);
     expect(charity().list.more).toBeUndefined();
     await act(async () => charity().list.items[1].onPress());
-    expect(screen.UNSAFE_root.findAllByType(Preview)).toHaveLength(0);
-    expect(screen.UNSAFE_root.findAllByType(IconStrip)).toHaveLength(0);
-    const share = screen.UNSAFE_root.findAllByType(ListRow).find(
-      (row) => propsOf(row, ListRow).label === "Share listing",
-    );
-    if (!share) {
-      throw Error("Missing share action");
-    }
-    await act(async () => propsOf(share, ListRow).on());
+    expect(screen.root.findAllByType(Preview)).toHaveLength(0);
+    expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
+    await press(findListRow(screen.root, "Share listing"));
     expect(adapters.system.shareListing).toHaveBeenCalledWith(items[1].url);
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -1060,21 +983,16 @@ test.each([
       search: async () => ({ items, hasMore: false }),
       resolve: async () => raw,
     };
-    const screen = await renderAsync(
+    const screen = await renderScreen(
       <App adapters={{ ...adapters, directory }} />,
     );
     try {
-      const dock = propsOf(
-        screen.UNSAFE_root.findByType(MaterialControl),
-        MaterialControl,
-      );
-      await act(async () =>
-        dock.onAction({ nativeEvent: { action: "discover", key: "" } }),
-      );
+      const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
+      await act(async () => dock.onAction("discover", ""));
       const charity = () => {
-        const tab = screen.UNSAFE_root.findAllByType(LibraryScreen).at(-1);
+        const tab = screen.root.findAllByType(LibraryScreen).at(-1);
         if (!tab) {
-          throw Error("Missing Charity tab");
+          throw new Error("Missing Charity tab");
         }
         return propsOf(tab, LibraryScreen);
       };
@@ -1087,14 +1005,16 @@ test.each([
       });
       expect(adapters.qrMedia.renderQr).toHaveBeenCalledWith(raw);
       expect(
-        screen.UNSAFE_root.findAllByProps({ accessibilityLabel: label }).length,
+        screen.root.findAllByType(ProviderWordmark).length,
       ).toBeGreaterThan(0);
       const walletButtons = () =>
-        screen.UNSAFE_root.findAllByType(Button).filter(
-          (node) =>
-            propsOf(node, Button).label === "Open Boost" ||
-            propsOf(node, Button).label === "Open Touch ’n Go eWallet",
-        );
+        screen.root
+          .findAllByType(Button)
+          .filter(
+            (node) =>
+              propsOf(node, Button).label === "Open Boost" ||
+              propsOf(node, Button).label === "Open Touch ’n Go eWallet",
+          );
       expect(walletButtons()).toHaveLength(0);
       installed = true;
       await act(async () => triggerForeground());
@@ -1109,10 +1029,10 @@ test.each([
         "",
       );
       expect(walletButtons()).toHaveLength(0);
-      expect(screen.UNSAFE_root.findAllByType(IconStrip)).toHaveLength(0);
-      expect(screen.UNSAFE_root.findAllByType(Preview)).toHaveLength(0);
+      expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
+      expect(screen.root.findAllByType(Preview)).toHaveLength(0);
     } finally {
-      await screen.unmountAsync();
+      await screen.unmount();
     }
   },
 );

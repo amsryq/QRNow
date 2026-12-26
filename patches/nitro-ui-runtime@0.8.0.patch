@@ -1,0 +1,15 @@
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+--- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+@@ -66,8 +66,10 @@ open class NitroActivity : AppCompatActivity() {
+   }
+ 
++  protected open val useDevServer: Boolean get() = BuildConfig.DEBUG
++
+   private fun start() {
+-    if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
++    if (BuildConfig.DEBUG && useDevServer) DevServerStart.start(this) else startBundled()
+   }
+ 
+   private fun startBundled() {
+     session.close()

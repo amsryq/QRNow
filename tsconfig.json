@@ -1,5 +1,17 @@
 {
-  "extends": "@react-native/typescript-config",
-  "compilerOptions": { "types": ["react", "react-native"], "skipLibCheck": true },
-  "include": ["src"]
+  "extends": "nitro-ui-cli/tsconfig.json",
+  "files": [
+    "src/assets.d.ts"
+  ],
+  "include": [
+    "src",
+    "nitro-env.d.ts"
+  ],
+  "compilerOptions": {
+    "paths": {
+      "@qrnow/asset-types": [
+        "./src/host/assets.tsx"
+      ]
+    }
+  }
 }

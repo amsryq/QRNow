@@ -5,7 +5,7 @@ const main = "android/app/src/main/";
 const packages = BANK_OPTIONS.map((app) => app.androidPackage);
 
 function syncBlock(path, pattern, lines) {
-  const source = readFileSync(main + path, "utf8");
+  const source = readFileSync(path, "utf8");
   if (!pattern.test(source)) {
     throw new Error(`Missing payment app block in ${path}`);
   }
@@ -14,17 +14,17 @@ function syncBlock(path, pattern, lines) {
     [start, ...lines, end].join(newline),
   );
   if (updated !== source) {
-    writeFileSync(main + path, updated);
+    writeFileSync(path, updated);
   }
 }
 
 syncBlock(
-  "AndroidManifest.xml",
+  main + "AndroidManifest.xml",
   /(<!-- Payment apps -->)[\s\S]*?( {4}<!-- End payment apps -->)/,
   packages.map((name) => `    <package android:name="${name}" />`),
 );
 syncBlock(
-  "java/dev/amsryq/qrnow/QRToolsModule.kt",
+  "Modules/LibraryStore/android/src/main/java/com/margelo/nitro/app/librarystore/HybridLibraryStore.kt",
   /(private val bankPackages = setOf\()[\s\S]*?(\))/,
   packages.map((name) => `  "${name}",`),
 );

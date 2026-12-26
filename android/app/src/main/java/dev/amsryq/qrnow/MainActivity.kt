@@ -1,44 +1,55 @@
 package dev.amsryq.qrnow
 
+import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.facebook.react.ReactActivity
-import com.facebook.react.ReactActivityDelegate
-import com.facebook.react.defaults.DefaultReactActivityDelegate
-import com.margelo.nitro.app.qrtools.Gallery
-import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
+import androidx.core.view.WindowInsetsControllerCompat
+import com.margelo.nitro.app.librarystore.MaterialFactory
+import com.margelo.nitro.app.librarystore.NativeBridge
+import com.margelo.nitroui.runtime.NitroActivity
+import org.json.JSONObject
 
-class MainActivity : ReactActivity() {
+class MainActivity : NitroActivity() {
+  override val useDevServer get() = BuildConfig.DEBUG && !BuildConfig.BUNDLED
   private val shareOwner = Any()
 
-  override fun onCreate(savedInstanceState: Bundle?) {
-    installSplashScreen()
-    ConnectedApps.capture(intent)
-    SharedPhotos.attach(shareOwner, restoring = savedInstanceState != null)
-    if (savedInstanceState == null) SharedPhotos.capture(intent)
-    supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
-    super.onCreate(savedInstanceState)
-    val app = applicationContext
-    qrIO.execute { Gallery.remove(app) }
-  }
-
-  override fun onNewIntent(intent: android.content.Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    ConnectedApps.capture(intent)
-    if (SharedPhotos.capture(intent)) {
-      (application as? MainApplication)?.reactHost?.currentReactContext
-        ?.emitDeviceEvent("QRNowSharedPhotos", null)
+  init {
+    MaterialFactory.create = { context, callback ->
+      MaterialControl(context).apply { onAction = callback }
+    }
+    MaterialFactory.update = { view, json ->
+      (view as MaterialControl).model = JSONObject(json)
     }
   }
 
-  override fun onDestroy() {
-    if (isFinishing) SharedPhotos.detach(shareOwner)
-    super.onDestroy()
+  override fun onCreate(savedInstanceState: Bundle?) {
+    NativeBridge.onActivityCreate(this, intent, shareOwner, savedInstanceState != null)
+    super.onCreate(savedInstanceState)
+    updateSystemBars()
   }
 
-  override fun getMainComponentName() = "QRNow"
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    updateSystemBars(newConfig)
+  }
 
-  override fun createReactActivityDelegate(): ReactActivityDelegate =
-    DefaultReactActivityDelegate(this, mainComponentName)
+  private fun updateSystemBars(config: Configuration = resources.configuration) {
+    val light = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    controller.isAppearanceLightStatusBars = light
+    controller.isAppearanceLightNavigationBars = light
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    NativeBridge.onNewIntent(intent)
+  }
+
+  override fun onDestroy() {
+    if (isFinishing) {
+      NativeBridge.onActivityDestroy(shareOwner)
+    }
+    super.onDestroy()
+  }
 }

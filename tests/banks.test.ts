@@ -25,7 +25,7 @@ test("bank shortcuts match Android visibility and the native launch allowlist", 
   const main = "android/app/src/main/";
   const manifest = await Bun.file(main + "AndroidManifest.xml").text();
   const moduleSource = await Bun.file(
-    main + "java/dev/amsryq/qrnow/QRToolsModule.kt",
+    "Modules/LibraryStore/android/src/main/java/com/margelo/nitro/app/librarystore/HybridLibraryStore.kt",
   ).text();
   const packages = BANK_OPTIONS.map((bank) => bank.androidPackage);
   expect(new Set(packages).size).toBe(packages.length);

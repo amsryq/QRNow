@@ -1,6 +1,6 @@
 # QRNow
 
-QRNow is an Android-first React Native app for DuitNow QR codes.
+QRNow is an Android-first NitroUI app for DuitNow QR codes.
 
 ## Before editing
 
@@ -18,13 +18,13 @@ Read the affected files and the guide for your task. Follow each relevant row wh
 
 Keep routine changes in one thread without subagents. Keep command output short.
 Preserve the application ID `dev.amsryq.qrnow`, signing identity, SQLCipher format and WorkManager class names across upgrades.
-Edit [NativeQRTools.ts](src/platform/NativeQRTools.ts) for Codegen changes. Gradle generates the Android interface.
+Edit [LibraryStore](Modules/LibraryStore/src/LibraryStore.nitro.ts) and the other Nitro specs for native calls. Run `bunx nitro-ui prepare` after changing them.
 
 ## Build and verify
 
 - Install dependencies with `bun install --frozen-lockfile`. See the [README](README.md) for prerequisites.
-- Run `bun test` during development and `bun run verify` for all device-free checks. Use Jest with React Native Testing Library for isolated React tests and `bun run test:maestro` for user journeys. See [Android testing](docs/android-testing.md) for setup.
-- Use Metro Fast Refresh for JavaScript and TypeScript edits. Rebuild for native code, Codegen, Android resources or native dependencies.
+- Run `bun test` during development and `bun run verify` for all device-free checks. Use Jest with React Test Renderer for isolated React tests and `bun run test:maestro` for user journeys. See [Android testing](docs/android-testing.md) for setup.
+- Use the NitroUI dev server for JavaScript and TypeScript edits. Rebuild for native code, Nitro specs, Android resources or native dependencies.
 - Load the [qrnow-testing skill](.agents/skills/qrnow-testing/SKILL.md) for build, deploy, emulator, WSA and Maestro workflows. Use only disposable emulators with synthetic data for screenshots. Never authorize a payment.
 
 ## Documentation

@@ -1,38 +1,175 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Linking, StyleSheet, View } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Camera,
-  useCameraDevice,
-  useCameraPermission,
-} from "react-native-vision-camera";
-import { useBarcodeScannerOutput } from "react-native-vision-camera-barcode-scanner";
-import type { TargetBarcodeFormat } from "react-native-vision-camera-barcode-scanner";
+  CameraScanner as NativeCameraScanner,
+  LibraryStore,
+} from "app-librarystore";
+import {
+  Application,
+  View,
+  registerView,
+  viewPropsSetters,
+} from "nitro-ui-renderer";
+import type { SharedViewProps } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { eligibility } from "../../domain/duitnow";
 import { useMessages } from "../../theme/Localization";
-import { Button, Label } from "../primitives/kit";
+import { Button, Label, fillLayout } from "../primitives/kit";
 
-const formats: Array<TargetBarcodeFormat> = ["qr-code"];
+const CAMERA_PERMISSION = "android.permission.CAMERA";
+
+interface CameraScannerProps extends SharedViewProps {
+  active: boolean;
+  onBarcodeScanned: (raw: string) => void;
+  onError: () => void;
+}
+
+declare module "nitro-ui-renderer" {
+  interface ViewDefinitionMap {
+    CameraScanner: { view: NativeCameraScanner; props: CameraScannerProps };
+  }
+}
+
+const CameraPreview = registerView(
+  "CameraScanner",
+  () => new NativeCameraScanner(),
+  {
+    ...viewPropsSetters,
+    active(view, value) {
+      view.active = value;
+    },
+    onBarcodeScanned(view, value) {
+      view.onBarcodeScanned = value;
+    },
+    onError(view, value) {
+      view.onError = value;
+    },
+  },
+);
+
+const store = new LibraryStore();
+
+function parseGrant(json: string, permission: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (typeof parsed === "object" && parsed !== null) {
+      return Object.entries(parsed).some(
+        ([key, value]) => key === permission && value === true,
+      );
+    }
+  } catch {
+    // Ignore malformed permission response.
+  }
+  return false;
+}
 
 export function ScannerSheet() {
+  const { engine, sheets } = useApp();
   const { t } = useMessages();
-  const { hasPermission, canRequestPermission, requestPermission } =
-    useCameraPermission();
-  const [active, setActive] = useState(AppState.currentState === "active");
+  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  const [deniedOnce, setDeniedOnce] = useState(false);
+  const [active, setActive] = useState(Application.state === "active");
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (status) =>
-      setActive(status === "active"),
-    );
-    return () => sub.remove();
+  const [retryCount, setRetryCount] = useState(0);
+  const [done, setDone] = useState(false);
+  const mounted = useRef(false);
+  const accepted = useRef(false);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
-  const requested = useRef(false);
+
   useEffect(() => {
-    if (canRequestPermission && !requested.current) {
-      requested.current = true;
-      void requestPermission().catch(() => setFailed(true));
+    const sub = Application.addOnStateChangedListener((status) => {
+      setActive(status === "active");
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void store
+      .hasPermission(CAMERA_PERMISSION)
+      .then(async (granted) => {
+        if (cancelled) {
+          return;
+        }
+        if (granted) {
+          setHasPermission(true);
+          return;
+        }
+        const raw = await store.requestPermissions([CAMERA_PERMISSION]);
+        if (cancelled) {
+          return;
+        }
+        const allowed = parseGrant(raw, CAMERA_PERMISSION);
+        setHasPermission(allowed);
+        if (!allowed) {
+          setDeniedOnce(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [retryCount]);
+
+  function requestAgain() {
+    void store
+      .requestPermissions([CAMERA_PERMISSION])
+      .then((raw) => {
+        if (!mounted.current) {
+          return;
+        }
+        const allowed = parseGrant(raw, CAMERA_PERMISSION);
+        setHasPermission(allowed);
+        if (!allowed) {
+          setDeniedOnce(true);
+        }
+      })
+      .catch(() => {
+        if (mounted.current) {
+          setFailed(true);
+        }
+      });
+  }
+
+  function handleBarcode(rawValue: string) {
+    if (
+      !mounted.current ||
+      accepted.current ||
+      Application.state !== "active" ||
+      !rawValue
+    ) {
+      return;
     }
-  }, [canRequestPermission, requestPermission]);
+    const { verdict } = eligibility(rawValue);
+    if (verdict === "invalid" || verdict === "unsupported") {
+      return;
+    }
+    accepted.current = true;
+    setDone(true);
+    void engine.scan({ payload: rawValue }).then((next) => {
+      if (!mounted.current) {
+        return;
+      }
+      if (next) {
+        sheets.openSheet(next);
+      } else {
+        accepted.current = false;
+        setDone(false);
+      }
+    });
+  }
+
   if (failed) {
     return (
       <Button
@@ -41,134 +178,90 @@ export function ScannerSheet() {
           "Camera unavailable. Try again",
           "Kamera tidak tersedia. Cuba lagi",
         )}
-        on={() => setFailed(false)}
+        on={() => {
+          setFailed(false);
+          setRetryCount((count) => count + 1);
+        }}
       />
     );
   }
-  if (!hasPermission) {
-    return canRequestPermission ? (
-      <Button
-        variant="secondary"
-        label={t(
-          "Allow camera access to scan",
-          "Benarkan akses kamera untuk mengimbas",
-        )}
-        on={() => {
-          void requestPermission().catch(() => setFailed(true));
-        }}
-      />
-    ) : (
+
+  if (hasPermission === false) {
+    return deniedOnce ? (
       <Button
         variant="secondary"
         label={t(
           "Allow camera access in settings",
           "Benarkan akses kamera dalam tetapan",
         )}
-        on={() => {
-          void Linking.openSettings();
-        }}
+        on={() => store.openAppSettings()}
+      />
+    ) : (
+      <Button
+        variant="secondary"
+        label={t(
+          "Allow camera access to scan",
+          "Benarkan akses kamera untuk mengimbas",
+        )}
+        on={requestAgain}
       />
     );
   }
-  return active ? <ScannerBoundary onError={() => setFailed(true)} /> : null;
-}
 
-// Native output creation can throw during render, before onError is registered.
-class ScannerBoundary extends Component<{ onError: () => void }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
+  if (hasPermission === null) {
+    return null;
   }
 
-  componentDidCatch() {
-    this.props.onError();
-  }
-
-  render() {
-    return this.state.failed ? null : (
-      <LiveScanner onError={this.props.onError} />
-    );
-  }
-}
-
-function LiveScanner({ onError }: { onError: () => void }) {
-  const { engine, sheets } = useApp();
-  const { t } = useMessages();
-  const device = useCameraDevice("back");
-  const mounted = useRef(false);
-  const accepted = useRef(false);
-  const [done, setDone] = useState(false);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  function handleError() {
-    if (mounted.current && !accepted.current) {
-      onError();
-    }
-  }
-  const output = useBarcodeScannerOutput({
-    barcodeFormats: formats,
-    onError: handleError,
-    onBarcodeScanned(codes) {
-      if (
-        !mounted.current ||
-        accepted.current ||
-        AppState.currentState !== "active"
-      ) {
-        return;
-      }
-      for (const { rawValue } of codes) {
-        if (!rawValue) {
-          continue;
-        }
-        const { verdict } = eligibility(rawValue);
-        if (verdict === "invalid" || verdict === "unsupported") {
-          continue;
-        }
-        accepted.current = true;
-        setDone(true);
-        void engine.scan({ payload: rawValue }).then((next) => {
-          if (!mounted.current) {
-            return;
-          }
-          if (next) {
-            sheets.openSheet(next);
-          } else {
-            accepted.current = false;
-            setDone(false);
-          }
-        });
-        break;
-      }
-    },
-  });
-  if (!device) {
-    return (
-      <Label>
-        {t("No rear camera available", "Tiada kamera belakang tersedia")}
-      </Label>
-    );
-  }
   return (
     <>
-      <View style={styles.preview}>
-        {!done && (
-          <Camera
-            device={device}
-            outputs={[output]}
-            implementationMode="compatible"
-            isActive
-            style={StyleSheet.absoluteFill}
-            onError={handleError}
+      <View
+        layout={{
+          width: "100%",
+          aspectRatio: 1,
+          overflow: "hidden",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+        style={{
+          background: "#101114",
+          cornerRadius: 24,
+        }}
+      >
+        {active && !done && (
+          <CameraPreview
+            layout={fillLayout}
+            active={active && !done}
+            onBarcodeScanned={handleBarcode}
+            onError={() => {
+              if (mounted.current && !accepted.current) {
+                setFailed(true);
+              }
+            }}
           />
         )}
-        <View pointerEvents="none" style={styles.frame} />
+        <View
+          isUserInteractionEnabled={false}
+          layout={{
+            width: "74%",
+            aspectRatio: 1,
+            borderWidth: 2,
+          }}
+          style={{
+            cornerRadius: 20,
+            borderColor: "#ffffffcc",
+            boxShadow: [
+              {
+                offsetX: 0,
+                offsetY: 0,
+                blurRadius: 0,
+                spreadDistance: 600,
+                color: "#00000045",
+              },
+            ],
+          }}
+        />
       </View>
-      <Label muted style={{ textAlign: "center" }}>
+      <Label muted align="center">
         {t(
           "Point the camera at a DuitNow QR",
           "Halakan kamera ke kod QR DuitNow",
@@ -177,22 +270,3 @@ function LiveScanner({ onError }: { onError: () => void }) {
     </>
   );
 }
-const styles = StyleSheet.create({
-  preview: {
-    width: "100%",
-    aspectRatio: 1,
-    borderRadius: 24,
-    overflow: "hidden",
-    backgroundColor: "#101114",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  frame: {
-    width: "74%",
-    aspectRatio: 1,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: "#ffffffcc",
-    boxShadow: "0 0 0 600px #00000045",
-  },
-});

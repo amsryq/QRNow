@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.json",
-  "compilerOptions": { "types": ["jest", "react", "react-native"] },
+  "compilerOptions": { "types": ["jest", "react"] },
   "include": ["**/*.tsx", "**/*.ts", "../../src/assets.d.ts"]
 }

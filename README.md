@@ -39,12 +39,12 @@ Save a friend's QR code once and find it by name the next time you need to pay t
 
 ## Getting Started
 
-You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Android SDK 37, NDK 29.0.14206865, and CMake 3.22.1.
+You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Android SDK platforms 36 and 37, NDK 29.0.14206865, CMake 3.22.1, Ninja and Python 3.
 
 1. Install dependencies with `bun install --frozen-lockfile`.
 2. Start an Android emulator or connect a device with USB debugging enabled.
-3. Start Metro with `bun start`.
-4. In another terminal, run `bun run android:dev deploy --launch` to build, install, and open QRNow.
+3. Start the NitroUI development server with `bun start`.
+4. In another terminal, run `bun run android` to build, install, and open QRNow.
 
 ## Development
 

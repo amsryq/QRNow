@@ -13,7 +13,7 @@ The acquirer in a QR identifies the recipient's provider. A user can pay with a 
 
 On Android 10 or later, QRNow checks for available apps when the picker opens and when QRNow returns to the foreground. Recheck availability before publishing an image. A package name alone cannot verify the signing certificate.
 
-For an [eligible QR](duitnow.md), render the exact string with error correction M and a white border of at least four modules. Decode the final PNG and require an exact match. [Gallery](../android/app/src/main/java/com/margelo/nitro/app/qrtools/Gallery.kt) records the pending MediaStore row, schedules cleanup and checks the written bytes before publication.
+For an [eligible QR](duitnow.md), render the exact string with error correction M and a white border of at least four modules. Decode the final PNG and require an exact match. [Gallery](../Modules/LibraryStore/android/src/main/java/com/margelo/nitro/app/qrtools/Gallery.kt) records the pending MediaStore row, schedules cleanup and checks the written bytes before publication.
 
 QRNow opens the selected app without sending payment data in the launch intent. The user chooses the temporary image in the bank's gallery scanner. The bank controls picker order and recipient review. A photo service may sync the image before local deletion.
 
@@ -21,4 +21,4 @@ QRNow opens the selected app without sending payment data in the launch intent. 
 
 Remove the temporary copy on return, when switching QRs and before another launch. Check the stored URI, filename, owner and directory before deletion. Leave unrelated images alone. Retain failed deletions for retry.
 
-WorkManager schedules fallback cleanup after five minutes. Android can delay the job. Local deletion cannot recall a cloud copy. Explicit exports and [shared images](../android/app/src/main/java/com/margelo/nitro/app/qrtools/Images.kt) have separate lifetimes.
+WorkManager schedules fallback cleanup after five minutes. Android can delay the job. Local deletion cannot recall a cloud copy. Explicit exports and [shared images](../Modules/LibraryStore/android/src/main/java/com/margelo/nitro/app/qrtools/Images.kt) have separate lifetimes.

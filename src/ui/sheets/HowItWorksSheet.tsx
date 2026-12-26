@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { useMessages } from "../../theme/Localization";
 import { Button, Glyph, Label, useTheme } from "../primitives/kit";
@@ -22,26 +22,28 @@ export function HowItWorksSheet() {
 
   return (
     <>
-      <View style={{ gap: 14, paddingVertical: 4 }}>
+      <View layout={{ gap: 14, paddingVertical: 4 }}>
         {steps.map((step) => (
           <View
             key={step.title}
-            style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}
+            layout={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}
           >
             <View
-              style={{
+              layout={{
                 width: 36,
                 height: 36,
-                borderRadius: 12,
-                backgroundColor: c.surface,
                 alignItems: "center",
                 justifyContent: "center",
+              }}
+              style={{
+                cornerRadius: 12,
+                background: c.surface,
               }}
             >
               <Glyph name={step.icon} size={18} color={c.blue} />
             </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Label font="copy" style={{ fontWeight: "700" }}>
+            <View layout={{ flex: 1, gap: 2 }}>
+              <Label font="copy" weight="bold">
                 {step.title}
               </Label>
               <Label muted font="meta">
@@ -52,17 +54,19 @@ export function HowItWorksSheet() {
         ))}
       </View>
       <View
-        style={{
-          backgroundColor: dark ? "#2C2312" : "#FFF6E5",
-          borderRadius: 12,
+        layout={{
           paddingHorizontal: 12,
           paddingVertical: 10,
           flexDirection: "row",
           gap: 8,
           alignItems: "flex-start",
         }}
+        style={{
+          background: dark ? "#2C2312" : "#FFF6E5",
+          cornerRadius: 12,
+        }}
       >
-        <View style={{ marginTop: 2 }}>
+        <View layout={{ marginTop: 2 }}>
           <Glyph name="Cloud" size={16} color={dark ? "#F2C265" : "#B07800"} />
         </View>
         <Label font="meta" color={dark ? "#F7DFAD" : "#6B4A00"} grow>

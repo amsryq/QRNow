@@ -1,28 +1,46 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
-  BackHandler,
+  createNavigatorFactory,
+  useNavigationBuilder,
+  useNavigationContainerRef,
+} from "@react-navigation/core";
+import type {
+  DefaultNavigatorOptions,
+  NavigatorScreenParams,
+  ParamListBase,
+  TypedNavigator,
+} from "@react-navigation/core";
+import { TabActions, TabRouter } from "@react-navigation/routers";
+import type {
+  TabActionHelpers,
+  TabNavigationState,
+  TabRouterOptions,
+} from "@react-navigation/routers";
+import {
+  NavigationContainer,
+  createStackNavigator,
+  defaultBackTransition,
+} from "nitro-ui-navigation";
+import type { TabNavigationProp } from "nitro-ui-navigation";
+import {
   Keyboard,
-  StatusBar,
   View,
   useColorScheme,
-} from "react-native";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import {
-  DarkTheme,
-  DefaultTheme,
-  NavigationContainer,
-  useNavigationContainerRef,
-} from "@react-navigation/native";
-import type { NavigatorScreenParams } from "@react-navigation/native";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { BackGestureProvider } from "react-native-back-gesture";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+  useKeyboardInset,
+  useSafeAreaInsets,
+} from "nitro-ui-renderer";
+import type { EdgeInsets } from "nitro-ui-renderer";
 import { AppProvider, useApp } from "./app/AppProvider";
 import { useDirectorySearch, useSavedSearch } from "./app/search";
 import type { DirectorySearchState, SavedSearchState } from "./app/search";
 import { useSheet } from "./app/sheetState";
 import type { AppAdapters } from "./domain/ports";
+import {
+  dispatchBackPress,
+  useBackPress,
+  useHasBackHandler,
+} from "./host/native";
 import { LocalizationProvider, useMessages } from "./theme/Localization";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { darkTheme, lightTheme } from "./theme/tokens";
@@ -33,13 +51,14 @@ import {
   presentSavedLibrary,
 } from "./ui/presenters/libraryView";
 import { MaterialControl } from "./ui/primitives/MaterialControl";
+import { MotionPreference } from "./ui/primitives/MotionPreference";
+import { OverlayHost } from "./ui/primitives/Overlay";
 import { StatusNotice, useNotice } from "./ui/primitives/StatusNotice";
 import { LibraryScreen } from "./ui/screens/LibraryScreen";
 import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
-import { MotionPreference } from "./ui/primitives/MotionPreference";
-import { DeleteQrDialog } from "./ui/sheets/DeleteQrDialog";
 import { AppSheet } from "./ui/sheets/AppSheet";
+import { DeleteQrDialog } from "./ui/sheets/DeleteQrDialog";
 import { SharedPhotos } from "./ui/sheets/SharedPhotos";
 import { PickerHost, useInAppPickers } from "./ui/sheets/useInAppPickers";
 import type {
@@ -53,8 +72,89 @@ type RootRoutes = {
   Settings: undefined;
 };
 
-const Tabs = createBottomTabNavigator<TabRoutes>();
-const RootStack = createNativeStackNavigator<RootRoutes>();
+type DockTabOptions = { readonly title?: string };
+type DockTabEventMap = {
+  tabPress: { data: undefined; canPreventDefault: true };
+};
+type DockBarProps = {
+  readonly state: TabNavigationState<ParamListBase>;
+  readonly insets: EdgeInsets;
+  readonly onSelectTab: (index: number) => void;
+};
+type DockNavigatorProps = DefaultNavigatorOptions<
+  ParamListBase,
+  undefined,
+  TabNavigationState<ParamListBase>,
+  DockTabOptions,
+  DockTabEventMap,
+  TabNavigationProp<ParamListBase>
+> &
+  TabRouterOptions & {
+    readonly renderDock?: (props: DockBarProps) => ReactNode;
+  };
+
+function DockTabNavigator({ renderDock, ...props }: DockNavigatorProps) {
+  const { state, navigation, descriptors, render } = useNavigationBuilder<
+    TabNavigationState<ParamListBase>,
+    TabRouterOptions,
+    TabActionHelpers<ParamListBase>,
+    DockTabOptions,
+    DockTabEventMap
+  >(TabRouter, props);
+  const insets = useSafeAreaInsets();
+  const route = state.routes[state.index];
+  if (route === undefined) {
+    throw new Error(`Missing route for tab ${state.index}`);
+  }
+  const descriptor = descriptors[route.key];
+  if (descriptor === undefined) {
+    throw new Error(`Missing descriptor for ${route.name}`);
+  }
+
+  function onSelectTab(index: number) {
+    const target = state.routes[index];
+    if (!target) {
+      return;
+    }
+    const event = navigation.emit({
+      type: "tabPress",
+      target: target.key,
+      canPreventDefault: true,
+    });
+    if (!event.defaultPrevented) {
+      navigation.dispatch({
+        ...TabActions.jumpTo(target.name),
+        target: state.key,
+      });
+    }
+  }
+
+  return render(
+    <View layout={{ flex: 1 }}>
+      {descriptor.render()}
+      {renderDock?.({ state, insets, onSelectTab })}
+    </View>,
+  );
+}
+
+type DockTabTypeBag<ParamList extends ParamListBase> = {
+  ParamList: ParamList;
+  NavigatorID: undefined;
+  State: TabNavigationState<ParamList>;
+  ScreenOptions: DockTabOptions;
+  EventMap: DockTabEventMap;
+  NavigationList: {
+    [RouteName in keyof ParamList]: TabNavigationProp<ParamList, RouteName>;
+  };
+  Navigator: typeof DockTabNavigator;
+};
+
+const createDockTabNavigator: <ParamList extends ParamListBase>() => TypedNavigator<
+  DockTabTypeBag<ParamList>
+> = createNavigatorFactory(DockTabNavigator);
+
+const Tabs = createDockTabNavigator<TabRoutes>();
+const RootStack = createStackNavigator<RootRoutes>();
 
 function noMatches(
   copy: ReturnType<typeof useMessages>["library"],
@@ -65,12 +165,13 @@ function noMatches(
     icon: "Search",
     title: copy.noMatches,
     message: filtered ? copy.tryFilters : copy.tryAgain,
-    action: filtered || query.trim()
-      ? {
-          label: filtered ? copy.clearFilters : copy.clearQuery,
-          onPress: filtered ? search.clearFilters : search.clearSearch,
-        }
-      : undefined,
+    action:
+      filtered || query.trim()
+        ? {
+            label: filtered ? copy.clearFilters : copy.clearQuery,
+            onPress: filtered ? search.clearFilters : search.clearSearch,
+          }
+        : undefined,
   };
 }
 
@@ -221,7 +322,10 @@ function SavedTabScreen({
         }
       />
       {deleteId && (
-        <DeleteQrDialog qrId={deleteId} onDismiss={() => setDeleteId(undefined)} />
+        <DeleteQrDialog
+          qrId={deleteId}
+          onDismiss={() => setDeleteId(undefined)}
+        />
       )}
     </>
   );
@@ -246,8 +350,12 @@ function DiscoverTabScreen({
           openSheet({ kind: "listing", listing: selected }),
         ),
         avatarText: entryInitials(listing.name),
-        distance: listing.distanceKm === undefined ? undefined :
-          listing.distanceKm < 0.1 ? "<0.1 km" : `${listing.distanceKm.toFixed(1)} km`,
+        distance:
+          listing.distanceKm === undefined
+            ? undefined
+            : listing.distanceKm < 0.1
+              ? "<0.1 km"
+              : `${listing.distanceKm.toFixed(1)} km`,
         subtitle: [
           listingLocation(listing),
           listing.sourceOnly && messages.library.sourceOnly,
@@ -287,10 +395,16 @@ function DiscoverTabScreen({
             .join(", ") || undefined,
         onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
         onClearFilters: discover.clearFilters,
-        nearby: !discover.loading && discover.findNearby ? {
-          label: copy.nearby,
-          onPress: () => { Keyboard.dismiss(); void discover.findNearby?.(); },
-        } : undefined,
+        nearby:
+          !discover.loading && discover.findNearby
+            ? {
+                label: copy.nearby,
+                onPress: () => {
+                  void Keyboard.dismiss();
+                  void discover.findNearby?.();
+                },
+              }
+            : undefined,
         submitLabel: rows.length
           ? undefined
           : discover.loading
@@ -301,20 +415,28 @@ function DiscoverTabScreen({
                 ? copy.searchButton
                 : copy.browse,
         onSubmit: () => {
-          Keyboard.dismiss();
-          if (discover.failed && discover.nearby) { void discover.findNearby?.(); }
-          else { void discover.lookup(); }
+          void Keyboard.dismiss();
+          if (discover.failed && discover.nearby) {
+            void discover.findNearby?.();
+          } else {
+            void discover.lookup();
+          }
         },
       }}
       list={{
         heading: discover.nearby ? copy.nearest : copy.discoverTitle,
-        toggle: discover.findNearby ? {
-          label: discover.nearby ? copy.browse : copy.nearby,
-          onPress: () => {
-            if (discover.nearby) { void discover.lookup(); }
-            else { void discover.findNearby?.(); }
-          },
-        } : undefined,
+        toggle: discover.findNearby
+          ? {
+              label: discover.nearby ? copy.browse : copy.nearby,
+              onPress: () => {
+                if (discover.nearby) {
+                  void discover.lookup();
+                } else {
+                  void discover.findNearby?.();
+                }
+              },
+            }
+          : undefined,
         items: rows,
         directory: true,
         loading: discover.loading,
@@ -332,46 +454,44 @@ function DiscoverTabScreen({
       emptyState={
         discover.loading
           ? undefined
-          : discover.locationFailed ? {
-              icon: "Compass",
-              title: copy.locationFailed,
-              message: copy.locationHelp,
-            } : discover.failed
+          : discover.locationFailed
             ? {
-                icon: "Search",
-                title: messages.app.directoryUnavailable,
-                message: copy.connectionHint,
+                icon: "Compass",
+                title: copy.locationFailed,
+                message: copy.locationHelp,
               }
-            : discover.searched
-              ? noMatches(copy, discover)
-              : {
+            : discover.failed
+              ? {
                   icon: "Search",
-                  title: copy.discoverHeading,
-                  message: copy.browseHint,
+                  title: messages.app.directoryUnavailable,
+                  message: copy.connectionHint,
                 }
+              : discover.searched
+                ? noMatches(copy, discover)
+                : {
+                    icon: "Search",
+                    title: copy.discoverHeading,
+                    message: copy.browseHint,
+                  }
       }
     />
   );
 }
 
-function LibraryDock({ navigation, state, insets }: BottomTabBarProps) {
+function LibraryDock({ state, insets, onSelectTab }: DockBarProps) {
   const messages = useMessages();
   const { engine, sheets } = useApp();
   const [menu, setMenu] = useState<"closed" | "open" | "closing">("closed");
   const expanded = menu === "open";
-  useEffect(() => {
-    if (!expanded) {
-      return;
-    }
-    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
-      setMenu("closing");
-      return true;
-    });
-    return () => listener.remove();
-  }, [expanded]);
+
+  useBackPress(() => {
+    setMenu("closing");
+    return true;
+  }, expanded);
+
   return (
     <MaterialControl
-      style={{
+      layout={{
         position: "absolute",
         bottom: 0,
         left: insets.left,
@@ -391,7 +511,7 @@ function LibraryDock({ navigation, state, insets }: BottomTabBarProps) {
         camera: messages.sheets.add.scanCamera,
         photo: messages.sheets.add.choosePhoto,
       }}
-      onAction={({ nativeEvent: { action } }) => {
+      onAction={(action) => {
         if (action === "collapsed") {
           setMenu((current) => (current === "closing" ? "closed" : current));
         } else if (action === "expand") {
@@ -408,15 +528,7 @@ function LibraryDock({ navigation, state, insets }: BottomTabBarProps) {
             }
           });
         } else if (action === "saved" || action === "discover") {
-          const route = state.routes[action === "saved" ? 0 : 1];
-          const event = navigation.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!event.defaultPrevented) {
-            navigation.navigate(route.name);
-          }
+          onSelectTab(action === "saved" ? 0 : 1);
         }
       }}
     />
@@ -444,24 +556,9 @@ function AppWorkspace({
 }) {
   const messages = useMessages();
   const { state: library, sheets } = useApp();
-  const [keyboardVisible, setKeyboardVisible] = useState(() =>
-    Keyboard.isVisible(),
-  );
-  useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", () =>
-      setKeyboardVisible(true),
-    );
-    const hide = Keyboard.addListener("keyboardDidHide", () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-
+  const keyboardVisible = useKeyboardInset() > 0;
+  const hasBack = useHasBackHandler();
   const theme = useColorScheme() === "dark" ? darkTheme : lightTheme;
-  const navigationTheme = theme.dark ? DarkTheme : DefaultTheme;
   const status = library.busy ? messages.app.working : message;
 
   const sharedHeader: LibraryScreenProps["headerActions"] = {
@@ -471,111 +568,108 @@ function AppWorkspace({
     onOpenSettings: () => navigation.current?.navigate("Settings"),
   };
 
+  const handleBackPress = hasBack
+    ? () => {
+        dispatchBackPress();
+      }
+    : undefined;
+
   return (
     <ThemeProvider theme={theme}>
-      <SafeAreaProvider>
-        <StatusBar barStyle={theme.dark ? "light-content" : "dark-content"} />
-        <View style={{ backgroundColor: theme.colors.paper, flex: 1 }}>
-          <BackGestureProvider stackAnimation="scale">
-            <NavigationContainer ref={navigation} theme={navigationTheme}>
-              <RootStack.Navigator
-                screenOptions={{
-                  headerShown: false,
-                  animation: "default",
-                  contentStyle: { backgroundColor: theme.colors.paper },
+      <View layout={{ flex: 1 }} style={{ background: theme.colors.paper }}>
+        <OverlayHost>
+          <NavigationContainer ref={navigation}>
+            <RootStack.Navigator
+              screenOptions={{
+                headerShown: false,
+                androidBackTransition: defaultBackTransition,
+                onAndroidBackPress: handleBackPress,
+              }}
+            >
+              <RootStack.Screen name="Main">
+                {() => (
+                  <Tabs.Navigator
+                    initialRouteName="Saved"
+                    renderDock={(props) =>
+                      keyboardVisible ? null : <LibraryDock {...props} />
+                    }
+                  >
+                    <Tabs.Screen
+                      name="Saved"
+                      options={{ title: messages.tabs.saved }}
+                    >
+                      {() => (
+                        <SavedTabScreen
+                          saved={saved}
+                          sharedHeader={sharedHeader}
+                        />
+                      )}
+                    </Tabs.Screen>
+                    <Tabs.Screen
+                      name="Discover"
+                      options={{ title: messages.tabs.discover }}
+                    >
+                      {() => (
+                        <DiscoverTabScreen
+                          discover={discover}
+                          sharedHeader={sharedHeader}
+                        />
+                      )}
+                    </Tabs.Screen>
+                  </Tabs.Navigator>
+                )}
+              </RootStack.Screen>
+              <RootStack.Screen
+                name="Settings"
+                options={{
+                  headerShown: true,
+                  headerTintColor: theme.colors.ink,
+                  title: messages.settings.title,
+                  androidBackTransition: defaultBackTransition,
+                  onAndroidBackPress: handleBackPress,
                 }}
               >
-                <RootStack.Screen name="Main">
-                  {() => (
-                    <Tabs.Navigator
-                      initialRouteName="Saved"
-                      tabBar={(props) =>
-                        keyboardVisible ? null : <LibraryDock {...props} />
-                      }
-                      screenOptions={{ headerShown: false }}
-                    >
-                      <Tabs.Screen
-                        name="Saved"
-                        options={{ title: messages.tabs.saved }}
-                      >
-                        {() => (
-                          <SavedTabScreen
-                            saved={saved}
-                            sharedHeader={sharedHeader}
-                          />
-                        )}
-                      </Tabs.Screen>
-                      <Tabs.Screen
-                        name="Discover"
-                        options={{ title: messages.tabs.discover }}
-                      >
-                        {() => (
-                          <DiscoverTabScreen
-                            discover={discover}
-                            sharedHeader={sharedHeader}
-                          />
-                        )}
-                      </Tabs.Screen>
-                    </Tabs.Navigator>
-                  )}
-                </RootStack.Screen>
-                <RootStack.Screen
-                  name="Settings"
-                  options={{
-                    animation: "default",
-                    headerBackTitle: messages.settings.back,
-                    headerShown: true,
-                    headerShadowVisible: false,
-                    headerTintColor: theme.colors.ink,
-                    headerStyle: { backgroundColor: theme.colors.paper },
-                    headerTitleStyle: {
-                      color: theme.colors.ink,
-                      fontSize: 20,
-                      fontWeight: "600",
-                    },
-                    title: messages.settings.title,
-                  }}
-                >
-                  {() => <SettingsScreen />}
-                </RootStack.Screen>
-              </RootStack.Navigator>
-            </NavigationContainer>
-            <AppSheet
-              message={status}
-              sort={{ recent: saved.recent, setRecent: saved.setRecent }}
-              filters={{
-                saved: {
-                  group: saved.group,
-                  groups: messages.sheets.filters.savedGroups,
-                  setGroup: saved.setGroup,
+                {() => <SettingsScreen />}
+              </RootStack.Screen>
+            </RootStack.Navigator>
+          </NavigationContainer>
+          <AppSheet
+            message={status}
+            sort={{ recent: saved.recent, setRecent: saved.setRecent }}
+            filters={{
+              saved: {
+                group: saved.group,
+                groups: messages.sheets.filters.savedGroups,
+                setGroup: saved.setGroup,
+              },
+              discover: {
+                group: discover.group,
+                groups: messages.sheets.filters.discoverGroups,
+                setGroup: discover.setGroup,
+                onApply: () => {
+                  void discover.lookup();
                 },
-                discover: {
-                  group: discover.group,
-                  groups: messages.sheets.filters.discoverGroups,
-                  setGroup: discover.setGroup,
-                  onApply: () => { void discover.lookup(); },
-                  category: discover.stateFilter,
-                  categories: discover.states,
-                  setCategory: discover.setStateFilter,
-                  categoryHeading: messages.sheets.filters.stateHeading,
-                },
-              }}
+                category: discover.stateFilter,
+                categories: discover.states,
+                setCategory: discover.setStateFilter,
+                categoryHeading: messages.sheets.filters.stateHeading,
+              },
+            }}
+          />
+          <PickerHost
+            request={pickerRequest}
+            adapters={adapters}
+            onSettle={onSettlePicker}
+          />
+          {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
+          {library.ready && adapters.qrMedia.sharedPhotos && (
+            <SharedPhotos
+              source={adapters.qrMedia.sharedPhotos}
+              cancelPicker={cancelPicker}
             />
-            <PickerHost
-              request={pickerRequest}
-              adapters={adapters}
-              onSettle={onSettlePicker}
-            />
-            {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
-            {library.ready && adapters.qrMedia.sharedPhotos && (
-              <SharedPhotos
-                source={adapters.qrMedia.sharedPhotos}
-                cancelPicker={cancelPicker}
-              />
-            )}
-          </BackGestureProvider>
-        </View>
-      </SafeAreaProvider>
+          )}
+        </OverlayHost>
+      </View>
     </ThemeProvider>
   );
 }
@@ -599,8 +693,13 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
     navigation.current?.navigate("Main", { screen: "Saved" });
   }, [clearSearch, navigation]);
 
-  const { request, settleRequest, cancelPicker, openPhotoPicker, openContactPicker } =
-    useInAppPickers(adapters);
+  const {
+    request,
+    settleRequest,
+    cancelPicker,
+    openPhotoPicker,
+    openContactPicker,
+  } = useInAppPickers(adapters);
   const effectiveAdapters = useMemo<AppAdapters>(() => {
     const hasPhotoPicker = Boolean(
       adapters.qrMedia.listPhotos && adapters.qrMedia.decodePhoto,

@@ -1,11 +1,11 @@
-import { Image, StyleSheet, View } from "react-native";
+import { Image, View } from "nitro-ui-renderer";
 import type { Provider } from "../../domain/banks";
 import {
   providerRasterIcons,
   providerSvgIcons,
   providerWordmarks,
 } from "../../theme/bankIcons";
-import { Glyph, Label, useTheme } from "./kit";
+import { Glyph, HAIRLINE, Label, useTheme } from "./kit";
 
 function isLightHex(hex: string): boolean {
   const clean = hex.replace("#", "");
@@ -47,13 +47,15 @@ export function ProviderIcon({
   if (!provider) {
     return (
       <View
-        style={{
+        layout={{
           width: size,
           height: size,
-          borderRadius: radius,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: c.mist,
+        }}
+        style={{
+          cornerRadius: radius,
+          background: c.mist,
         }}
       >
         <Glyph
@@ -67,20 +69,22 @@ export function ProviderIcon({
 
   const SvgIcon = providerSvgIcons[provider.id];
   const raster = providerRasterIcons[provider.id];
-  const containerStyle = {
+  const containerLayout = {
     width: size,
     height: size,
-    borderRadius: radius,
     overflow: "hidden" as const,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor,
+    borderWidth: HAIRLINE,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  };
+  const containerStyle = {
+    cornerRadius: radius,
+    borderColor,
   };
 
   if (SvgIcon) {
     return (
-      <View style={containerStyle}>
+      <View layout={containerLayout} style={containerStyle}>
         <SvgIcon width={size} height={size} />
       </View>
     );
@@ -88,11 +92,11 @@ export function ProviderIcon({
 
   if (raster) {
     return (
-      <View style={containerStyle}>
+      <View layout={containerLayout} style={containerStyle}>
         <Image
-          source={raster}
+          image={raster.load()}
           resizeMode="cover"
-          style={{ width: size, height: size }}
+          layout={{ width: size, height: size }}
         />
       </View>
     );
@@ -101,19 +105,17 @@ export function ProviderIcon({
   const fg = isLightHex(provider.brandColor) ? "#14213D" : "#FFFFFF";
   return (
     <View
+      layout={containerLayout}
       style={{
         ...containerStyle,
-        backgroundColor: provider.brandColor,
+        background: provider.brandColor,
       }}
     >
       <Label
         color={fg}
-        style={{
-          fontSize: Math.max(10, Math.round(size * 0.36)),
-          lineHeight: Math.max(12, Math.round(size * 0.44)),
-          fontWeight: "700",
-          includeFontPadding: false,
-        }}
+        size={Math.max(10, Math.round(size * 0.36))}
+        lineHeight={Math.max(12, Math.round(size * 0.44))}
+        weight="bold"
       >
         {providerMonogram(provider.name)}
       </Label>
@@ -157,26 +159,14 @@ export function ProviderWordmark({
       onLightSurface || !dark ? wordmark.lightColor : wordmark.darkColor;
 
     return (
-      <View
-        accessible
-        accessibilityLabel={provider.name}
-        style={{
-          width,
-          height: fittedHeight,
-        }}
-      >
+      <View layout={{ width, height: fittedHeight }}>
         <WordmarkSvg width={width} height={fittedHeight} color={inkColor} />
       </View>
     );
   }
 
   return (
-    <Label
-      font="item"
-      color={textColor}
-      style={{ fontWeight: "600" }}
-      lines={1}
-    >
+    <Label font="item" color={textColor} weight="semibold" lines={1}>
       {provider.name}
     </Label>
   );

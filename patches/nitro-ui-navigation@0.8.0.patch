@@ -1,0 +1,73 @@
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+index e3f49a73e386ffde84756e68f267c9c10a1e71bf..ee67475772724c08d77e4c50e0fb0bb218dd0d45 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+@@ -463,8 +463,18 @@ private constructor(
+         null
+       }
+     if (animated && content.isAttachedToWindow) {
+-      val exit = if (animateExit) android.R.anim.fade_out else 0
+-      transaction.setCustomAnimations(android.R.anim.fade_in, exit)
++      val res = content.resources
++      val pkg = content.context.packageName
++      val isPop = previous != null && previous !in cards
++      val enterName = if (isPop) "qrnow_slide_in_left" else "qrnow_slide_in_right"
++      val exitName = if (isPop) "qrnow_slide_out_right" else "qrnow_slide_out_left"
++      val enter = res.getIdentifier(enterName, "anim", pkg).takeIf { it != 0 } ?: android.R.anim.fade_in
++      val exit = if (animateExit) {
++        res.getIdentifier(exitName, "anim", pkg).takeIf { it != 0 } ?: android.R.anim.fade_out
++      } else {
++        0
++      }
++      transaction.setCustomAnimations(enter, exit)
+     }
+     for (fragment in manager.fragments) {
+       if (fragment.id == content.id && fragment !in expected) transaction.remove(fragment)
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/NavigationStackScreenView.kt b/android/src/main/java/com/margelo/nitro/navigation/NavigationStackScreenView.kt
+index 0000000000000000000000000000000000000000..1111111111111111111111111111111111111111 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/NavigationStackScreenView.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/NavigationStackScreenView.kt
+@@ -1,6 +1,7 @@
+ package com.margelo.nitro.navigation
+ 
+ import android.content.Context
++import android.content.res.Configuration
+ import android.text.SpannableString
+ import android.text.Spanned
+ import android.text.style.ForegroundColorSpan
+@@ -17,11 +18,12 @@ import com.google.android.material.color.MaterialColors
+ // Keep the fragment transition on its own view so app updates can still style the content.
+ internal class NavigationStackScreenView(context: Context, val content: View) : LinearLayout(context) {
+   private val toolbar = Toolbar(context)
+-  private val headerBackground =
+-    MaterialColors.getColor(context, android.R.attr.colorBackground, "NavigationStackScreen")
+   private var navigationIconTint: Int? = null
+   private var systemInsets = Insets.NONE
+ 
++  private fun resolveHeaderBackground(): Int =
++    MaterialColors.getColor(context, android.R.attr.colorBackground, "NavigationStackScreen")
++
+   init {
+     orientation = VERTICAL
+     toolbar.visibility = GONE
+@@ -54,14 +56,19 @@ internal class NavigationStackScreenView(context: Context, val content: View) :
+       navigationIconTint = tint
+     }
+     toolbar.setNavigationOnClickListener(onBack)
++    if (shown) setBackgroundColor(resolveHeaderBackground()) else background = null
+     val visibility = if (shown) VISIBLE else GONE
+     if (toolbar.visibility == visibility) return false
+     toolbar.visibility = visibility
+-    if (shown) setBackgroundColor(headerBackground) else background = null
+     updatePadding()
+     return true
+   }
+ 
++  override fun onConfigurationChanged(newConfig: Configuration?) {
++    super.onConfigurationChanged(newConfig)
++    if (toolbar.visibility == VISIBLE) setBackgroundColor(resolveHeaderBackground())
++  }
++
+   fun clearBackAction() {
+     toolbar.setNavigationOnClickListener(null)
+   }

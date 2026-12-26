@@ -80,7 +80,7 @@ if (deploy) {
     ["scripts/android-dev.mjs", "deploy", "--bundled", "--serial", device],
     {
       cwd: repoRoot,
-      env: { ...process.env, ENTRY_FILE: "tests/maestro.js" },
+      env: { ...process.env, QRNOW_MAESTRO: "1" },
       stdio: "inherit",
     },
   );

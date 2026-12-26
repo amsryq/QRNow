@@ -163,6 +163,7 @@ export type SystemPort = {
 
 export type AppAdapters = {
   readonly openRepository: () => Promise<LibraryRepository>;
+  readonly takeInitialSnapshot?: () => LibrarySnapshot | null;
   readonly qrMedia: QrMediaPort;
   readonly contacts: ContactsPort;
   readonly directory: DirectoryPort;

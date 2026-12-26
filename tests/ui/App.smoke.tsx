@@ -36,8 +36,10 @@ import {
   allLabels,
   createFakeAdapters,
   findButton,
-  findControl,
   findListRow,
+  findTapByTestId,
+  findTapByText,
+  longPress,
   press,
   propsOf,
   renderScreen,
@@ -142,27 +144,14 @@ test("expands the native import menu without requesting photo access", async () 
   try {
     expect(openRepository).toHaveBeenCalledTimes(1);
     expect(allLabels(screen.root)).not.toContain("New payee");
-    const dock = () => propsOf(findControl(screen.root, "dock"), MaterialControl);
-    expect(dock().model).toMatchObject({ kind: "dock", add: "Add QR" });
-    await act(async () => {
-      dock().onAction("expand", "");
-    });
-    expect(dock().model).toMatchObject({
-      expanded: true,
-      photo: "Choose photo",
-    });
+    expect(allLabels(screen.root)).not.toContain("Choose photo");
+    await press(findTapByTestId(screen.root, "add-qr"));
+    expect(allLabels(screen.root)).toContain("Choose photo");
+    expect(allLabels(screen.root)).toContain("Scan QR");
     expect(captureQr).not.toHaveBeenCalled();
-    await act(async () => {
-      dock().onAction("photo", "");
-    });
+    await press(findTapByTestId(screen.root, "dock-photo"));
     expect(captureQr).toHaveBeenCalledTimes(1);
-    expect(dock().model).toMatchObject({ expanded: false, closing: true });
-    expect(dock().layout).toMatchObject({ top: 0 });
-    await act(async () => {
-      dock().onAction("collapsed", "");
-    });
-    expect(dock().model).toMatchObject({ closing: false });
-    expect(dock().layout).toHaveProperty("height");
+    expect(allLabels(screen.root)).not.toContain("Choose photo");
   } finally {
     await screen.unmount();
   }
@@ -525,18 +514,8 @@ test("a native row menu targets its QR by key and asks before deleting", async (
   });
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
-    const list = propsOf(
-      findControl(screen.root.findByType(LibraryScreen), "list"),
-      MaterialControl,
-    );
-    if (list.model.kind !== "list") {
-      throw new Error("Missing library list");
-    }
-    const index = list.model.rows[1].actions.indexOf("Delete from library");
-    expect(index).toBeGreaterThanOrEqual(0);
-    await act(async () => {
-      list.onAction(`action:${index}`, "two");
-    });
+    await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"));
+    await press(findListRow(screen.root, "Delete from library"));
     expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
     expect(screen.root.findAllByType(Dialog)).toHaveLength(1);
     await act(async () => {
@@ -554,9 +533,8 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     expect(screen.root.findAllByType(QrSheet)).toHaveLength(0);
     expect(removeItem).not.toHaveBeenCalled();
 
-    await act(async () => {
-      list.onAction(`action:${index}`, "two");
-    });
+    await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"));
+    await press(findListRow(screen.root, "Delete from library"));
     const confirm = findButton(screen.root, "Delete from library");
     await act(async () => {
       propsOf(confirm, Button).on();
@@ -870,9 +848,8 @@ test("Charity browses on request and opens the same QR in compact and full previ
   const app = { ...adapters, directory: { search, resolve } };
   const screen = await renderScreen(<App adapters={app} />);
   try {
-    const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
-    expect(dock.model).toMatchObject({ discover: "Charity" });
-    await act(async () => dock.onAction("discover", ""));
+    expect(allLabels(screen.root)).toContain("Charity");
+    await press(findTapByTestId(screen.root, "tab-discover"));
     const charity = () => {
       const tab = screen.root.findAllByType(LibraryScreen).at(-1);
       if (!tab) {
@@ -925,8 +902,7 @@ test("Charity retries, appends unique results and shares only the link after a c
     <App adapters={{ ...adapters, directory }} />,
   );
   try {
-    const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
-    await act(async () => dock.onAction("discover", ""));
+    await press(findTapByTestId(screen.root, "tab-discover"));
     const charity = () => {
       const tab = screen.root.findAllByType(LibraryScreen).at(-1);
       if (!tab) {
@@ -987,8 +963,7 @@ test.each([
       <App adapters={{ ...adapters, directory }} />,
     );
     try {
-      const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
-      await act(async () => dock.onAction("discover", ""));
+      await press(findTapByTestId(screen.root, "tab-discover"));
       const charity = () => {
         const tab = screen.root.findAllByType(LibraryScreen).at(-1);
         if (!tab) {

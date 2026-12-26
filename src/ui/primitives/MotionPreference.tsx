@@ -1,14 +1,12 @@
 import { createContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { LibraryStore } from "app-librarystore";
 import { Application } from "nitro-ui-renderer";
-
-const motionStore = new LibraryStore();
+import { libraryStore } from "../../host/store";
 
 function readReducedMotion(): boolean {
   try {
-    return typeof motionStore.reducedMotion === "function"
-      ? motionStore.reducedMotion()
+    return typeof libraryStore.reducedMotion === "function"
+      ? libraryStore.reducedMotion()
       : true;
   } catch {
     return true;

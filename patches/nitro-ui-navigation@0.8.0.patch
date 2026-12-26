@@ -5,12 +5,13 @@ index e3f49a73e386ffde84756e68f267c9c10a1e71bf..ee67475772724c08d77e4c50e0fb0bb2
 @@ -463,8 +463,18 @@ private constructor(
          null
        }
-     if (animated && content.isAttachedToWindow) {
+-    if (animated && content.isAttachedToWindow) {
 -      val exit = if (animateExit) android.R.anim.fade_out else 0
 -      transaction.setCustomAnimations(android.R.anim.fade_in, exit)
++    if (animated && content.isAttachedToWindow && previous != null && previous !== next) {
 +      val res = content.resources
 +      val pkg = content.context.packageName
-+      val isPop = previous != null && previous !in cards
++      val isPop = previous !in cards
 +      val enterName = if (isPop) "qrnow_slide_in_left" else "qrnow_slide_in_right"
 +      val exitName = if (isPop) "qrnow_slide_out_right" else "qrnow_slide_out_left"
 +      val enter = res.getIdentifier(enterName, "anim", pkg).takeIf { it != 0 } ?: android.R.anim.fade_in

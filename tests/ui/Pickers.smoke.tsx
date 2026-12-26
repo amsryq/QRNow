@@ -12,7 +12,6 @@ import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import { lightTheme } from "../../src/theme/tokens";
 import { MotionPreference } from "../../src/ui/primitives/MotionPreference";
 import { Glyph, IconButton, Tap } from "../../src/ui/primitives/kit";
-import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
 import { TextField } from "../../src/ui/primitives/TextField";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { ContactPickerSheet } from "../../src/ui/sheets/ContactPickerSheet";
@@ -25,10 +24,10 @@ import {
   allLabels,
   createFakeAdapters,
   findButton,
-  findControl,
   findLabel,
   findListRow,
   findSheetCloseButton,
+  findTapByTestId,
   findTextInputByPlaceholder,
   getInputValue,
   press,
@@ -277,11 +276,10 @@ test("photo permission denial keeps Add QR open with notice without mounting Pho
 
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
-    const dock = propsOf(findControl(screen.root, "dock"), MaterialControl);
-    await act(async () => {
-      dock.onAction("photo", "");
-      dock.onAction("photo", "");
-    });
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
     expect(listPhotos).not.toHaveBeenCalled();
     expect(screen.root.findAllByType(PhotoPickerSheet)).toHaveLength(0);
     expect(allLabels(screen.root)).toContain(

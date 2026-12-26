@@ -3,7 +3,7 @@ import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
 import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
-import { Label, ListRow, Button, IconButton } from "../../src/ui/primitives/kit";
+import { Label, ListRow, Button, IconButton, Tap } from "../../src/ui/primitives/kit";
 import {
   MaterialControl,
 } from "../../src/ui/primitives/MaterialControl";
@@ -11,12 +11,18 @@ import type { MaterialControlModel } from "../../src/ui/primitives/MaterialContr
 import { makePayee } from "../factories";
 import cases from "../fixtures/qr-cases.json";
 import {
+  GestureRecognizerState,
   TextInput,
   createMockViewRef,
+  isLongPressGestureRecognizer,
   isMockTextInputRef,
   isTapGestureRecognizer,
 } from "./renderer";
-import type { MockTextInputRef, TapGestureRecognizer } from "./renderer";
+import type {
+  LongPressGestureRecognizer,
+  MockTextInputRef,
+  TapGestureRecognizer,
+} from "./renderer";
 
 export function createFakeAdapters(options?: {
   items?: Array<LibraryItem>;
@@ -221,6 +227,63 @@ export async function press(node: ReactTestInstance) {
   await act(async () => {
     pressNode(node);
   });
+}
+
+export function findLongPressRecognizer(
+  node: ReactTestInstance,
+): LongPressGestureRecognizer | undefined {
+  const candidates = node.findAll(
+    (item) =>
+      isHostType(item.type, "nitro-view") &&
+      Array.isArray(item.props.gestureRecognizers) &&
+      item.props.gestureRecognizers.some(isLongPressGestureRecognizer),
+  );
+  const target = candidates[0];
+  if (!target) {
+    return undefined;
+  }
+  const recognizers: unknown = target.props.gestureRecognizers;
+  if (!Array.isArray(recognizers)) {
+    return undefined;
+  }
+  return recognizers.find(isLongPressGestureRecognizer);
+}
+
+export async function longPress(node: ReactTestInstance) {
+  const gesture = findLongPressRecognizer(node);
+  if (!gesture?.onLongPress) {
+    throw new Error("Expected a NitroUI node with LongPressGestureRecognizer");
+  }
+  await act(async () => {
+    gesture.state = GestureRecognizerState.Began;
+    gesture.onLongPress?.(gesture, createMockViewRef());
+  });
+}
+
+export function findTapByTestId(
+  root: ReactTestInstance,
+  testID: string,
+): ReactTestInstance {
+  const match = root
+    .findAllByType(Tap)
+    .find((node) => propsOf(node, Tap).testID === testID);
+  if (!match) {
+    throw new Error(`Missing Tap with testID "${testID}"`);
+  }
+  return match;
+}
+
+export function findTapByText(
+  root: ReactTestInstance,
+  text: string,
+): ReactTestInstance {
+  const match = root
+    .findAllByType(Tap)
+    .find((node) => allLabels(node).includes(text));
+  if (!match) {
+    throw new Error(`Missing Tap containing text "${text}"`);
+  }
+  return match;
 }
 
 function isTextChangedHandler(

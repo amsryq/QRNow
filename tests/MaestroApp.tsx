@@ -30,6 +30,7 @@ let library: ReturnType<typeof seedLibrary> | undefined;
 let malay = false;
 const adapters = {
   ...native,
+  takeInitialSnapshot: undefined,
   openRepository: () => (library ??= seedLibrary()),
   system: {
     ...native.system,
@@ -40,6 +41,6 @@ const adapters = {
   },
 };
 
-export function App() {
-  return <QRNow adapters={adapters} />;
+export function App({ onReady }: { readonly onReady?: () => void } = {}) {
+  return <QRNow adapters={adapters} onReady={onReady} />;
 }

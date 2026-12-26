@@ -66,6 +66,10 @@ object NativeBridge {
     io.execute { Gallery.remove(app) }
   }
 
+  fun preloadDatabase(context: Context) {
+    HybridLibraryStore.preloadDatabase(context)
+  }
+
   fun onNewIntent(intent: Intent?) {
     ConnectedApps.capture(intent)
     if (intent != null && SharedPhotos.capture(intent)) {
@@ -608,6 +612,8 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     return result
   }
 
+  override fun takeInitialSnapshot(): String? = consumeInitialSnapshot()
+
   // Android SQLite sessions are thread-local, including across awaited statements.
   override fun execute(sql: String, bindings: String): Promise<String> = Promise.parallel(worker) {
     val db = getDatabase(context)
@@ -616,6 +622,12 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     val rows = JSONArray()
     val result = JSONObject().put("rows", rows)
     val trimmed = sql.trimStart()
+    val isRead = trimmed.startsWith("SELECT", ignoreCase = true) ||
+      trimmed.equals("PRAGMA foreign_keys", ignoreCase = true) ||
+      trimmed.equals("PRAGMA user_version", ignoreCase = true)
+    if (!isRead && sql != "BEGIN" && sql != "COMMIT" && sql != "ROLLBACK" && sql != "PRAGMA foreign_keys = ON") {
+      preloadedSnapshot = null
+    }
     when {
       sql == "BEGIN" -> db.beginTransaction()
       sql == "COMMIT" -> {
@@ -627,8 +639,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
       }
       sql == "ROLLBACK" -> if (db.inTransaction()) db.endTransaction()
       sql == "PRAGMA foreign_keys = ON" -> db.setForeignKeyConstraintsEnabled(true)
-      trimmed.startsWith("SELECT", ignoreCase = true) ||
-        trimmed.equals("PRAGMA foreign_keys", ignoreCase = true) ->
+      isRead ->
         db.rawQuery(sql, *args).use { cursor ->
           val names = cursor.columnNames
           while (cursor.moveToNext()) {
@@ -644,8 +655,12 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
             rows.put(row)
           }
         }
+      trimmed.startsWith("CREATE ", ignoreCase = true) ||
+        trimmed.startsWith("PRAGMA ", ignoreCase = true) -> {
+        if (args.isEmpty()) db.execSQL(sql) else db.execSQL(sql, args)
+      }
       else -> {
-        db.execSQL(sql, args)
+        if (args.isEmpty()) db.execSQL(sql) else db.execSQL(sql, args)
         db.rawQuery("SELECT changes(), last_insert_rowid()", emptyArray<String>()).use {
           check(it.moveToFirst())
           result.put("rowsAffected", it.getLong(0)).put("insertId", it.getLong(1))
@@ -658,6 +673,117 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
   companion object : HybridLibraryStoreSpec.Companion {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var database: SQLiteDatabase? = null
+    @Volatile private var preloadedSnapshot: String? = null
+    @Volatile private var preloadStarted = false
+    @Volatile private var snapshotConsumed = false
+
+    private const val SCHEMA_VERSION = 1L
+    private const val ITEM_SELECT =
+      "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id, display_name " +
+      "FROM qr_entries " +
+      "LEFT JOIN qr_provider_overrides ON qr_provider_overrides.qr_id = qr_entries.id " +
+      "LEFT JOIN qr_name_overrides ON qr_name_overrides.qr_id = qr_entries.id"
+
+    internal fun preloadDatabase(context: Context) {
+      if (preloadStarted) return
+      preloadStarted = true
+      val app = context.applicationContext
+      worker.execute {
+        runCatching {
+          val db = getDatabase(app)
+          if (!snapshotConsumed) {
+            val snapshot = readInitialSnapshot(db)
+            synchronized(this) {
+              if (!snapshotConsumed) preloadedSnapshot = snapshot
+            }
+          }
+        }
+      }
+    }
+
+    @Synchronized private fun consumeInitialSnapshot(): String? {
+      snapshotConsumed = true
+      val snapshot = preloadedSnapshot
+      preloadedSnapshot = null
+      return snapshot
+    }
+
+    private fun queryRows(db: SQLiteDatabase, sql: String, vararg args: Any?): JSONArray {
+      val rows = JSONArray()
+      db.rawQuery(sql, *args).use { cursor ->
+        val names = cursor.columnNames
+        while (cursor.moveToNext()) {
+          val row = JSONObject()
+          names.forEachIndexed { index, name ->
+            row.put(name, when (cursor.getType(index)) {
+              Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
+              Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index)
+              Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(index)
+              else -> cursor.getString(index)
+            })
+          }
+          rows.put(row)
+        }
+      }
+      return rows
+    }
+
+    private fun readInitialSnapshot(db: SQLiteDatabase): String? {
+      val version = db.rawQuery("PRAGMA user_version", emptyArray<String>()).use {
+        if (it.moveToFirst()) it.getLong(0) else 0L
+      }
+      if (version != SCHEMA_VERSION) return null
+
+      var unhandled = db.rawQuery(
+        "SELECT COUNT(DISTINCT payload) FROM scan_history WHERE status = 'UNHANDLED'",
+        emptyArray<String>(),
+      ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+
+      if (unhandled > 0L) {
+        db.beginTransaction()
+        try {
+          db.execSQL(
+            "UPDATE scan_history SET status = 'SAVED', " +
+            "payee_id = (SELECT payee_id FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL LIMIT 1) " +
+            "WHERE status = 'UNHANDLED' " +
+            "AND EXISTS (SELECT 1 FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL)",
+          )
+          db.setTransactionSuccessful()
+        } finally {
+          db.endTransaction()
+        }
+        unhandled = db.rawQuery(
+          "SELECT COUNT(DISTINCT payload) FROM scan_history WHERE status = 'UNHANDLED'",
+          emptyArray<String>(),
+        ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+      }
+
+      val theme = db.rawQuery(
+        "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1",
+        emptyArray<String>(),
+      ).use { if (it.moveToFirst()) it.getString(0) else "System" }
+
+      val payees = queryRows(
+        db,
+        "SELECT id, manual_name, lookup_key, cached_name FROM payees " +
+        "WHERE EXISTS (SELECT 1 FROM qr_entries q WHERE q.payee_id = payees.id AND q.url IS NULL) " +
+        "ORDER BY manual_name COLLATE NOCASE, id",
+      )
+      val items = queryRows(db, "$ITEM_SELECT ORDER BY position, id")
+      val history = queryRows(
+        db,
+        "SELECT id, payload, timestamp, payee_id, status FROM scan_history " +
+        "ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT 100 OFFSET 0",
+      )
+
+      return JSONObject()
+        .put("theme", theme)
+        .put("payees", payees)
+        .put("items", items)
+        .put("unhandledScanCount", unhandled)
+        .put("history", history)
+        .toString()
+    }
 
     private fun getDatabase(context: Context): SQLiteDatabase {
       database?.let { return it }
@@ -669,7 +795,10 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
         null,
       ) { _, error ->
         throw error // Never delete an unreadable library.
-      }.also { database = it }
+      }.also {
+        it.setForeignKeyConstraintsEnabled(true)
+        database = it
+      }
     }
 
     override fun constructor() = HybridLibraryStore()

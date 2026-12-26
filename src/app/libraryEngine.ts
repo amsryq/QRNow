@@ -25,6 +25,7 @@ import type { ActiveSheet } from "./sheetState";
 
 export type LibraryState = {
   readonly ready: boolean;
+  readonly failed: boolean;
   readonly busy: boolean;
   readonly theme: ThemePreference;
   readonly items: ReadonlyArray<LibraryItem>;
@@ -55,6 +56,7 @@ export type SaveQrInput = {
 
 const INITIAL_STATE: LibraryState = {
   ready: false,
+  failed: false,
   busy: false,
   theme: "System",
   items: [],
@@ -68,7 +70,14 @@ export function createLibraryEngine(
   adapters: AppAdapters,
   onEvent?: (event: EngineEvent) => void,
 ) {
-  let state: LibraryState = INITIAL_STATE;
+  const preloaded = adapters.takeInitialSnapshot?.() ?? null;
+  let state: LibraryState = preloaded
+    ? { ...INITIAL_STATE, ...preloaded, ready: true }
+    : INITIAL_STATE;
+  if (preloaded) {
+    adapters.system.setColorScheme(preloaded.theme);
+  }
+  let hydratedOnBoot = preloaded !== null;
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(event: EngineEvent) => void>();
   if (onEvent) {
@@ -327,18 +336,10 @@ export function createLibraryEngine(
       let active = true;
       adapters.system.setColorScheme(state.theme);
 
-      const resume = async (repo: LibraryRepository, initial: boolean) => {
-        await repo.resolveSavedScans();
-        if (!active) {
-          return;
-        }
-        const pendingCount = await refresh(
-          repo,
-          initial ? { ready: true } : undefined,
-        );
-        if (!active) {
-          return;
-        }
+      const finishResume = async (
+        repo: LibraryRepository,
+        pendingCount: number,
+      ) => {
         const linkedPayee = await consumeLaunchPayee();
         if (active && !linkedPayee && pendingCount > 0 && !pickerInProgress) {
           const share = await adapters.qrMedia.sharedPhotos?.current().catch(() => null);
@@ -351,15 +352,42 @@ export function createLibraryEngine(
         }
       };
 
+      const resume = async (repo: LibraryRepository, initial: boolean) => {
+        const historyLimit = Math.max(100, state.history.length);
+        let snapshot = await repo.loadSnapshot(historyLimit);
+        if (!active) {
+          return;
+        }
+        if (snapshot.unhandledScanCount > 0) {
+          await repo.resolveSavedScans();
+          if (!active) {
+            return;
+          }
+          snapshot = await repo.loadSnapshot(historyLimit);
+          if (!active) {
+            return;
+          }
+        }
+        adapters.system.setColorScheme(snapshot.theme);
+        setState(initial ? { ...snapshot, ready: true, failed: false } : snapshot);
+        await finishResume(repo, snapshot.unhandledScanCount);
+      };
+
       void (async () => {
         const opened = await adapters.openRepository();
         if (!active) {
           return;
         }
         repository = opened;
+        if (hydratedOnBoot) {
+          hydratedOnBoot = false;
+          await finishResume(opened, state.unhandledScanCount);
+          return;
+        }
         await resume(opened, true);
       })().catch(() => {
         if (active) {
+          setState({ failed: true });
           emitNotice({ kind: "storage_open_failed" });
         }
       });

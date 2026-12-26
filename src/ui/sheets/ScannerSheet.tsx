@@ -1,8 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  CameraScanner as NativeCameraScanner,
-  LibraryStore,
-} from "app-librarystore";
+import { CameraScanner as NativeCameraScanner } from "app-librarystore";
 import {
   Application,
   View,
@@ -12,6 +9,7 @@ import {
 import type { SharedViewProps } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { eligibility } from "../../domain/duitnow";
+import { libraryStore as store } from "../../host/store";
 import { useMessages } from "../../theme/Localization";
 import { Button, Label, fillLayout } from "../primitives/kit";
 
@@ -45,8 +43,6 @@ const CameraPreview = registerView(
     },
   },
 );
-
-const store = new LibraryStore();
 
 function parseGrant(json: string, permission: string): boolean {
   try {

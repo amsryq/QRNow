@@ -60,6 +60,11 @@ function StripItem({ option }: { option: IconStripOption }) {
   );
 }
 
+const ITEM_WIDTH = 66;
+const ITEM_GAP = 4;
+const PADDING_LEFT = 12;
+const PADDING_RIGHT = 28;
+
 export function IconStrip({
   title,
   options,
@@ -68,6 +73,12 @@ export function IconStrip({
   options: ReadonlyArray<IconStripOption>;
 }) {
   const { colors: c } = useTheme();
+  const contentWidth =
+    PADDING_LEFT +
+    PADDING_RIGHT +
+    options.length * ITEM_WIDTH +
+    Math.max(0, options.length - 1) * ITEM_GAP;
+
   return (
     <View layout={{ paddingTop: 10, paddingBottom: 10, gap: 8 }}>
       <Label
@@ -86,11 +97,12 @@ export function IconStrip({
         >
           <ScrollViewContent
             layout={{
+              width: contentWidth,
               flexDirection: "row",
               flexShrink: 0,
-              paddingLeft: 12,
-              paddingRight: 28,
-              gap: 4,
+              paddingLeft: PADDING_LEFT,
+              paddingRight: PADDING_RIGHT,
+              gap: ITEM_GAP,
             }}
           >
             {options.map((option) => (

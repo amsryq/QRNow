@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -124,6 +124,7 @@ async function runGradle(androidDir, gradleArgs) {
   });
   closeSync(fd);
   const output = await readFile(logFile, "utf8").catch(() => "");
+  await unlink(logFile).catch(() => {});
   return { code, ms: Date.now() - started, output };
 }
 
@@ -141,6 +142,8 @@ function tailLines(text, maxLines = 35) {
 
 const totalStart = Date.now();
 const failures = [];
+
+const tasks = [];
 
 if (!args.has("--native")) {
   const parallelChecks = [
@@ -160,41 +163,50 @@ if (!args.has("--native")) {
     { name: "ui (jest)", cmd: "bunx", args: ["jest", "--runInBand"] },
   ];
 
-  await Promise.all(
-    parallelChecks.map(async ({ name, cmd, args }) => {
-      const result = await runCmd(cmd, args);
-      if (result.code === 0) {
-        process.stdout.write(`PASS ${name} (${formatSeconds(result.ms)})\n`);
+  for (const { name, cmd, args: cmdArgs } of parallelChecks) {
+    tasks.push(
+      runCmd(cmd, cmdArgs).then((result) => {
+        if (result.code === 0) {
+          process.stdout.write(`PASS ${name} (${formatSeconds(result.ms)})\n`);
+        } else {
+          process.stdout.write(`FAIL ${name} (${formatSeconds(result.ms)})\n`);
+          failures.push({ name, output: tailLines(result.output) });
+        }
+      }),
+    );
+  }
+}
+
+if (!args.has("--js")) {
+  const androidDir = resolve(repoRoot, "android");
+  tasks.push(
+    runGradle(androidDir, [
+      ":runtime:testDebugUnitTest",
+      "-Pqrnow.skipNative=true",
+      "--console=plain",
+      "--tests",
+      "dev.amsryq.qrnow.*",
+      "--tests",
+      "com.margelo.nitro.app.*",
+    ]).then((res) => {
+      if (res.code === 0) {
+        process.stdout.write(
+          `PASS android unit tests (${formatSeconds(res.ms)})\n`,
+        );
       } else {
-        process.stdout.write(`FAIL ${name} (${formatSeconds(result.ms)})\n`);
-        failures.push({ name, output: tailLines(result.output) });
+        process.stdout.write(
+          `FAIL android unit tests (${formatSeconds(res.ms)})\n`,
+        );
+        failures.push({
+          name: "android unit tests",
+          output: tailLines(stripGradleNoise(res.output), 45),
+        });
       }
     }),
   );
 }
 
-if (!args.has("--js")) {
-  process.stdout.write("Running Android JVM tests...\n");
-  const androidDir = resolve(repoRoot, "android");
-  const res = await runGradle(androidDir, [
-    ":runtime:testDebugUnitTest",
-    "--console=plain",
-    "--tests", "dev.amsryq.qrnow.*", "--tests", "com.margelo.nitro.app.*",
-  ]);
-  if (res.code === 0) {
-    process.stdout.write(
-      `PASS android unit tests (${formatSeconds(res.ms)})\n`,
-    );
-  } else {
-    process.stdout.write(
-      `FAIL android unit tests (${formatSeconds(res.ms)})\n`,
-    );
-    failures.push({
-      name: "android unit tests",
-      output: tailLines(stripGradleNoise(res.output), 45),
-    });
-  }
-}
+await Promise.all(tasks);
 
 if (failures.length > 0) {
   for (const failure of failures) {

@@ -1,3 +1,84 @@
+diff --git a/android/build.gradle.kts b/android/build.gradle.kts
+--- a/android/build.gradle.kts
++++ b/android/build.gradle.kts
+@@ -60,23 +60,27 @@ val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
+   into(robolectricSdkDirectory)
+ }
+ 
++val skipNative = providers.gradleProperty("qrnow.skipNative").orNull == "true"
++
+ android {
+   namespace = "com.margelo.nitroui.runtime"
+   compileSdk = 36
+-  ndkVersion = "29.0.14206865"
++  if (!skipNative) ndkVersion = "29.0.14206865"
+   defaultConfig {
+     minSdk = 26
+     ndk { abiFilters += supportedAbis }
+     consumerProguardFiles("consumer-rules.pro")
+-    externalNativeBuild {
+-      cmake {
+-        arguments += listOf(
+-          "-DANDROID_STL=c++_shared",
+-          "-DNITRO_UI_CORE_VERSION=$nitroVersion",
+-          "-DNITRO_UI_CONFIG_DIRECTORY=${configDirectory.absolutePath}",
+-        )
+-        targets += "NitroUIRuntime"
+-        cppFlags += listOf("-std=c++20")
++    if (!skipNative) {
++      externalNativeBuild {
++        cmake {
++          arguments += listOf(
++            "-DANDROID_STL=c++_shared",
++            "-DNITRO_UI_CORE_VERSION=$nitroVersion",
++            "-DNITRO_UI_CONFIG_DIRECTORY=${configDirectory.absolutePath}",
++          )
++          targets += "NitroUIRuntime"
++          cppFlags += listOf("-std=c++20")
++        }
+       }
+     }
+   }
+@@ -89,11 +93,13 @@ android {
+     it.inputs.files(prepareRobolectricSdk)
+     it.systemProperty("robolectric.dependency.dir", robolectricSdkDirectory.get().asFile)
+   }
+-  externalNativeBuild {
+-    cmake {
+-      path = file("CMakeLists.txt")
+-      version = "3.22.1"
+-      buildStagingDirectory = configDirectory.resolve("cxx")
++  if (!skipNative) {
++    externalNativeBuild {
++      cmake {
++        path = file("CMakeLists.txt")
++        version = "3.22.1"
++        buildStagingDirectory = configDirectory.resolve("cxx")
++      }
+     }
+   }
+   compileOptions {
+@@ -103,7 +109,7 @@ android {
+   // The dev tools exist only in Debug builds, like their Swift code behind `#if DEBUG`.
+   buildTypes {
+     getByName("debug") {
+-      externalNativeBuild { cmake { arguments += "-DNITRO_UI_DEV_TOOLS=ON" } }
++      if (!skipNative) externalNativeBuild { cmake { arguments += "-DNITRO_UI_DEV_TOOLS=ON" } }
+     }
+   }
+   sourceSets["debug"].java.apply {
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt b/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt
+--- a/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/JSRuntime.kt
+@@ -98,4 +98,8 @@ object NitroRuntimeLibrary {
+   fun ensureLoaded() {
+     RuntimeLibrary.load()
+   }
++
++  fun preload() {
++    RuntimeLibrary.preload()
++  }
+ }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt

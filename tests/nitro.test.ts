@@ -39,8 +39,18 @@ test("NitroUI saves, reloads, detects duplicates and removes a QR through the SQ
       fromScanId: scan.event.id,
     });
 
-    const reopened = openLibrary(store);
+    const executedOnReopen: Array<string> = [];
+    const trackedStore = {
+      async execute(sql: string, bindings: string) {
+        executedOnReopen.push(sql);
+        return store.execute(sql, bindings);
+      },
+    };
+    const reopened = openLibrary(trackedStore);
     expect((await reopened.listScans())[0]?.status).toBe("SAVED");
+    expect(
+      executedOnReopen.some((sql) => sql.startsWith("CREATE ")),
+    ).toBe(false);
     const snapshot = await reopened.loadSnapshot();
     expect(snapshot.items).toHaveLength(1);
     expect(

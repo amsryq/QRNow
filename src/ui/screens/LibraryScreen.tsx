@@ -1,16 +1,18 @@
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   ScrollView,
   ScrollViewContent,
   View,
   useSafeAreaInsets,
 } from "nitro-ui-renderer";
-import type { Corner } from "nitro-ui-renderer";
+import type { Corner, ViewRef } from "nitro-ui-renderer";
 import WordmarkLight from "../../assets/ui/Wordmark.svg.qrnow";
 import WordmarkDark from "../../assets/ui/WordmarkDark.svg.qrnow";
 import { useTheme } from "../../theme/ThemeProvider";
+import { Dialog } from "../primitives/Dialog";
 import { EmptyState } from "../primitives/EmptyState";
 import type { EmptyStateProps } from "../primitives/EmptyState";
-import { MaterialControl } from "../primitives/MaterialControl";
+import { ReducedMotion } from "../primitives/MotionPreference";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import {
   Avatar,
@@ -18,6 +20,8 @@ import {
   Glyph,
   IconButton,
   Label,
+  ListGroup,
+  ListRow,
   Spinner,
   Tap,
   row,
@@ -214,7 +218,29 @@ export function LibraryScreen({
   emptyState,
 }: LibraryScreenProps) {
   const safe = useSafeAreaInsets();
-  const c = useColors();
+  const { dark, colors: c } = useTheme();
+  const reduced = useContext(ReducedMotion);
+  const [menuItem, setMenuItem] = useState<EntityRowData>();
+  const listAnimRef = useRef<ViewRef>(null);
+  const lastScrollKeyRef = useRef(scrollKey);
+  const onContainer = dark ? "#B6CDFF" : "#123F9D";
+
+  useLayoutEffect(() => {
+    const previous = lastScrollKeyRef.current;
+    lastScrollKeyRef.current = scrollKey;
+    const node = listAnimRef.current;
+    if (!node || reduced || previous === scrollKey) {
+      return;
+    }
+    node.opacity = 0.65;
+    node.setTranslation(0, 14, 0);
+    node
+      .animateSpring(0.34, 0.74, () => {
+        node.opacity = 1;
+        node.setTranslation(0, 0, 0);
+      })
+      .startAnimation();
+  }, [scrollKey, reduced]);
   return (
     <View
       layout={{
@@ -283,6 +309,7 @@ export function LibraryScreen({
             {list.items.map((item, index) => (
               <Tap
                 key={item.key}
+                feedback="row"
                 on={item.onPress}
                 layout={{
                   ...row,
@@ -324,50 +351,158 @@ export function LibraryScreen({
           </ScrollViewContent>
         </ScrollView>
       ) : list.items.length ? (
-        <MaterialControl
+        <ScrollView
           key={scrollKey}
-          layout={{ flex: 1, marginHorizontal: 20 }}
-          model={{
-            kind: "list",
-            bottom: bottomPadding + safe.bottom,
-            heading: list.heading,
-            sort: list.sort?.label,
-            favoritesTitle: favorites?.title,
-            favorites:
-              favorites?.items.map(({ key, title, badge, avatarText }) => ({
-                key,
-                title,
-                badge,
-                initials: avatarText,
-              })) ?? [],
-            rows: list.items.map((item) => ({
-              key: item.key,
-              title: item.title,
-              subtitle: item.subtitle,
-              testID: item.testID,
-              initials: item.avatarText,
-              star: item.trailingAccent ?? false,
-              actions: item.actions?.map((action) => action.label) ?? [],
-            })),
-          }}
-          onAction={(action, key) => {
-            if (action === "sort") {
-              list.sort?.onPress();
-              return;
-            }
-            if (action === "favorite") {
-              favorites?.items.find((item) => item.key === key)?.onPress();
-              return;
-            }
-            const item = list.items.find((entry) => entry.key === key);
-            if (action === "open") {
-              item?.onPress();
-            } else if (action.startsWith("action:")) {
-              item?.actions?.[Number(action.slice(7))]?.onPress();
-            }
-          }}
-        />
-      ) : (
+          contentInsetAdjustmentBehavior="never"
+          layout={{ flex: 1 }}
+        >
+          <ScrollViewContent
+            ref={listAnimRef}
+            layout={{
+              paddingHorizontal: 20,
+              paddingBottom: bottomPadding + safe.bottom,
+              gap: 2,
+            }}
+          >
+            {favorites && favorites.items.length > 0 && (
+              <View layout={{ marginBottom: 4 }}>
+                <Label font="heading" layout={{ paddingTop: 4, paddingBottom: 8 }}>
+                  {favorites.title}
+                </Label>
+                <ScrollView
+                  showsHorizontalScrollIndicator={false}
+                  contentInsetAdjustmentBehavior="never"
+                  layout={{ flex: 0, flexDirection: "row", marginHorizontal: -20 }}
+                >
+                  <ScrollViewContent
+                    layout={{
+                      width:
+                        40 +
+                        favorites.items.length * 180 +
+                        Math.max(0, favorites.items.length - 1) * 10,
+                      flexDirection: "row",
+                      flexShrink: 0,
+                      paddingHorizontal: 20,
+                      paddingVertical: 4,
+                      gap: 10,
+                    }}
+                  >
+                    {favorites.items.map((tile) => (
+                      <Tap
+                        key={tile.key}
+                        feedback="tile"
+                        on={tile.onPress}
+                        layout={{
+                          width: 180,
+                          minHeight: 100,
+                          padding: 16,
+                          justifyContent: "space-between",
+                          gap: 10,
+                        }}
+                        style={{
+                          cornerRadius: 22,
+                          background: c.selected,
+                        }}
+                      >
+                        <View layout={row}>
+                          {tile.avatarText ? (
+                            <Label font="copy" grow color={onContainer} weight="semibold">
+                              {tile.avatarText}
+                            </Label>
+                          ) : (
+                            <View layout={{ flex: 1 }}>
+                              <Glyph
+                                name={tile.avatarIcon ?? "Bookmark"}
+                                size={18}
+                                color={onContainer}
+                              />
+                            </View>
+                          )}
+                          {tile.badge ? (
+                            <Label font="meta" color={onContainer} weight="semibold">
+                              {tile.badge}
+                            </Label>
+                          ) : (
+                            <Glyph name="Star" size={18} color={onContainer} />
+                          )}
+                        </View>
+                        <Label font="item" lines={2} color={onContainer} weight="semibold">
+                          {tile.title}
+                        </Label>
+                      </Tap>
+                    ))}
+                  </ScrollViewContent>
+                </ScrollView>
+              </View>
+            )}
+            <View layout={{ ...row, minHeight: 48 }}>
+              <Label font="heading" grow>
+                {list.heading}
+              </Label>
+              {list.sort && (
+                <Tap
+                  feedback="pill"
+                  on={list.sort.onPress}
+                  label={list.sort.label}
+                  testID="open-sort"
+                  layout={{ ...row, minHeight: 48, gap: 6, paddingHorizontal: 6 }}
+                >
+                  <Glyph name="ArrowDownUp" size={16} color={c.secondary} />
+                  <Label font="copy" color={c.secondary} weight="medium">
+                    {list.sort.label}
+                  </Label>
+                </Tap>
+              )}
+            </View>
+            {list.items.map((item, index) => (
+              <Tap
+                key={item.key}
+                feedback="row"
+                testID={item.testID}
+                on={item.onPress}
+                onLongPress={
+                  item.actions?.length ? () => setMenuItem(item) : undefined
+                }
+                layout={{
+                  ...row,
+                  gap: 12,
+                  paddingHorizontal: 16,
+                  paddingVertical: 14,
+                  minHeight: 68,
+                }}
+                style={{
+                  ...directoryRowCorners(index, list.items.length),
+                  background: c.surface,
+                }}
+              >
+                <Avatar
+                  size={42}
+                  radius={21}
+                  icon={item.avatarIcon}
+                  label={item.avatarText}
+                  background={c.selected}
+                  color={onContainer}
+                />
+                <View layout={{ flex: 1, gap: 2 }}>
+                  <Label font="item" lines={1}>
+                    {item.title}
+                  </Label>
+                  {item.subtitle ? (
+                    <Label muted font="meta" lines={1}>
+                      {item.subtitle}
+                    </Label>
+                  ) : null}
+                </View>
+                <Glyph
+                  name={item.trailingAccent ? "Star" : "ChevronRight"}
+                  size={19}
+                  color={item.trailingAccent ? onContainer : c.secondary}
+                />
+              </Tap>
+            ))}
+          </ScrollViewContent>
+        </ScrollView>
+      ) : list.loading || emptyState ? (
         <ScrollView contentInsetAdjustmentBehavior="never" layout={{ flex: 1 }}>
           <ScrollViewContent
             layout={{
@@ -383,7 +518,29 @@ export function LibraryScreen({
             {emptyState && <EmptyState {...emptyState} />}
           </ScrollViewContent>
         </ScrollView>
+      ) : (
+        <View layout={{ flex: 1 }} />
       )}
+      {menuItem?.actions?.length ? (
+        <Dialog
+          title={menuItem.title}
+          icon="EllipsisVertical"
+          onDismiss={() => setMenuItem(undefined)}
+        >
+          <ListGroup>
+            {menuItem.actions.map((action) => (
+              <ListRow
+                key={action.label}
+                label={action.label}
+                on={() => {
+                  setMenuItem(undefined);
+                  action.onPress();
+                }}
+              />
+            ))}
+          </ListGroup>
+        </Dialog>
+      ) : null}
     </View>
   );
 }

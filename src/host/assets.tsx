@@ -1,8 +1,8 @@
 import { toByteArray } from "base64-js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LibraryStore } from "app-librarystore";
-import { Image } from "nitro-ui-renderer";
+import { Image, View } from "nitro-ui-renderer";
 import { ImageFactory } from "nitro-ui-renderer/hybrids";
+import { libraryStore } from "./store";
 
 export type Bitmap = ReturnType<typeof ImageFactory.loadFromEncodedImageData>;
 export const previews = new Map<string, Bitmap>();
@@ -14,19 +14,57 @@ export type VectorIconProps = {
   readonly stroke?: string;
 };
 
-const mediaStore = new LibraryStore();
+function decodeBitmap(bytes: string): Bitmap {
+  const data = new Uint8Array(toByteArray(bytes));
+  return ImageFactory.loadFromEncodedImageData(data.buffer);
+}
 
-export function asset(bytes: string, vector: boolean) {
+function createAsset(
+  decodePrimary: () => Bitmap,
+  vector: boolean,
+  decodeTint?: () => Bitmap,
+) {
   let image: Bitmap | undefined;
   function load() {
     if (!image) {
-      const data = new Uint8Array(toByteArray(bytes));
-      image = ImageFactory.loadFromEncodedImageData(data.buffer);
+      image = decodePrimary();
     }
     return image;
   }
   if (!vector) {
     return { load };
+  }
+  if (decodeTint) {
+    const readTint = decodeTint;
+    let tintImage: Bitmap | undefined;
+    function loadTint() {
+      if (!tintImage) {
+        tintImage = readTint();
+      }
+      return tintImage;
+    }
+    return function LayeredVector({ width, height, color, stroke }: VectorIconProps) {
+      const [fixed] = useState(load);
+      const [tint] = useState(loadTint);
+      const layerLayout = {
+        position: "absolute" as const,
+        top: 0,
+        left: 0,
+        width,
+        height,
+      };
+      return (
+        <View layout={{ width, height }}>
+          <Image image={fixed} layout={layerLayout} resizeMode="contain" />
+          <Image
+            image={tint}
+            layout={layerLayout}
+            resizeMode="contain"
+            style={{ tintColor: stroke ?? color }}
+          />
+        </View>
+      );
+    };
   }
   return function Vector({ width, height, color, stroke }: VectorIconProps) {
     const [icon] = useState(load);
@@ -39,6 +77,22 @@ export function asset(bytes: string, vector: boolean) {
       />
     );
   };
+}
+
+export function asset(bytes: string, vector: boolean, tintBytes?: string) {
+  return createAsset(
+    () => decodeBitmap(bytes),
+    vector,
+    tintBytes ? () => decodeBitmap(tintBytes) : undefined,
+  );
+}
+
+export function resourceAsset(name: string, vector: boolean, tintName?: string) {
+  return createAsset(
+    () => ImageFactory.loadFromResources(name),
+    vector,
+    tintName ? () => ImageFactory.loadFromResources(tintName) : undefined,
+  );
 }
 
 export function useUriBitmap(
@@ -61,9 +115,9 @@ export function useUriBitmap(
     const loadBitmap = async () => {
       if (
         uri.startsWith("content://") &&
-        typeof mediaStore.photoThumbnail === "function"
+        typeof libraryStore.photoThumbnail === "function"
       ) {
-        const bytes = await mediaStore.photoThumbnail(uri);
+        const bytes = await libraryStore.photoThumbnail(uri);
         return ImageFactory.loadFromEncodedImageDataAsync(bytes);
       }
       const filePath = uri.startsWith("file://") ? uri.slice(7) : uri;

@@ -1,0 +1,112 @@
+diff --git a/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIAppPlugin.kt b/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIAppPlugin.kt
+--- a/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIAppPlugin.kt
++++ b/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIAppPlugin.kt
+@@ -71,8 +71,8 @@ class NitroUIAppPlugin : Plugin<Project> {
+         if (config.envFile != null) source.parameters.envFile.set(config.envFile)
+       }
+       // Gson writes JSON string literals, which are also valid Java string literals.
+-      val literals = GsonBuilder().disableHtmlEscaping().create()
+       val fields = environment.map { values ->
++        val literals = GsonBuilder().disableHtmlEscaping().create()
+         values.mapValues { (_, value) ->
+           val field: BuildConfigField<out Serializable> = BuildConfigField("String", literals.toJson(value), null)
+           field
+@@ -169,8 +169,8 @@ class NitroUIAppPlugin : Plugin<Project> {
+         val appSources = project.fileTree(applicationRoot) { tree ->
+           tree.include("**/*.ts", "**/*.tsx", "**/*.js", "**/*.cjs", "**/*.mjs", "**/*.json", "**/*.css", "**/*.svg", "**/*.png", "**/*.jpg", "**/*.jpeg", "**/*.webp")
+           tree.include(fontSource)
+           tree.include(".env", ".env.*")
+-          tree.exclude("node_modules/**", ".nitro/**", "android/**", "ios/**", ".git/**")
++          tree.exclude("node_modules/**", ".nitro/**", "android/**", "ios/**", ".git/**", "build/**", "dist/**")
+         }
+         task.inputs.files(appSources)
+         for (directory in sourceDirectories) {
+@@ -193,17 +193,18 @@ class NitroUIAppPlugin : Plugin<Project> {
+           }
+           task.inputs.files(sources)
+         }
++        val envFile = config.envFile
+         task.doFirst {
+           val assets = task.outputDirectory.get().asFile
+           val images = task.imageDirectory.get().asFile
+           val destination = File(assets, "main.js")
+           val arguments = mutableListOf(
+             cliFile.absolutePath, "bundle", "--root", applicationRoot.absolutePath,
+             "--output", destination.absolutePath, "--android-assets-dir", images.absolutePath, "--platform", "android",
+           )
+-          if (config.envFile != null) {
++          if (envFile != null) {
+             arguments.add("--env-file")
+-            arguments.add(config.envFile)
++            arguments.add(envFile)
+           }
+           if (production) {
+             val framework = task.frameworkSource.get().asFile
+@@ -238,10 +239,12 @@ class NitroUIAppPlugin : Plugin<Project> {
+         }
+       }
+       if (production) {
+-        val nativeBuild = checkNotNull(variant.externalNativeBuild)
+-        val frameworkArgument = frameworkSource.map { "-DNITRO_UI_FRAMEWORK_SOURCE=${it.asFile.absolutePath}" }
+-        nativeBuild.arguments.add(frameworkArgument)
+-        variant.lifecycleTasks.registerPreBuild(bundle)
++        val nativeBuild = variant.externalNativeBuild
++        if (nativeBuild != null) {
++          val frameworkArgument = frameworkSource.map { "-DNITRO_UI_FRAMEWORK_SOURCE=${it.asFile.absolutePath}" }
++          nativeBuild.arguments.add(frameworkArgument)
++          variant.lifecycleTasks.registerPreBuild(bundle)
++        }
+       }
+       val assets = checkNotNull(variant.sources.assets) { "NitroUI requires Android assets." }
+       assets.addGeneratedSourceDirectory(bundle) { it.outputDirectory }
+diff --git a/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIImages.kt b/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIImages.kt
+--- a/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIImages.kt
++++ b/android/gradle-plugin/src/main/kotlin/com/margelo/nitroui/gradle/NitroUIImages.kt
+@@ -16,19 +16,25 @@ abstract class NitroUIImages : DefaultTask() {
+   @TaskAction fun generate() {
+     val input = inputDirectory.get().asFile
+     val output = outputDirectory.get().asFile
+-    project.delete(output)
+-    project.copy { copy ->
+-      copy.from(input) { source -> source.include("drawable-*/**", "font/**") }
+-      copy.into(output)
++    output.deleteRecursively()
++    output.mkdirs()
++    for (dir in input.listFiles().orEmpty()) {
++      if (!dir.isDirectory) continue
++      if (!dir.name.startsWith("drawable-") && dir.name != "font") continue
++      dir.copyRecursively(File(output, dir.name), overwrite = true)
+     }
+     // The native renderer resolves bundled assets by name at runtime, and so does code that uses app plugins' resources.
+     val keep = sortedSetOf("@drawable/nitro_image_*", "@drawable/nitro_webp_*", "@font/nitro_font_*")
+-    val copied = project.fileTree(output) { tree -> tree.include("drawable-*/*", "font/*") }
+-    for (file in copied.files) {
+-      val name = file.name.substringBefore('.')
+-      if (name.startsWith("nitro_")) continue
+-      val type = if (file.parentFile.name == "font") "font" else "drawable"
+-      keep.add("@$type/$name")
++    for (dir in output.listFiles().orEmpty()) {
++      if (!dir.isDirectory) continue
++      if (!dir.name.startsWith("drawable-") && dir.name != "font") continue
++      for (file in dir.listFiles().orEmpty()) {
++        if (!file.isFile) continue
++        val name = file.name.substringBefore('.')
++        if (name.startsWith("nitro_")) continue
++        val type = if (dir.name == "font") "font" else "drawable"
++        keep.add("@$type/$name")
++      }
+     }
+     val raw = File(output, "raw")
+     raw.mkdirs()
+@@ -43,8 +49,9 @@ abstract class NitroUIImages : DefaultTask() {
+     val drawables = File(output, "drawable")
+     drawables.mkdirs()
+     val vectorDirectory = File(input, "svg")
+-    val vectors = project.fileTree(vectorDirectory) { tree -> tree.include("*.svg") }
+-    val sources = vectors.files.sortedBy { it.name }
++    val sources = vectorDirectory.listFiles { file -> file.isFile && file.name.endsWith(".svg") }
++      .orEmpty()
++      .sortedBy { it.name }
+     for (source in sources) {
+       val destination = File(drawables, "${source.nameWithoutExtension}.xml")
+       val stream = destination.outputStream()

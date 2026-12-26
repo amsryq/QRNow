@@ -1,13 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
-import { LibraryStore } from "app-librarystore";
 import type { ReactNode } from "react";
 import { TextInput, View } from "nitro-ui-renderer";
 import type { StyleProps, TextInputRef } from "nitro-ui-renderer";
+import { libraryStore } from "../../host/store";
 import { radii } from "../../theme/tokens";
 import { row, useColors } from "./kit";
 import type { LayoutProps } from "./kit";
 
-const fields = new LibraryStore();
 const fieldHeight = 50;
 
 export function TextField({
@@ -50,7 +49,7 @@ export function TextField({
   useLayoutEffect(() => {
     const editor = inputRef.current;
     if (editor) {
-      fields.configureInput(
+      libraryStore.configureInput(
         editor,
         c.ink,
         c.secondary,

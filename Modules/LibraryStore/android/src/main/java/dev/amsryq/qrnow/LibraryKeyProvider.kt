@@ -18,7 +18,8 @@ internal object LibraryKeyProvider {
   private const val databaseName = "qrnow-library-v2.sqlite"
 
   @Synchronized fun sqlCipherKey(context: Context): String {
-    removeLegacyJsonStore(context)
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    removeLegacyJsonStore(context, store)
     val file = AtomicFile(File(context.noBackupFilesDir, wrappedKeyFile))
     val wrapped = file.baseFile
     val database = context.getDatabasePath(databaseName)
@@ -27,32 +28,30 @@ internal object LibraryKeyProvider {
       File(database.path + "-shm").exists()
 
     val raw = if (wrapped.exists()) {
-      decrypt(readWrapped(file), wrappingKey(create = false))
+      decrypt(readWrapped(file), wrappingKey(store, create = false))
     } else {
       check(!databaseHasFiles) { "storage_key_missing" }
       val created = ByteArray(32).also(SecureRandom()::nextBytes)
-      writeWrapped(file, encrypt(created, wrappingKey(create = true)))
-      check(decrypt(readWrapped(file), wrappingKey(create = false)).contentEquals(created))
+      writeWrapped(file, encrypt(created, wrappingKey(store, create = true)))
+      check(decrypt(readWrapped(file), wrappingKey(store, create = false)).contentEquals(created))
       created
     }
     check(raw.size == 32) { "storage_key_invalid" }
     return raw.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
   }
 
-  private fun removeLegacyJsonStore(context: Context) {
+  private fun removeLegacyJsonStore(context: Context, store: KeyStore) {
     // Legacy JSON AtomicFile and its Keystore alias are deleted without migration; this app has not shipped.
     val legacy = File(context.noBackupFilesDir, "library.v1")
     check(!legacy.exists() || legacy.delete()) { "legacy_storage_cleanup_failed" }
     val legacyBackup = File(context.noBackupFilesDir, "library.v1.bak")
     check(!legacyBackup.exists() || legacyBackup.delete()) { "legacy_storage_cleanup_failed" }
-    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     if (store.containsAlias("qrnow.library.v1")) {
       store.deleteEntry("qrnow.library.v1")
     }
   }
 
-  private fun wrappingKey(create: Boolean): SecretKey {
-    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+  private fun wrappingKey(store: KeyStore, create: Boolean): SecretKey {
     (store.getKey(alias, null) as? SecretKey)?.let { return it }
     check(create) { "storage_key_unavailable" }
     return KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {

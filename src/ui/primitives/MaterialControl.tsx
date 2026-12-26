@@ -11,42 +11,7 @@ export type MaterialControlModel =
       segmented: boolean;
       items: Array<{ label: string; icon?: "X" }>;
     }
-  | { kind: "button"; label: string; icon?: string; danger: boolean }
-  | {
-      kind: "dock";
-      bottom: number;
-      expanded: boolean;
-      closing: boolean;
-      index: number;
-      saved: string;
-      discover: string;
-      add: string;
-      close: string;
-      camera: string;
-      photo: string;
-    }
-  | {
-      kind: "list";
-      bottom: number;
-      heading: string;
-      sort?: string;
-      favoritesTitle?: string;
-      favorites: Array<{
-        key: string;
-        title: string;
-        badge?: string;
-        initials?: string;
-      }>;
-      rows: Array<{
-        key: string;
-        title: string;
-        subtitle?: string;
-        testID?: string;
-        initials?: string;
-        star: boolean;
-        actions: Array<string>;
-      }>;
-    };
+  | { kind: "button"; label: string; icon?: string; danger: boolean };
 
 type Props = {
   layout?: LayoutProps;

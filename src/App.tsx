@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   createNavigatorFactory,
@@ -38,7 +38,6 @@ import { useSheet } from "./app/sheetState";
 import type { AppAdapters } from "./domain/ports";
 import {
   dispatchBackPress,
-  useBackPress,
   useHasBackHandler,
 } from "./host/native";
 import { LocalizationProvider, useMessages } from "./theme/Localization";
@@ -50,7 +49,7 @@ import {
   presentDirectoryListingRow,
   presentSavedLibrary,
 } from "./ui/presenters/libraryView";
-import { MaterialControl } from "./ui/primitives/MaterialControl";
+import { LibraryDock } from "./ui/primitives/LibraryDock";
 import { MotionPreference } from "./ui/primitives/MotionPreference";
 import { OverlayHost } from "./ui/primitives/Overlay";
 import { StatusNotice, useNotice } from "./ui/primitives/StatusNotice";
@@ -478,63 +477,6 @@ function DiscoverTabScreen({
   );
 }
 
-function LibraryDock({ state, insets, onSelectTab }: DockBarProps) {
-  const messages = useMessages();
-  const { engine, sheets } = useApp();
-  const [menu, setMenu] = useState<"closed" | "open" | "closing">("closed");
-  const expanded = menu === "open";
-
-  useBackPress(() => {
-    setMenu("closing");
-    return true;
-  }, expanded);
-
-  return (
-    <MaterialControl
-      layout={{
-        position: "absolute",
-        bottom: 0,
-        left: insets.left,
-        right: insets.right,
-        ...(menu === "closed" ? { height: 92 + insets.bottom } : { top: 0 }),
-      }}
-      model={{
-        kind: "dock",
-        bottom: insets.bottom + 12,
-        expanded,
-        closing: menu === "closing",
-        index: state.index,
-        saved: messages.tabs.saved,
-        discover: messages.tabs.discover,
-        add: messages.library.addQr,
-        close: messages.t("Close menu", "Tutup menu"),
-        camera: messages.sheets.add.scanCamera,
-        photo: messages.sheets.add.choosePhoto,
-      }}
-      onAction={(action) => {
-        if (action === "collapsed") {
-          setMenu((current) => (current === "closing" ? "closed" : current));
-        } else if (action === "expand") {
-          setMenu("open");
-        } else if (expanded) {
-          setMenu("closing");
-        }
-        if (action === "camera") {
-          sheets.openSheet({ kind: "scanner" });
-        } else if (action === "photo") {
-          void engine.scan("photo").then((next) => {
-            if (next) {
-              sheets.openSheet(next);
-            }
-          });
-        } else if (action === "saved" || action === "discover") {
-          onSelectTab(action === "saved" ? 0 : 1);
-        }
-      }}
-    />
-  );
-}
-
 function AppWorkspace({
   navigation,
   saved,
@@ -544,6 +486,7 @@ function AppWorkspace({
   pickerRequest,
   cancelPicker,
   onSettlePicker,
+  onReady,
 }: {
   readonly navigation: ReturnType<typeof useNavigationContainerRef<RootRoutes>>;
   readonly saved: SavedSearchState;
@@ -553,6 +496,7 @@ function AppWorkspace({
   readonly pickerRequest: ActivePickerRequest | null;
   readonly cancelPicker: () => void;
   readonly onSettlePicker: (id: number, settlement: PickerSettlement) => void;
+  readonly onReady?: () => void;
 }) {
   const messages = useMessages();
   const { state: library, sheets } = useApp();
@@ -560,6 +504,12 @@ function AppWorkspace({
   const hasBack = useHasBackHandler();
   const theme = useColorScheme() === "dark" ? darkTheme : lightTheme;
   const status = library.busy ? messages.app.working : message;
+
+  useLayoutEffect(() => {
+    if (library.ready || library.failed) {
+      onReady?.();
+    }
+  }, [library.ready, library.failed, onReady]);
 
   const sharedHeader: LibraryScreenProps["headerActions"] = {
     recentLabel: messages.sheets.titles.recent,
@@ -590,8 +540,14 @@ function AppWorkspace({
                 {() => (
                   <Tabs.Navigator
                     initialRouteName="Saved"
-                    renderDock={(props) =>
-                      keyboardVisible ? null : <LibraryDock {...props} />
+                    renderDock={({ state, insets, onSelectTab }) =>
+                      keyboardVisible ? null : (
+                        <LibraryDock
+                          index={state.index}
+                          insets={insets}
+                          onSelectTab={onSelectTab}
+                        />
+                      )
                     }
                   >
                     <Tabs.Screen
@@ -674,7 +630,13 @@ function AppWorkspace({
   );
 }
 
-function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
+function AppWithEngine({
+  adapters,
+  onReady,
+}: {
+  readonly adapters: AppAdapters;
+  readonly onReady?: () => void;
+}) {
   const messages = useMessages();
   const navigation = useNavigationContainerRef<RootRoutes>();
   const sheets = useSheet();
@@ -735,12 +697,19 @@ function AppWithEngine({ adapters }: { readonly adapters: AppAdapters }) {
         pickerRequest={request}
         cancelPicker={cancelPicker}
         onSettlePicker={settleRequest}
+        onReady={onReady}
       />
     </AppProvider>
   );
 }
 
-export function App({ adapters }: { readonly adapters: AppAdapters }) {
+export function App({
+  adapters,
+  onReady,
+}: {
+  readonly adapters: AppAdapters;
+  readonly onReady?: () => void;
+}) {
   const [isMalay, setMalay] = useState(adapters.system.isMalay);
   return (
     <LocalizationProvider
@@ -751,7 +720,7 @@ export function App({ adapters }: { readonly adapters: AppAdapters }) {
       }}
     >
       <MotionPreference>
-        <AppWithEngine adapters={adapters} />
+        <AppWithEngine adapters={adapters} onReady={onReady} />
       </MotionPreference>
     </LocalizationProvider>
   );

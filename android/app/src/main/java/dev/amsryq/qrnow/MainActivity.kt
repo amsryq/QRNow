@@ -25,6 +25,7 @@ class MainActivity : NitroActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     NativeBridge.onActivityCreate(this, intent, shareOwner, savedInstanceState != null)
     super.onCreate(savedInstanceState)
+    NativeBridge.preloadDatabase(this)
     updateSystemBars()
   }
 

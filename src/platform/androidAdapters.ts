@@ -13,6 +13,7 @@ import type {
   PhotoPage,
 } from "../domain/ports";
 import { openLibrary } from "../storage/nitroConnection";
+import { parsePreloadedSnapshot } from "../storage/sqliteLibraryRepository";
 import { sedekahDirectory } from "./directory";
 
 export const ANDROID_PERMISSIONS = {
@@ -27,6 +28,7 @@ export const ANDROID_PERMISSIONS = {
 
 export type NitroLibraryStore = {
   execute(sql: string, bindings: string): Promise<string>;
+  takeInitialSnapshot?(): string | undefined;
   sdkVersion(): number;
   isMalay(): boolean;
   setMalay(enabled: boolean): void;
@@ -310,6 +312,10 @@ export function createAndroidAdapters(
 
   return {
     openRepository: async () => (db ??= openLibrary(store)),
+    takeInitialSnapshot: () => {
+      const raw = store.takeInitialSnapshot?.();
+      return raw ? parsePreloadedSnapshot(raw) : null;
+    },
 
     directory: {
       ...sedekahDirectory,

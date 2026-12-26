@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
@@ -21,6 +21,59 @@ export function selectAbi(abis) {
     throw new Error("QRNow requires an arm64-v8a or x86_64 device");
   }
   return abi;
+}
+
+export function detectCompilerLauncher(
+  env = process.env,
+  platform = process.platform,
+  hasFile = existsSync,
+) {
+  const pathValue = env.PATH ?? env.Path ?? "";
+  if (!pathValue) {
+    return null;
+  }
+  const dirs = pathValue.split(delimiter).filter(Boolean);
+  const exts =
+    platform === "win32"
+      ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean)
+      : [""];
+  for (const tool of ["ccache", "sccache"]) {
+    for (const dir of dirs) {
+      for (const ext of exts) {
+        const candidate = join(dir, tool + ext);
+        if (hasFile(candidate)) {
+          return tool;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export function gradleEnv(
+  env = process.env,
+  platform = process.platform,
+  hasFile = existsSync,
+) {
+  if (
+    "CMAKE_C_COMPILER_LAUNCHER" in env ||
+    "CMAKE_CXX_COMPILER_LAUNCHER" in env
+  ) {
+    return env;
+  }
+  const launcher = detectCompilerLauncher(env, platform, hasFile);
+  if (!launcher) {
+    return env;
+  }
+  const next = {
+    ...env,
+    CMAKE_C_COMPILER_LAUNCHER: launcher,
+    CMAKE_CXX_COMPILER_LAUNCHER: launcher,
+  };
+  if (launcher === "ccache" && !("CCACHE_COMPILERCHECK" in env)) {
+    next.CCACHE_COMPILERCHECK = "content";
+  }
+  return next;
 }
 
 function main() {
@@ -71,6 +124,7 @@ function main() {
       win ? ["/c", "gradlew.bat", ...args] : args,
       {
         cwd: android,
+        env: gradleEnv(process.env),
         stdio: "inherit",
       },
     );

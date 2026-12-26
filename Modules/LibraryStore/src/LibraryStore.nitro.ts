@@ -38,6 +38,7 @@ export declare class LibraryStore extends HybridObject {
   saveQrToGallery(payload: string, name: string, card?: View): Promise<boolean>;
   shareText(text: string): Promise<void>;
   execute(sql: string, bindings: string): Promise<string>;
+  takeInitialSnapshot(): string | undefined;
   isMalay(): boolean;
   setMalay(enabled: boolean): void;
   hasPermission(permission: string): Promise<boolean>;

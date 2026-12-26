@@ -24,16 +24,20 @@ export type MockInsets = {
 export type MockApplicationState = "active" | "inactive" | "background";
 
 export type MockAnimator = {
-  startAnimation: jest.Mock<void, []>;
+  startAnimation: jest.Mock<void, [number?]>;
   pauseAnimation: jest.Mock<void, []>;
   stopAnimation: jest.Mock<void, [boolean?]>;
 };
 
 export type MockViewRef = {
   opacity: number;
+  cornerRadius: number;
   getFrame: () => MockFrame;
+  setFrame: jest.Mock<void, [MockFrame]>;
   setTranslation: jest.Mock<void, [number, number, number]>;
   setScale: jest.Mock<void, [number, number, number]>;
+  setRotation: jest.Mock<void, [number]>;
+  setBackgroundColor: jest.Mock<void, [number?]>;
   animate: jest.Mock<
     MockAnimator,
     [number, AnimationCurve, () => void]
@@ -113,16 +117,32 @@ export function isMockTextInputRef(
 }
 
 export class PanGestureRecognizer extends GestureRecognizer {
+  gestureRecognizerShouldBegin?: (
+    recognizer: PanGestureRecognizer,
+    view: MockViewRef,
+  ) => boolean;
   onPan?: (recognizer: PanGestureRecognizer, view: MockViewRef) => void;
   translation = (_inView: MockViewRef) => ({ x: 0, y: 0 });
   velocity = (_inView: MockViewRef) => ({ x: 0, y: 0 });
 }
 
 export class LongPressGestureRecognizer extends GestureRecognizer {
+  readonly kind = "longPress";
   onLongPress?: (
     recognizer: LongPressGestureRecognizer,
     view: MockViewRef,
   ) => void;
+}
+
+export function isLongPressGestureRecognizer(
+  value: unknown,
+): value is LongPressGestureRecognizer {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    value.kind === "longPress"
+  );
 }
 
 let colorScheme: "light" | "dark" = "light";
@@ -163,9 +183,13 @@ export function createMockViewRef(
 ): MockViewRef {
   const viewRef: MockViewRef = {
     opacity: 1,
+    cornerRadius: 0,
     getFrame,
+    setFrame: jest.fn<void, [MockFrame]>(),
     setTranslation: jest.fn<void, [number, number, number]>(),
     setScale: jest.fn<void, [number, number, number]>(),
+    setRotation: jest.fn<void, [number]>(),
+    setBackgroundColor: jest.fn<void, [number?]>(),
     animate: jest.fn((duration, curve, animations) => {
       const animator: MockAnimator = {
         startAnimation: jest.fn(() => {
@@ -258,6 +282,10 @@ export const Keyboard = {
   dismiss: jest.fn(),
 };
 
+export function processColor(_color: string | number): number {
+  return 0xff_ff_ff_ff;
+}
+
 function createMockBitmap() {
   return {
     width: 1,
@@ -270,6 +298,7 @@ export const ImageFactory = {
   loadFromEncodedImageData: jest.fn(() => createMockBitmap()),
   loadFromEncodedImageDataAsync: jest.fn(async () => createMockBitmap()),
   loadFromFileAsync: jest.fn(async () => createMockBitmap()),
+  loadFromResources: jest.fn(() => createMockBitmap()),
 };
 
 export function useColorScheme(): "light" | "dark" {
@@ -369,6 +398,7 @@ export function resetRendererMocks() {
   ImageFactory.loadFromEncodedImageData.mockClear();
   ImageFactory.loadFromEncodedImageDataAsync.mockClear();
   ImageFactory.loadFromFileAsync.mockClear();
+  ImageFactory.loadFromResources.mockClear();
   animationSpy.mockClear();
 }
 

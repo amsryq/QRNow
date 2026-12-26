@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -37,7 +37,10 @@ export type SheetHandle = {
   readonly dismiss: () => Promise<void>;
 };
 
-const CLOSE_MS = 220;
+const CLOSE_MS = 180;
+const OPEN_SPRING_DURATION = 0.24;
+const OPEN_SPRING_DAMPING = 0.96;
+const REVEAL_FALLBACK_MS = 32;
 
 type SheetContainerProps = {
   readonly sheetRef?: Ref<SheetHandle>;
@@ -47,6 +50,9 @@ type SheetContainerProps = {
   readonly backgroundColor: string;
   readonly cornerRadius: number;
   readonly detent: number | "auto";
+  readonly ready?: boolean;
+  readonly expectedContentHeight?: number;
+  readonly scrollOffsetRef?: RefObject<number>;
   readonly animated?: boolean;
   readonly portal?: boolean;
 };
@@ -59,6 +65,9 @@ function SheetSurface({
   backgroundColor,
   cornerRadius,
   detent,
+  ready = true,
+  expectedContentHeight = 0,
+  scrollOffsetRef,
   animated = true,
 }: SheetContainerProps) {
   const { height } = useWindowSize();
@@ -67,54 +76,78 @@ function SheetSurface({
   const reduced = useContext(ReducedMotion);
   const shouldAnimate = animated && !reduced;
   const backdropRef = useRef<ViewRef>(null);
-  const sheetRef = useRef<ViewRef>(null);
+  const sheetRef = useRef<ViewRef | null>(null);
+  const { ref: sheetSizeRef, size: sheetSize } = useViewSize();
+  const { ref: headerSizeRef, size: headerSize } = useViewSize();
+  const headerHeightRef = useRef(0);
   const closingRef = useRef(false);
+  const openedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onDismissRef = useRef(onDidDismiss);
+  const [revealFallback, setRevealFallback] = useState(false);
+
+  const attachSheetRef = useCallback(
+    (view: ViewRef | null) => {
+      sheetRef.current = view;
+      if (typeof sheetSizeRef === "function") {
+        return sheetSizeRef(view);
+      }
+    },
+    [sheetSizeRef],
+  );
 
   useLayoutEffect(() => {
     onDismissRef.current = onDidDismiss;
+    headerHeightRef.current = headerSize?.height ?? 0;
   });
 
   const slideDistance = useCallback(() => {
-    const measured = sheetRef.current?.getFrame().height ?? 0;
+    const measured = sheetSize?.height ?? sheetRef.current?.getFrame().height ?? 0;
     return Math.max(measured, Math.min(height * 0.6, 480)) + safe.bottom + 24;
-  }, [height, safe.bottom]);
+  }, [height, safe.bottom, sheetSize?.height]);
 
-  const dismiss = useCallback((): Promise<void> => {
-    if (closingRef.current) {
-      return Promise.resolve();
-    }
-    closingRef.current = true;
-    if (!shouldAnimate) {
-      onDismissRef.current();
-      return Promise.resolve();
-    }
-    const sheet = sheetRef.current;
-    const backdrop = backdropRef.current;
-    const distance = slideDistance();
-    if (backdrop) {
-      backdrop
-        .animate(CLOSE_MS / 1000, AnimationCurve.EaseIn, () => {
-          backdrop.opacity = 0;
-        })
-        .startAnimation();
-    }
-    if (sheet) {
-      sheet
-        .animate(CLOSE_MS / 1000, AnimationCurve.EaseIn, () => {
-          sheet.setTranslation(0, distance, 0);
-        })
-        .startAnimation();
-    }
-    return new Promise((resolve) => {
-      timerRef.current = setTimeout(() => {
-        timerRef.current = undefined;
+  const dismiss = useCallback(
+    (velocityY = 0, currentTy = 0): Promise<void> => {
+      if (closingRef.current) {
+        return Promise.resolve();
+      }
+      closingRef.current = true;
+      if (!shouldAnimate) {
         onDismissRef.current();
-        resolve();
-      }, CLOSE_MS + 10);
-    });
-  }, [shouldAnimate, slideDistance]);
+        return Promise.resolve();
+      }
+      const sheet = sheetRef.current;
+      const backdrop = backdropRef.current;
+      const distance = slideDistance();
+      const remaining = Math.max(0, distance - currentTy);
+      const durationMs =
+        velocityY > 500
+          ? Math.max(120, Math.min(CLOSE_MS, (remaining / Math.max(velocityY, 900)) * 1000))
+          : CLOSE_MS;
+      if (backdrop) {
+        backdrop
+          .animate(durationMs / 1000, AnimationCurve.EaseIn, () => {
+            backdrop.opacity = 0;
+          })
+          .startAnimation();
+      }
+      if (sheet) {
+        sheet
+          .animate(durationMs / 1000, AnimationCurve.EaseIn, () => {
+            sheet.setTranslation(0, distance, 0);
+          })
+          .startAnimation();
+      }
+      return new Promise((resolve) => {
+        timerRef.current = setTimeout(() => {
+          timerRef.current = undefined;
+          onDismissRef.current();
+          resolve();
+        }, durationMs + 10);
+      });
+    },
+    [shouldAnimate, slideDistance],
+  );
 
   useEffect(() => {
     return () => {
@@ -124,35 +157,75 @@ function SheetSurface({
     };
   }, []);
 
+  useEffect(() => {
+    if (!shouldAnimate || openedRef.current) {
+      return;
+    }
+    const id = setTimeout(() => setRevealFallback(true), REVEAL_FALLBACK_MS);
+    return () => clearTimeout(id);
+  }, [shouldAnimate]);
+
+  const maximum = Math.max(120, height - safe.top - inset);
+  const restingHeight =
+    typeof detent === "number" ? Math.min(maximum, height * detent) : undefined;
+  const [expanded, setExpanded] = useState(false);
+  const [dragHeight, setDragHeight] = useState<number>();
+  const targetHeight = expanded ? maximum : restingHeight;
+
+  const measuredHeight = sheetSize?.height ?? 0;
+  const expectedHeight = Math.min(
+    maximum,
+    targetHeight ??
+      (expectedContentHeight > 0
+        ? (headerSize?.height ?? 0) + expectedContentHeight + safe.bottom
+        : measuredHeight),
+  );
+  const canReveal =
+    (ready && (expectedHeight > 0 || measuredHeight > 0)) || revealFallback;
+
   useLayoutEffect(() => {
+    if (openedRef.current) {
+      return;
+    }
     const sheet = sheetRef.current;
     const backdrop = backdropRef.current;
     if (!sheet || !backdrop) {
       return;
     }
     if (!shouldAnimate) {
+      openedRef.current = true;
       backdrop.opacity = 1;
+      sheet.opacity = 1;
       sheet.setTranslation(0, 0, 0);
       return;
     }
-    const startY = sheet.getFrame().height || height;
+    if (!canReveal) {
+      backdrop.opacity = 0;
+      sheet.opacity = 0;
+      sheet.setTranslation(0, height, 0);
+      return;
+    }
+    openedRef.current = true;
+    const startHeight =
+      Math.max(measuredHeight, expectedHeight, sheet.getFrame().height) ||
+      height;
+    const startY = startHeight + safe.bottom;
     backdrop.opacity = 0;
     sheet.setTranslation(0, startY, 0);
+    sheet.opacity = 1;
     backdrop
-      .animate(0.24, AnimationCurve.EaseOut, () => {
+      .animate(0.18, AnimationCurve.EaseOut, () => {
         backdrop.opacity = 1;
       })
       .startAnimation();
     sheet
-      .animateSpring(0.38, 0.88, () => {
+      .animateSpring(OPEN_SPRING_DURATION, OPEN_SPRING_DAMPING, () => {
         sheet.setTranslation(0, 0, 0);
       })
       .startAnimation();
-    // Run open animation once on mount.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canReveal, expectedHeight, height, measuredHeight, safe.bottom, shouldAnimate]);
 
-  useImperativeHandle(handleRef, () => ({ dismiss }), [dismiss]);
+  useImperativeHandle(handleRef, () => ({ dismiss: () => dismiss() }), [dismiss]);
 
   useBackPress(() => {
     void dismiss();
@@ -167,11 +240,6 @@ function SheetSurface({
     return [tap];
   }, [dismiss]);
 
-  const maximum = Math.max(120, height - safe.top - inset);
-  const restingHeight = typeof detent === "number" ? Math.min(maximum, height * detent) : undefined;
-  const [expanded, setExpanded] = useState(false);
-  const [dragHeight, setDragHeight] = useState<number>();
-  const targetHeight = expanded ? maximum : restingHeight;
   const snapOffset = useRef(0);
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
@@ -180,11 +248,36 @@ function SheetSurface({
     }
     sheet.setTranslation(0, snapOffset.current, 0);
     snapOffset.current = 0;
-    sheet.animateSpring(0.32, 0.85, () => sheet.setTranslation(0, 0, 0)).startAnimation();
+    sheet
+      .animateSpring(0.32, 0.92, () => sheet.setTranslation(0, 0, 0))
+      .startAnimation();
   }, [dragHeight, targetHeight]);
 
   const dragGestures = useMemo(() => {
     const pan = new PanGestureRecognizer();
+    const canExpand = restingHeight !== undefined && restingHeight < maximum;
+    let draggingExpand = false;
+    pan.gestureRecognizerShouldBegin = (recognizer, view) => {
+      if (closingRef.current) {
+        return false;
+      }
+      const { x, y } = recognizer.translation(view);
+      if (Math.abs(y) <= Math.abs(x)) {
+        return false;
+      }
+      const inHeader =
+        headerHeightRef.current > 0 &&
+        recognizer.location(view).y <= headerHeightRef.current;
+      if (inHeader) {
+        draggingExpand = y < 0 && canExpand && !expanded;
+        return y > 0 || draggingExpand;
+      }
+      draggingExpand = false;
+      if (y > 0) {
+        return (scrollOffsetRef?.current ?? 0) <= 1;
+      }
+      return false;
+    };
     pan.onPan = (recognizer) => {
       if (closingRef.current) {
         return;
@@ -196,14 +289,15 @@ function SheetSurface({
       }
       const distance = slideDistance();
       const delta = recognizer.translation(sheet).y;
-      const canExpand = restingHeight !== undefined && restingHeight < maximum;
-      const currentHeight = Math.min(maximum, Math.max(restingHeight ?? 0, (targetHeight ?? 0) - delta));
-      const ty = Math.max(0, delta - (canExpand && expanded ? maximum - restingHeight : 0));
+      const currentHeight = draggingExpand
+        ? Math.min(maximum, Math.max(restingHeight ?? 0, (targetHeight ?? 0) - delta))
+        : targetHeight;
+      const ty = Math.max(0, delta);
       if (
         recognizer.state === GestureRecognizerState.Began ||
         recognizer.state === GestureRecognizerState.Changed
       ) {
-        if (canExpand) {
+        if (draggingExpand && currentHeight !== undefined) {
           setDragHeight(currentHeight);
         }
         sheet.setTranslation(0, ty, 0);
@@ -216,11 +310,17 @@ function SheetSurface({
       ) {
         const vy = recognizer.velocity(sheet).y;
         const ended = recognizer.state === GestureRecognizerState.Ended;
-        if (ended && (ty > Math.min(120, distance * 0.25) || (vy > 650 && !expanded))) {
-          void dismiss();
+        const wasExpanding = draggingExpand;
+        draggingExpand = false;
+        if (
+          ended &&
+          !wasExpanding &&
+          (ty > Math.min(100, distance * 0.2) || (vy > 450 && ty > 12))
+        ) {
+          void dismiss(vy, ty);
           return;
         }
-        if (canExpand) {
+        if (wasExpanding && canExpand && currentHeight !== undefined) {
           const next = ended
             ? currentHeight - vy * 0.12 > (maximum + restingHeight) / 2
             : expanded;
@@ -233,13 +333,13 @@ function SheetSurface({
         }
         if (shouldAnimate) {
           sheet
-            .animateSpring(0.32, 0.85, () => {
+            .animateSpring(0.24, 0.94, () => {
               sheet.setTranslation(0, 0, 0);
             })
             .startAnimation();
           if (backdrop) {
             backdrop
-              .animate(0.2, AnimationCurve.EaseOut, () => {
+              .animate(0.16, AnimationCurve.EaseOut, () => {
                 backdrop.opacity = 1;
               })
               .startAnimation();
@@ -253,8 +353,16 @@ function SheetSurface({
       }
     };
     return [pan];
-  }, [dismiss, shouldAnimate, slideDistance, expanded, maximum, restingHeight, targetHeight]);
-
+  }, [
+    dismiss,
+    shouldAnimate,
+    slideDistance,
+    expanded,
+    maximum,
+    restingHeight,
+    targetHeight,
+    scrollOffsetRef,
+  ]);
 
   return (
     <View
@@ -274,7 +382,8 @@ function SheetSurface({
         gestureRecognizers={backdropGestures}
       />
       <View
-        ref={sheetRef}
+        ref={attachSheetRef}
+        gestureRecognizers={dragGestures}
         layout={{
           maxHeight: maximum,
           height: dragHeight ?? targetHeight,
@@ -285,9 +394,10 @@ function SheetSurface({
           background: backgroundColor,
           cornerRadius,
           maskedCorners: ["topLeft", "topRight"],
+          opacity: shouldAnimate ? 0 : 1,
         }}
       >
-        <View gestureRecognizers={dragGestures}>
+        <View ref={headerSizeRef}>
           <View
             layout={{
               position: "absolute",
@@ -428,6 +538,11 @@ export function BottomSheet({
       ? Math.min(1, Math.max(0.1, openingHeight / windowHeight))
       : 1;
   const sheet = useRef<SheetHandle>(null);
+  const scrollOffsetRef = useRef(0);
+
+  useEffect(() => {
+    scrollOffsetRef.current = 0;
+  }, [contentKey]);
 
   useEffect(() => {
     if (closing) {
@@ -443,12 +558,21 @@ export function BottomSheet({
         : 1
       : "auto";
   const isAuto = detent === "auto";
+  const layoutReady =
+    initialFraction !== undefined
+      ? true
+      : centerQr
+        ? ready
+        : contentHeight > 0;
 
   return (
     <SheetContainer
       sheetRef={sheet}
       animated={animated}
       detent={detent}
+      ready={layoutReady}
+      expectedContentHeight={contentHeight}
+      scrollOffsetRef={scrollOffsetRef}
       cornerRadius={radii.sheet}
       backgroundColor={c.paper}
       onDidDismiss={() => onDismiss(sheetId)}
@@ -467,6 +591,9 @@ export function BottomSheet({
         key={contentKey}
         contentInsetAdjustmentBehavior="never"
         isNestedScrollingEnabled
+        onScroll={(event) => {
+          scrollOffsetRef.current = event.contentOffset.y;
+        }}
         layout={
           isAuto
             ? {

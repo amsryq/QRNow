@@ -6,9 +6,14 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { LibraryStore } from "app-librarystore";
 import type { ReactNode } from "react";
-import { TapGestureRecognizer, Text, View } from "nitro-ui-renderer";
+import {
+  GestureRecognizerState,
+  LongPressGestureRecognizer,
+  TapGestureRecognizer,
+  Text,
+  View,
+} from "nitro-ui-renderer";
 import type {
   FontWeight,
   SharedViewProps,
@@ -16,6 +21,7 @@ import type {
   ViewProps,
   ViewRef,
 } from "nitro-ui-renderer";
+import { libraryStore } from "../../host/store";
 import { icons } from "../../theme/icons";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
 import { space, type } from "../../theme/tokens";
@@ -110,8 +116,6 @@ export function Label({
   );
 }
 
-const controls = new LibraryStore();
-
 function useControl(label: string, id: string, on?: () => void) {
   const action = useRef(on);
   useLayoutEffect(() => {
@@ -123,9 +127,9 @@ function useControl(label: string, id: string, on?: () => void) {
       if (
         view &&
         (label || id) &&
-        typeof controls.describeControl === "function"
+        typeof libraryStore.describeControl === "function"
       ) {
-        controls.describeControl(view, label, id, enabled, () =>
+        libraryStore.describeControl(view, label, id, enabled, () =>
           action.current?.(),
         );
       }
@@ -136,6 +140,8 @@ function useControl(label: string, id: string, on?: () => void) {
 
 export function Tap({
   on,
+  onLongPress,
+  feedback,
   label = "",
   testID = "",
   disabled,
@@ -144,6 +150,8 @@ export function Tap({
   children,
 }: {
   on?: () => void;
+  onLongPress?: () => void;
+  feedback?: "row" | "tile" | "pill";
   label?: string;
   testID?: string;
   disabled?: boolean;
@@ -151,21 +159,97 @@ export function Tap({
   style?: StyleProps;
   children?: ReactNode;
 }) {
+  const reduced = useContext(ReducedMotion);
   const onRef = useRef(on);
+  const longPressRef = useRef(onLongPress);
   useLayoutEffect(() => {
     onRef.current = on;
+    longPressRef.current = onLongPress;
   });
 
   const interactive = !disabled && Boolean(on);
+  const hasLongPress = !disabled && Boolean(onLongPress);
   const control = useControl(label, testID, disabled ? undefined : on);
   const gestures = useMemo(() => {
-    if (!interactive) {
-      return [];
+    type AnimatableView = Pick<
+      ViewRef,
+      "setScale" | "cornerRadius" | "animateSpring"
+    >;
+    const animateTap = (view: AnimatableView) => {
+      if (reduced || !feedback) {
+        return;
+      }
+      if (feedback === "tile") {
+        view.setScale(0.94, 0.94, 1);
+        view.cornerRadius = 14;
+        view
+          .animateSpring(0.34, 0.62, () => {
+            view.setScale(1, 1, 1);
+            view.cornerRadius = 22;
+          })
+          .startAnimation();
+      } else if (feedback === "pill") {
+        view.setScale(0.94, 0.94, 1);
+        view
+          .animateSpring(0.3, 0.66, () => {
+            view.setScale(1, 1, 1);
+          })
+          .startAnimation();
+      } else {
+        view.setScale(0.975, 0.975, 1);
+        view
+          .animateSpring(0.28, 0.7, () => {
+            view.setScale(1, 1, 1);
+          })
+          .startAnimation();
+      }
+    };
+    const animateLongPress = (view: AnimatableView) => {
+      if (reduced) {
+        return;
+      }
+      view.setScale(0.96, 0.96, 1);
+      view
+        .animateSpring(0.32, 0.62, () => {
+          view.setScale(1, 1, 1);
+        })
+        .startAnimation();
+    };
+    if (interactive && hasLongPress) {
+      const tap = new TapGestureRecognizer();
+      tap.onTap = (_recognizer, view) => {
+        animateTap(view);
+        onRef.current?.();
+      };
+      const longPress = new LongPressGestureRecognizer();
+      longPress.onLongPress = (recognizer, view) => {
+        if (recognizer.state === GestureRecognizerState.Began) {
+          animateLongPress(view);
+          longPressRef.current?.();
+        }
+      };
+      return [tap, longPress];
     }
-    const tap = new TapGestureRecognizer();
-    tap.onTap = () => onRef.current?.();
-    return [tap];
-  }, [interactive]);
+    if (interactive) {
+      const tap = new TapGestureRecognizer();
+      tap.onTap = (_recognizer, view) => {
+        animateTap(view);
+        onRef.current?.();
+      };
+      return [tap];
+    }
+    if (hasLongPress) {
+      const longPress = new LongPressGestureRecognizer();
+      longPress.onLongPress = (recognizer, view) => {
+        if (recognizer.state === GestureRecognizerState.Began) {
+          animateLongPress(view);
+          longPressRef.current?.();
+        }
+      };
+      return [longPress];
+    }
+    return [];
+  }, [interactive, hasLongPress, feedback, reduced]);
 
   return (
     <View

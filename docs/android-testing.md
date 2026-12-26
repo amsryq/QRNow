@@ -22,6 +22,8 @@ Run `bun run android:dev doctor` to list devices and check the prepared NitroUI 
 
 Use `bun run android:dev build --abi x86_64` for an emulator APK or `bun run android:dev deploy --serial <serial>` to build for a connected device and install. Direct Gradle builds support `-PnitroUIAbis=arm64-v8a` or `-PnitroUIAbis=x86_64`.
 
+To avoid cold Hermes C++ rebuilds after clean builds or dependency updates, install `ccache` (or `sccache`) on `PATH`. `bun run android:dev` enables it automatically unless `CMAKE_C_COMPILER_LAUNCHER` or `CMAKE_CXX_COMPILER_LAUNCHER` is already set. For direct `bun run android` or Gradle runs, set `CMAKE_C_COMPILER_LAUNCHER=ccache`, `CMAKE_CXX_COMPILER_LAUNCHER=ccache`, and `CCACHE_COMPILERCHECK=content` in your shell environment.
+
 ## Instrumented tests
 
 Use one disposable Android 10 or later emulator. Gradle can install and remove the app. Match the ABI to the emulator. In PowerShell, run the following for x86_64.

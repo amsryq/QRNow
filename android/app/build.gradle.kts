@@ -6,13 +6,14 @@ plugins {
 }
 
 val fixture = providers.environmentVariable("QRNOW_MAESTRO").orNull == "1"
+val skipNative = providers.gradleProperty("qrnow.skipNative").orNull == "true"
 
 android {
   namespace = "dev.amsryq.qrnow"
   compileSdk = 37
   buildFeatures.compose = true
   buildFeatures.buildConfig = true
-  ndkVersion = "29.0.14206865"
+  if (!skipNative) ndkVersion = "29.0.14206865"
   defaultConfig {
     applicationId = "dev.amsryq.qrnow"
     minSdk = 26

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
-import { View } from "react-native";
-import type { FlatList } from "react-native";
-import { TrueSheet } from "@lodev09/react-native-true-sheet";
+import { View } from "nitro-ui-renderer";
 import { radii } from "../../theme/tokens";
-import { SheetHeader } from "../primitives/BottomSheet";
+import { SheetContainer, SheetHeader } from "../primitives/BottomSheet";
+import type { SheetHandle } from "../primitives/BottomSheet";
 import { useColors } from "../primitives/kit";
 
 export function usePickerSheet<T>({
@@ -14,7 +13,7 @@ export function usePickerSheet<T>({
   readonly cancelledValue: T;
   readonly onSettle: (value: T) => void;
 }) {
-  const sheetRef = useRef<TrueSheet>(null);
+  const sheetRef = useRef<SheetHandle>(null);
   const settledRef = useRef(false);
   const closingRef = useRef(false);
   const pendingRef = useRef<T | undefined>(undefined);
@@ -73,37 +72,34 @@ export function usePickerSheet<T>({
   };
 }
 
-export function PickerSheet<Item>({
+export function PickerSheet({
   title,
   closeLabel,
   headerExtra,
-  scrollableRef,
   sheetRef,
   onClose,
   onDidDismiss,
+  portal = false,
   children,
 }: {
   readonly title: string;
   readonly closeLabel: string;
   readonly headerExtra?: ReactNode;
-  readonly scrollableRef: RefObject<FlatList<Item> | null>;
-  readonly sheetRef: RefObject<TrueSheet | null>;
+  readonly sheetRef: RefObject<SheetHandle | null>;
   readonly onClose: () => void;
   readonly onDidDismiss: () => void;
+  readonly portal?: boolean;
   readonly children: ReactNode;
 }) {
   const c = useColors();
 
   return (
-    <TrueSheet
-      ref={sheetRef}
-      initialDetentIndex={0}
-      detents={["auto"]}
-      dismissible
-      grabber
+    <SheetContainer
+      sheetRef={sheetRef}
+      detent="auto"
+      portal={portal}
       cornerRadius={radii.sheet}
       backgroundColor={c.paper}
-      scrollableRef={scrollableRef}
       onDidDismiss={onDidDismiss}
       header={
         <View>
@@ -117,6 +113,6 @@ export function PickerSheet<Item>({
       }
     >
       {children}
-    </TrueSheet>
+    </SheetContainer>
   );
 }

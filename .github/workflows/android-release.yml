@@ -37,10 +37,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: |
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install Android SDK components for JVM tests
+        run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+            "platforms;android-36" "build-tools;36.0.0"
       - run: bun run verify
 
   release:
@@ -50,17 +58,17 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     env:
-      # Keep Ninja and Gradle workers from oversubscribing the 4-core runner.
-      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      # Only :runtime compiles arm64-v8a C++ at a time; use all 4 runner cores.
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 1G
+      # RelWithDebInfo arm64-v8a objects are ~1.1 GB; 2.5G with compression avoids eviction thrashing.
+      CCACHE_MAXSIZE: 2.5G
+      CCACHE_COMPRESS: 1
+      CCACHE_COMPRESSLEVEL: 6
       # Each runner installs a fresh NDK with different compiler timestamps.
       CCACHE_COMPILERCHECK: content
-      # React Native and Reanimated use Clang precompiled headers.
-      CCACHE_SLOPPINESS: pch_defines,time_macros
-      CCACHE_PCH_EXTSUM: "true"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -73,37 +81,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bun install --frozen-lockfile
-      - name: Bundle JS and fingerprint native inputs
-        id: bundle
-        run: bash scripts/ci-apk.sh bundle
       - uses: actions/cache@v5
-        id: native
         with:
-          key: ${{ steps.bundle.outputs.key }}
-          path: ${{ runner.temp }}/native
-
-      - name: Install APK tools
-        run: |
-          if [[ ! -x "$ANDROID_HOME/build-tools/37.0.0/apksigner" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"
-          fi
-
-      - name: Package JS in optimized APK
-        if: steps.native.outputs.cache-hit == 'true'
-        run: bash scripts/ci-apk.sh package
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
 
       - uses: gradle/actions/setup-gradle@v6
-        if: steps.native.outputs.cache-hit != 'true'
 
       - name: Install Android SDK components
-        if: steps.native.outputs.cache-hit != 'true'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.0" "ndk;29.0.14206865" "cmake;3.22.1"
+            "platforms;android-36" "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
 
       - name: Install native compiler cache
-        if: steps.native.outputs.cache-hit != 'true'
         run: |
           if ! command -v ccache >/dev/null; then
             sudo apt-get install -y --no-install-recommends ccache || {
@@ -115,27 +108,24 @@ jobs:
       # Reuse unchanged translation units even when a dependency changes.
       # ccache checks compiler, flags, source and headers on each invocation.
       - uses: actions/cache@v5
-        if: steps.native.outputs.cache-hit != 'true'
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ runner.arch }}-arm64-v1-${{ hashFiles('bun.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/**/CMakeLists.txt', 'android/app/src/main/jni/**', 'src/platform/NativeQRTools.ts', '.github/workflows/android-release.yml') }}
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-arm64-v2-${{ hashFiles('bun.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/**/CMakeLists.txt', 'android/app/src/main/jni/**', 'Modules/**/*.nitro.ts', '.github/workflows/android-release.yml') }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ runner.arch }}-arm64-v1-
+            ccache-${{ runner.os }}-${{ runner.arch }}-arm64-v2-
 
       - run: ccache --zero-stats
-        if: steps.native.outputs.cache-hit != 'true'
 
       - name: Build release APK (arm64-v8a)
-        if: steps.native.outputs.cache-hit != 'true'
         working-directory: android
         run: >-
           bash ./gradlew :app:assembleRelease
-          -PreactNativeArchitectures=arm64-v8a
+          -PnitroUIAbis=arm64-v8a
           -Dorg.gradle.workers.max=2
           -Dorg.gradle.vfs.watch=false
 
       - name: Report native compiler cache hits
-        if: always() && steps.native.outputs.cache-hit != 'true'
+        if: always()
         run: |
           if command -v ccache >/dev/null; then
             {
@@ -146,9 +136,6 @@ jobs:
             } | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Check Gradle output and cache native APK
-        if: steps.native.outputs.cache-hit != 'true'
-        run: bash scripts/ci-apk.sh seed
       - name: Select release version
         env:
           BUMP: ${{ inputs.bump }}

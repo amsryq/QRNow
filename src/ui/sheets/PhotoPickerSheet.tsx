@@ -1,20 +1,63 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
   Image,
-  StyleSheet,
+  ScrollView,
+  ScrollViewContent,
   View,
-  useWindowDimensions,
-} from "react-native";
-import type { ListRenderItemInfo } from "react-native";
+  useViewSize,
+} from "nitro-ui-renderer";
+import type { ScrollEvent } from "nitro-ui-renderer";
 import type { CaptureResult, PhotoAsset, PhotoPage } from "../../domain/ports";
+import { useUriBitmap } from "../../host/assets";
+import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
 import { radii } from "../../theme/tokens";
-import { Button, Label, Tap, useColors } from "../primitives/kit";
+import { Button, Label, Spinner, Tap, fillLayout, useColors } from "../primitives/kit";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 const CANCELLED: CaptureResult = { kind: "cancelled" };
+
+function PhotoTile({
+  asset,
+  label,
+  size,
+  disabled,
+  onSelect,
+}: {
+  readonly asset: PhotoAsset;
+  readonly label: string;
+  readonly size: number;
+  readonly disabled: boolean;
+  readonly onSelect: (asset: PhotoAsset) => void;
+}) {
+  const c = useColors();
+  const bitmap = useUriBitmap(asset.uri);
+  return (
+    <Tap
+      testID="photo-tile"
+      label={label}
+      disabled={disabled}
+      on={() => onSelect(asset)}
+      layout={{
+        width: size,
+        height: size,
+        overflow: "hidden",
+      }}
+      style={{
+        cornerRadius: radii.icon,
+        background: c.mist,
+      }}
+    >
+      {bitmap && (
+        <Image
+          image={bitmap}
+          resizeMode="cover"
+          layout={{ width: size, height: size }}
+        />
+      )}
+    </Tap>
+  );
+}
 
 export function PhotoPickerSheet({
   listPhotos,
@@ -29,8 +72,8 @@ export function PhotoPickerSheet({
 }) {
   const messages = useMessages();
   const c = useColors();
-  const { width, height } = useWindowDimensions();
-  const listRef = useRef<FlatList<PhotoAsset>>(null);
+  const { width, height } = useWindowSize();
+  const { ref: contentSizeRef, size: contentSize } = useViewSize();
   const { sheetRef, isSettled, finish, close, onDidDismiss } = usePickerSheet({
     cancelledValue: CANCELLED,
     onSettle,
@@ -155,6 +198,19 @@ export function PhotoPickerSheet({
     void fetchPage(nextCursor, epochRef.current);
   }, [hasMore, nextCursor, fetchPage, isSettled]);
 
+  const handleScroll = useCallback(
+    (event: ScrollEvent) => {
+      const contentHeight = contentSize?.height ?? 0;
+      if (
+        contentHeight > 0 &&
+        event.contentOffset.y + listHeight >= contentHeight - listHeight * 0.4
+      ) {
+        handleEndReached();
+      }
+    },
+    [contentSize?.height, handleEndReached, listHeight],
+  );
+
   const selectPhoto = useCallback(
     async (asset: PhotoAsset) => {
       if (decodingRef.current || isSettled()) {
@@ -178,107 +234,107 @@ export function PhotoPickerSheet({
     [decodePhoto, finish, isSettled],
   );
 
-  const renderPhoto = useCallback(
-    ({ item, index }: ListRenderItemInfo<PhotoAsset>) => (
-      <Tap
-        testID="photo-tile"
-        accessibilityLabel={messages.sheets.pickers.photoItem(index)}
-        disabled={decoding}
-        on={() => {
-          void selectPhoto(item);
-        }}
-        style={{
-          width: tileSize,
-          height: tileSize,
-          borderRadius: radii.icon,
-          overflow: "hidden",
-          backgroundColor: c.mist,
-        }}
-      >
-        <Image
-          source={{ uri: item.uri }}
-          resizeMode="cover"
-          resizeMethod="resize"
-          style={{ width: tileSize, height: tileSize }}
-        />
-      </Tap>
-    ),
-    [c.mist, decoding, messages.sheets.pickers, selectPhoto, tileSize],
-  );
+  const rows = useMemo(() => {
+    const grouped: Array<Array<PhotoAsset>> = [];
+    for (let i = 0; i < photos.length; i += 3) {
+      grouped.push(photos.slice(i, i + 3));
+    }
+    return grouped;
+  }, [photos]);
 
   return (
     <PickerSheet
       title={messages.sheets.add.choosePhoto}
       closeLabel={messages.sheets.close}
-      scrollableRef={listRef}
       sheetRef={sheetRef}
       onClose={close}
       onDidDismiss={onDidDismiss}
     >
-      <View style={{ height: listHeight }}>
-        <FlatList
-          ref={listRef}
-          data={photos}
-          numColumns={3}
-          keyExtractor={(item) => item.uri}
-          renderItem={renderPhoto}
-          onEndReached={handleEndReached}
-          onEndReachedThreshold={0.4}
-          initialNumToRender={12}
-          maxToRenderPerBatch={12}
-          windowSize={5}
-          removeClippedSubviews
-          style={{ flex: 1 }}
-          columnWrapperStyle={{ gap: 8 }}
-          contentContainerStyle={{
-            paddingHorizontal: 20,
-            paddingBottom: 20,
-            gap: 8,
-            flexGrow: 1,
-          }}
-          ListHeaderComponent={
-            partialAccess && photos.length > 0 ? (
+      <View layout={{ height: listHeight }}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="never"
+          isNestedScrollingEnabled
+          onScroll={handleScroll}
+          layout={{ flex: 1 }}
+        >
+          <ScrollViewContent
+            ref={contentSizeRef}
+            layout={{
+              paddingHorizontal: 20,
+              paddingBottom: 20,
+              gap: 8,
+              flexGrow: 1,
+            }}
+          >
+            {partialAccess && photos.length > 0 && (
               <Label font="meta" muted>
                 {messages.sheets.pickers.photoPartial}
               </Label>
-            ) : undefined
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              {loading ? (
-                <ActivityIndicator color={c.blue} />
-              ) : error ? (
-                <>
-                  <Label muted>{messages.sheets.pickers.photoFailed}</Label>
-                  <Button
-                    variant="secondary"
-                    label={messages.sheets.pickers.retry}
-                    on={retry}
-                  />
-                </>
-              ) : (
-                <Label muted>{messages.sheets.pickers.photoEmpty}</Label>
-              )}
-            </View>
-          }
-          ListFooterComponent={
-            loadingMore ? (
-              <ActivityIndicator
-                style={{ paddingVertical: 12 }}
-                color={c.blue}
-              />
-            ) : undefined
-          }
-        />
+            )}
+            {rows.length > 0 ? (
+              rows.map((group, rowIndex) => (
+                <View
+                  key={group[0].uri}
+                  layout={{ flexDirection: "row", gap: 8 }}
+                >
+                  {group.map((asset, colIndex) => (
+                    <PhotoTile
+                      key={asset.uri}
+                      asset={asset}
+                      label={messages.sheets.pickers.photoItem(
+                        rowIndex * 3 + colIndex,
+                      )}
+                      size={tileSize}
+                      disabled={decoding}
+                      onSelect={(selected) => {
+                        void selectPhoto(selected);
+                      }}
+                    />
+                  ))}
+                </View>
+              ))
+            ) : (
+              <View
+                layout={{
+                  flex: 1,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingVertical: 32,
+                  gap: 12,
+                }}
+              >
+                {loading ? (
+                  <Spinner color={c.blue} />
+                ) : error ? (
+                  <>
+                    <Label muted>{messages.sheets.pickers.photoFailed}</Label>
+                    <Button
+                      variant="secondary"
+                      label={messages.sheets.pickers.retry}
+                      on={retry}
+                    />
+                  </>
+                ) : (
+                  <Label muted>{messages.sheets.pickers.photoEmpty}</Label>
+                )}
+              </View>
+            )}
+            {loadingMore && (
+              <Spinner color={c.blue} layout={{ paddingVertical: 12 }} />
+            )}
+          </ScrollViewContent>
+        </ScrollView>
         {decoding && (
           <View
-            style={[
-              StyleSheet.absoluteFill,
-              styles.decodingOverlay,
-              { backgroundColor: c.paper },
-            ]}
+            layout={{
+              ...fillLayout,
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+            }}
+            style={{ background: c.paper, opacity: 0.9 }}
           >
-            <ActivityIndicator color={c.blue} />
+            <Spinner color={c.blue} />
             <Label muted>{messages.sheets.pickers.photoDecoding}</Label>
           </View>
         )}
@@ -286,19 +342,3 @@ export function PhotoPickerSheet({
     </PickerSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 32,
-    gap: 12,
-  },
-  decodingOverlay: {
-    opacity: 0.9,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-});

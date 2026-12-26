@@ -3,6 +3,7 @@ import type {
   BookmarkedListing,
   DirectoryListing,
   LibraryItem,
+  LibrarySnapshot,
   Payee,
   SavedQr,
   ScanEvent,
@@ -344,12 +345,18 @@ export function createSqliteLibraryRepository(
   };
 }
 
+const SCHEMA_VERSION = 1;
+
 async function initialize(connection: SqlConnection): Promise<void> {
   await connection.execute("PRAGMA foreign_keys = ON");
   const foreignKeys = await queryOne(connection, "PRAGMA foreign_keys");
   if (Number(foreignKeys?.foreign_keys) !== 1) {
     connection.close?.();
     throw new Error("foreign_keys_unavailable");
+  }
+  const version = await queryOne(connection, "PRAGMA user_version");
+  if (Number(version?.user_version) === SCHEMA_VERSION) {
+    return;
   }
   await connection.transaction(async (tx) => {
     for (const sql of SCHEMA) {
@@ -361,6 +368,7 @@ async function initialize(connection: SqlConnection): Promise<void> {
     await tx.execute(
       "INSERT OR IGNORE INTO library_settings (key, value) VALUES ('theme', 'System')",
     );
+    await tx.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }
 
@@ -627,16 +635,73 @@ async function selectScan(
   return row ? mapScanEvent(row) : null;
 }
 
+function parseThemeValue(value: unknown): ThemePreference {
+  if (value === "System" || value === "Light" || value === "Dark") {
+    return value;
+  }
+  return "System";
+}
+
 async function readTheme(executor: SqlExecutor): Promise<ThemePreference> {
   const row = await queryOne(
     executor,
     "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1",
   );
-  const value = row?.value;
-  if (value === "System" || value === "Light" || value === "Dark") {
-    return value;
+  return parseThemeValue(row?.value);
+}
+
+function isSqlRow(value: unknown): value is SqlRow {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every(
+      (field: unknown) =>
+        field === null ||
+        typeof field === "string" ||
+        typeof field === "number",
+    )
+  );
+}
+
+export function parsePreloadedSnapshot(raw: string): LibrarySnapshot | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("payees" in parsed) ||
+      !("items" in parsed) ||
+      !("history" in parsed) ||
+      !("unhandledScanCount" in parsed) ||
+      !Array.isArray(parsed.payees) ||
+      !Array.isArray(parsed.items) ||
+      !Array.isArray(parsed.history) ||
+      typeof parsed.unhandledScanCount !== "number" ||
+      !Number.isFinite(parsed.unhandledScanCount)
+    ) {
+      return null;
+    }
+    const payeeRows: ReadonlyArray<unknown> = parsed.payees;
+    const itemRows: ReadonlyArray<unknown> = parsed.items;
+    const historyRows: ReadonlyArray<unknown> = parsed.history;
+    if (
+      !payeeRows.every(isSqlRow) ||
+      !itemRows.every(isSqlRow) ||
+      !historyRows.every(isSqlRow)
+    ) {
+      return null;
+    }
+    return {
+      theme: parseThemeValue("theme" in parsed ? parsed.theme : undefined),
+      payees: payeeRows.map(mapPayee),
+      items: itemRows.map(mapLibraryItem),
+      unhandledScanCount: parsed.unhandledScanCount,
+      history: historyRows.map(mapScanEvent),
+    };
+  } catch {
+    return null;
   }
-  return "System";
 }
 
 function mapPayee(row: SqlRow): Payee {

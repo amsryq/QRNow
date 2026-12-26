@@ -4,7 +4,7 @@ Local [Gradle builds](../android/app/build.gradle.kts) use the debug key. Distri
 
 The [Android release workflow](../.github/workflows/android-release.yml) updates the rolling `nightly` prerelease after successful code pushes to `master`. For a permanent prerelease, select **Actions → Android release APK → Run workflow** on `master`. The first tag is `v0.1.0`. Subsequent runs default to a patch bump. Choose minor for a feature release.
 
-CI assigns the workflow run number plus three as the Android version code. Preserve the counter when replacing the workflow. The [packaging script](../scripts/ci-apk.sh) stamps both cached and fresh builds before signing with the `qrnow` alias. Store the base64 PKCS12 file in `QRNOW_KEYSTORE` and its password in `QRNOW_PASSWORD` as Actions secrets. Keep a separate recoverable backup. Verify the certificate fingerprint against the script before distributing.
+CI assigns the workflow run number plus three as the Android version code. Preserve the counter when replacing the workflow. The [packaging script](../scripts/ci-apk.sh) stamps the NitroUI APK before signing with the `qrnow` alias. Store the base64 PKCS12 file in `QRNOW_KEYSTORE` and its password in `QRNOW_PASSWORD` as Actions secrets. Keep a separate recoverable backup. Verify the certificate fingerprint against the script before distributing.
 
 Keep GitHub releases on `0.x.y` until QRNow is stable and ready to publish on Google Play. Reserve `1.0.0` for that milestone. Increase the Android `versionCode` across both nightly and numbered releases so either can update the other in place.
 

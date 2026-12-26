@@ -77,6 +77,7 @@ export function matchesSavedItem(
   payeesById: ReadonlyMap<string, Payee>,
   query: string,
   group: SavedFilterGroup,
+  metadata?: QrMetadata,
 ): boolean {
   const groupMatch =
     group === "All" ||
@@ -92,10 +93,8 @@ export function matchesSavedItem(
   let parts: Array<string | null | undefined>;
   if (item.kind === "qr") {
     const payee = payeesById.get(item.payeeId);
-    const { code, provider, providerInfo, cityHint } = inspectQrPayload(
-      item.payload,
-      item.providerOverride,
-    );
+    const { code, provider, providerInfo, cityHint } =
+      metadata ?? inspectQrPayload(item.payload, item.providerOverride);
     parts = [
       payee ? payeeDisplayName(payee) : undefined,
       provider,

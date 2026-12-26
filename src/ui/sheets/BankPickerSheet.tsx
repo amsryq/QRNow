@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
-import type { ListRenderItemInfo } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
 import { PROVIDERS } from "../../domain/banks";
 import type { Provider, ProviderId } from "../../domain/banks";
+import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
 import { space } from "../../theme/tokens";
 import { ProviderIcon } from "../primitives/ProviderBadge";
@@ -29,8 +29,7 @@ export function BankPickerSheet({
 }) {
   const messages = useMessages();
   const c = useColors();
-  const { height } = useWindowDimensions();
-  const listRef = useRef<FlatList<BankPickerOption>>(null);
+  const { height } = useWindowSize();
   const { sheetRef, finish, close, onDidDismiss } =
     usePickerSheet<BankPickerResult>({
       cancelledValue: { kind: "cancelled" },
@@ -61,117 +60,33 @@ export function BankPickerSheet({
     setQuery("");
   }, []);
 
-  const renderOption = useCallback(
-    ({ item }: ListRenderItemInfo<BankPickerOption>) => {
-      if (item.kind === "detected") {
-        const isSelected = selectedProviderId === undefined;
-        return (
-          <Tap
-            testID="bank-option-detected"
-            accessibilityState={{ selected: isSelected }}
-            on={() => finish({ kind: "picked", providerId: undefined })}
-            style={{
-              ...row,
-              gap: 12,
-              minHeight: 56,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              backgroundColor: isSelected ? c.selected : c.surface,
-              borderRadius: space.corner,
-            }}
-          >
-            <ProviderIcon provider={detectedProvider} size={36} radius={10} />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Label
-                font="item"
-                color={isSelected ? c.blue : c.ink}
-                lines={1}
-              >
-                {editorCopy.detected}
-              </Label>
-              {detectedProvider && (
-                <Label font="meta" muted lines={1}>
-                  {detectedProvider.name}
-                </Label>
-              )}
-            </View>
-            {isSelected && <Glyph name="Check" color={c.blue} />}
-          </Tap>
-        );
-      }
-
-      const { provider } = item;
-      const isSelected = selectedProviderId === provider.id;
-
-      return (
-        <Tap
-          testID={`bank-option-${provider.id}`}
-          accessibilityState={{ selected: isSelected }}
-          on={() =>
-            finish({
-              kind: "picked",
-              providerId:
-                provider.id === detectedProvider?.id ? undefined : provider.id,
-            })
-          }
-          style={{
-            ...row,
-            gap: 12,
-            minHeight: 56,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            backgroundColor: isSelected ? c.selected : c.surface,
-            borderRadius: space.corner,
-          }}
-        >
-          <ProviderIcon provider={provider} size={36} radius={10} />
-          <Label
-            font="item"
-            grow
-            color={isSelected ? c.blue : c.ink}
-            lines={1}
-          >
-            {provider.name}
-          </Label>
-          {isSelected && <Glyph name="Check" color={c.blue} />}
-        </Tap>
-      );
-    },
-    [
-      c.blue,
-      c.ink,
-      c.selected,
-      c.surface,
-      detectedProvider,
-      editorCopy.detected,
-      finish,
-      selectedProviderId,
-    ],
-  );
-
   return (
     <PickerSheet
       title={pickersCopy.bankTitle}
       closeLabel={messages.sheets.close}
-      scrollableRef={listRef}
       sheetRef={sheetRef}
       onClose={close}
       onDidDismiss={onDidDismiss}
+      portal
       headerExtra={
-        <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 8 }}>
+        <View layout={{ paddingHorizontal: 20, paddingBottom: 12, gap: 8 }}>
           <TextField
             value={query}
             onChangeText={setQuery}
             placeholder={pickersCopy.bankSearch}
-            accessibilityLabel={pickersCopy.bankSearch}
             leading={<Glyph name="Search" size={18} />}
             trailing={
               query.length > 0 ? (
                 <Tap
                   testID="clear-bank-search"
-                  accessibilityLabel={pickersCopy.contactClearSearch}
+                  label={pickersCopy.contactClearSearch}
                   on={clearSearch}
-                  style={styles.clearButton}
+                  layout={{
+                    width: 48,
+                    height: 48,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
                 >
                   <Glyph name="X" size={18} />
                 </Tap>
@@ -184,50 +99,129 @@ export function BankPickerSheet({
         </View>
       }
     >
-      <FlatList
-        ref={listRef}
-        data={options}
-        keyExtractor={(item) =>
-          item.kind === "detected" ? "detected" : item.provider.id
-        }
-        renderItem={renderOption}
-        keyboardShouldPersistTaps="handled"
-        style={{ height: listHeight }}
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingBottom: 20,
-          gap: space.seam,
-          flexGrow: 1,
-        }}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Label muted>{pickersCopy.bankEmpty}</Label>
-            {query.trim().length > 0 && (
-              <Button
-                variant="secondary"
-                label={pickersCopy.contactClearSearch}
-                on={clearSearch}
-              />
-            )}
-          </View>
-        }
-      />
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        isNestedScrollingEnabled
+        layout={{ flex: 0, height: listHeight }}
+      >
+        <ScrollViewContent
+          layout={{
+            paddingHorizontal: 20,
+            paddingBottom: 20,
+            gap: space.seam,
+            flexGrow: 1,
+          }}
+        >
+          {options.length > 0 ? (
+            options.map((item) => {
+              if (item.kind === "detected") {
+                const isSelected = selectedProviderId === undefined;
+                return (
+                  <Tap
+                    key="detected"
+                    testID="bank-option-detected"
+                    label={editorCopy.detected}
+                    on={() => finish({ kind: "picked", providerId: undefined })}
+                    layout={{
+                      ...row,
+                      gap: 12,
+                      minHeight: 56,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                    }}
+                    style={{
+                      background: isSelected ? c.selected : c.surface,
+                      cornerRadius: space.corner,
+                    }}
+                  >
+                    <ProviderIcon
+                      provider={detectedProvider}
+                      size={36}
+                      radius={10}
+                    />
+                    <View layout={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Label
+                        font="item"
+                        color={isSelected ? c.blue : c.ink}
+                        lines={1}
+                      >
+                        {editorCopy.detected}
+                      </Label>
+                      {detectedProvider && (
+                        <Label font="meta" muted lines={1}>
+                          {detectedProvider.name}
+                        </Label>
+                      )}
+                    </View>
+                    {isSelected && <Glyph name="Check" color={c.blue} />}
+                  </Tap>
+                );
+              }
+
+              const { provider } = item;
+              const isSelected = selectedProviderId === provider.id;
+
+              return (
+                <Tap
+                  key={provider.id}
+                  testID={`bank-option-${provider.id}`}
+                  label={provider.name}
+                  on={() =>
+                    finish({
+                      kind: "picked",
+                      providerId:
+                        provider.id === detectedProvider?.id
+                          ? undefined
+                          : provider.id,
+                    })
+                  }
+                  layout={{
+                    ...row,
+                    gap: 12,
+                    minHeight: 56,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}
+                  style={{
+                    background: isSelected ? c.selected : c.surface,
+                    cornerRadius: space.corner,
+                  }}
+                >
+                  <ProviderIcon provider={provider} size={36} radius={10} />
+                  <Label
+                    font="item"
+                    grow
+                    color={isSelected ? c.blue : c.ink}
+                    lines={1}
+                  >
+                    {provider.name}
+                  </Label>
+                  {isSelected && <Glyph name="Check" color={c.blue} />}
+                </Tap>
+              );
+            })
+          ) : (
+            <View
+              layout={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12,
+                paddingHorizontal: 20,
+              }}
+            >
+              <Label muted>{pickersCopy.bankEmpty}</Label>
+              {query.trim().length > 0 && (
+                <Button
+                  variant="secondary"
+                  label={pickersCopy.contactClearSearch}
+                  on={clearSearch}
+                />
+              )}
+            </View>
+          )}
+        </ScrollViewContent>
+      </ScrollView>
     </PickerSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  clearButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    paddingHorizontal: 20,
-  },
-});

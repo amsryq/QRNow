@@ -1,15 +1,20 @@
 import { useState } from "react";
-import { Dialog } from "../primitives/Dialog";
-import { Keyboard, ScrollView, View } from "react-native";
+import {
+  Keyboard,
+  ScrollView,
+  ScrollViewContent,
+  View,
+} from "nitro-ui-renderer";
 import type { SaveQrInput } from "../../app/libraryEngine";
 import { findProviderById } from "../../domain/banks";
-import { radii } from "../../theme/tokens";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, SavedQr } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
+import { radii } from "../../theme/tokens";
 import { formatQrSubtitle } from "../presenters/libraryView";
+import { Dialog } from "../primitives/Dialog";
 import { Button, Glyph, Label, Tap, useColors } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { TextField } from "../primitives/TextField";
@@ -59,7 +64,7 @@ export function Editor({
   );
 
   async function pick() {
-    Keyboard.dismiss();
+    void Keyboard.dismiss();
     setShowSuggestions(false);
     try {
       const picked = await onPickContact();
@@ -76,29 +81,31 @@ export function Editor({
 
   return (
     <>
-      <View style={{ gap: 8 }}>
+      <View layout={{ gap: 8 }}>
         <Label font="name">{sheets.editor.bank}</Label>
         <Tap
-          accessibilityLabel={
+          label={
             sheets.editor.bank +
             ", " +
             (selected?.name ?? messages.library.unknownProvider)
           }
           on={() => {
-            Keyboard.dismiss();
+            void Keyboard.dismiss();
             setShowSuggestions(false);
             setBankPickerOpen(true);
           }}
-          style={{
+          layout={{
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
             paddingHorizontal: 14,
             height: 50,
-            backgroundColor: c.mist,
-            borderRadius: radii.field,
-            borderColor: c.line,
             borderWidth: 1,
+          }}
+          style={{
+            background: c.mist,
+            cornerRadius: radii.field,
+            borderColor: c.line,
           }}
         >
           <ProviderWordmark
@@ -115,14 +122,12 @@ export function Editor({
           </Label>
         )}
       </View>
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View layout={{ gap: 8 }}>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Label font="name">{sheets.editor.qrName}</Label>
           <Tap
-            accessibilityLabel={sheets.editor.qrNameInfo}
-            accessibilityHint={sheets.entry.dialogHint}
-            accessibilityState={{ expanded: showHint }}
-            style={{
+            label={sheets.editor.qrNameInfo}
+            layout={{
               width: 48,
               height: 48,
               // Keep the 48dp touch target while letting the glyph sit 8dp
@@ -132,7 +137,7 @@ export function Editor({
               justifyContent: "center",
             }}
             on={() => {
-              Keyboard.dismiss();
+              void Keyboard.dismiss();
               setShowHint(true);
             }}
           >
@@ -140,22 +145,26 @@ export function Editor({
           </Tap>
         </View>
         {showHint && (
-          <Dialog title={sheets.editor.qrName} onDismiss={() => setShowHint(false)}>
+          <Dialog
+            title={sheets.editor.qrName}
+            onDismiss={() => setShowHint(false)}
+          >
             <Label muted>{sheets.editor.qrNameHint}</Label>
           </Dialog>
         )}
         <TextField
-          value={qrName}
           accessibilityLabel={sheets.editor.qrName}
+          value={qrName}
           placeholder={code?.qrName}
           onChangeText={setQrName}
-          style={{ borderWidth: 1, borderColor: c.line }}
+          layout={{ borderWidth: 1 }}
+          style={{ borderColor: c.line }}
         />
       </View>
       <Label font="name">{sheets.editor.payee}</Label>
-      <View style={{ gap: 16 }}>
+      <View layout={{ gap: 16 }}>
         {linkedPayee ? (
-          <View style={{ gap: 6 }}>
+          <View layout={{ gap: 6 }}>
             <Label font="item">{payeeDisplayName(linkedPayee)}</Label>
             <Label muted font="meta">
               {sheets.payee.linkedHint}
@@ -163,12 +172,10 @@ export function Editor({
           </View>
         ) : (
           <TextField
-            value={name}
             accessibilityLabel={sheets.editor.payee}
-            style={{
-              borderWidth: 1,
-              borderColor: showSuggestions ? c.blue : c.line,
-            }}
+            value={name}
+            layout={{ borderWidth: 1 }}
+            style={{ borderColor: showSuggestions ? c.blue : c.line }}
             onFocus={() => {
               setBankPickerOpen(false);
               setShowSuggestions(true);
@@ -182,15 +189,26 @@ export function Editor({
             }}
             trailing={
               <Tap
-                on={() => void pick()}
-                accessibilityLabel={sheets.payee.linkContact}
-                style={{ width: 52, height: 48, justifyContent: "center" }}
+                label={sheets.payee.linkContact}
+                on={() => {
+                  void pick();
+                }}
+                layout={{
+                  width: 52,
+                  height: 48,
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
               >
                 <View
-                  style={{
-                    borderLeftWidth: 1,
-                    borderLeftColor: c.secondary,
+                  layout={{ width: 1, height: 22 }}
+                  style={{ background: c.secondary }}
+                />
+                <View
+                  layout={{
+                    flex: 1,
                     alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
                   <Glyph name="Contact" color={c.blue} />
@@ -221,63 +239,78 @@ export function Editor({
           }}
         />
         {!linkedPayee && showSuggestions && matches.length > 0 && (
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            style={{
+          <View
+            layout={{
               position: "absolute",
               top: 54,
               left: 0,
               right: 0,
               maxHeight: 142,
-              elevation: 6,
-              zIndex: 2,
-              backgroundColor: c.paper,
-              borderRadius: 14,
+              overflow: "hidden",
               borderWidth: 1,
+            }}
+            style={{
+              background: c.paper,
+              cornerRadius: 14,
               borderColor: c.line,
+              boxShadow: [
+                {
+                  offsetX: 0,
+                  offsetY: 6,
+                  blurRadius: 12,
+                  color: "rgba(0,0,0,0.16)",
+                },
+              ],
             }}
           >
-            {matches.map((candidate) => {
-              const label = payeeDisplayName(candidate);
-              const candidateQrs = savedQrs.filter(
-                (item) => item.payeeId === candidate.id,
-              );
-              const sample = candidateQrs[0];
-              return (
-                <Tap
-                  key={candidate.id}
-                  style={{
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                    minHeight: 50,
-                  }}
-                  on={() => {
-                    setName(label);
-                    setPayeeId(candidate.id);
-                    setContact(undefined);
-                    setShowSuggestions(false);
-                    Keyboard.dismiss();
-                  }}
-                >
-                  <Label font="item">{label}</Label>
-                  {candidateQrs.length > 1 ? (
-                    <Label font="meta" muted>
-                      {messages.library.qrCount(candidateQrs.length)}
-                    </Label>
-                  ) : sample ? (
-                    <Label font="meta" muted>
-                      {formatQrSubtitle(
-                        sample.payload,
-                        messages,
-                        sample.providerOverride,
-                      )}
-                    </Label>
-                  ) : null}
-                </Tap>
-              );
-            })}
-          </ScrollView>
+            <ScrollView
+              isNestedScrollingEnabled
+              contentInsetAdjustmentBehavior="never"
+              layout={{ flex: 0, maxHeight: 140 }}
+            >
+              <ScrollViewContent>
+                {matches.map((candidate) => {
+                  const label = payeeDisplayName(candidate);
+                  const candidateQrs = savedQrs.filter(
+                    (item) => item.payeeId === candidate.id,
+                  );
+                  const sample = candidateQrs[0];
+                  return (
+                    <Tap
+                      key={candidate.id}
+                      layout={{
+                        paddingHorizontal: 16,
+                        paddingVertical: 10,
+                        minHeight: 50,
+                      }}
+                      on={() => {
+                        setName(label);
+                        setPayeeId(candidate.id);
+                        setContact(undefined);
+                        setShowSuggestions(false);
+                        void Keyboard.dismiss();
+                      }}
+                    >
+                      <Label font="item">{label}</Label>
+                      {candidateQrs.length > 1 ? (
+                        <Label font="meta" muted>
+                          {messages.library.qrCount(candidateQrs.length)}
+                        </Label>
+                      ) : sample ? (
+                        <Label font="meta" muted>
+                          {formatQrSubtitle(
+                            sample.payload,
+                            messages,
+                            sample.providerOverride,
+                          )}
+                        </Label>
+                      ) : null}
+                    </Tap>
+                  );
+                })}
+              </ScrollViewContent>
+            </ScrollView>
+          </View>
         )}
       </View>
       {bankPickerOpen && (

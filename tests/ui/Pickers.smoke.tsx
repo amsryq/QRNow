@@ -1,13 +1,4 @@
-import {
-  FlatList,
-  PermissionsAndroid,
-  Platform,
-  TextInput,
-} from "react-native";
-import { act, renderAsync } from "@testing-library/react-native";
-import { createFakeAdapters, propsOf } from "./helpers";
-import type { ReactTestInstance } from "react-test-renderer";
-import cases from "../fixtures/qr-cases.json";
+import { act } from "react-test-renderer";
 import { App } from "../../src/App";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
 import type {
@@ -16,33 +7,36 @@ import type {
   ContactRecord,
   PhotoPage,
 } from "../../src/domain/ports";
-import { createAndroidAdapters } from "../../src/platform/androidAdapters";
-import type { Spec } from "../../src/platform/NativeQRTools";
 import { LocalizationProvider } from "../../src/theme/Localization";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import { lightTheme } from "../../src/theme/tokens";
-import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
-import { Label, Tap } from "../../src/ui/primitives/kit";
+import { MotionPreference } from "../../src/ui/primitives/MotionPreference";
+import { Glyph, IconButton, Tap } from "../../src/ui/primitives/kit";
+import { TextField } from "../../src/ui/primitives/TextField";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { ContactPickerSheet } from "../../src/ui/sheets/ContactPickerSheet";
 import { Editor } from "../../src/ui/sheets/Editor";
 import { PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
 import { PhotoPickerSheet } from "../../src/ui/sheets/PhotoPickerSheet";
 import { makePayee, makeQr } from "../factories";
-
-type CameraRollPage = {
-  edges: Array<{ node: { id: string; image: { uri: string } } }>;
-  page_info: { has_next_page: boolean; end_cursor?: string };
-};
-const mockGetPhotos = jest.fn<Promise<CameraRollPage>, [unknown]>();
-jest.mock("@react-native-camera-roll/camera-roll", () => ({
-  CameraRoll: {
-    getPhotos: (params: unknown) => mockGetPhotos(params),
-  },
-}));
-jest.mock("../../src/storage/opSqliteConnection", () => ({
-  openEncryptedLibrary: jest.fn(),
-}));
+import cases from "../fixtures/qr-cases.json";
+import {
+  allLabels,
+  createFakeAdapters,
+  findButton,
+  findLabel,
+  findListRow,
+  findSheetCloseButton,
+  findTapByTestId,
+  findTextInputByPlaceholder,
+  getInputValue,
+  press,
+  propsOf,
+  renderScreen,
+  scrollTo,
+  typeText,
+} from "./helpers";
+import { ScrollViewContent } from "./renderer";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -54,33 +48,12 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function isCallable(value: unknown): value is () => void {
-  return typeof value === "function";
-}
-
-function isTextHandler(value: unknown): value is (text: string) => void {
-  return typeof value === "function";
-}
-
-function invoke(fn: unknown) {
-  if (!isCallable(fn)) {
-    throw new Error("Expected handler function");
-  }
-  fn();
-}
-
-function typeText(node: ReactTestInstance, text: string) {
-  const handler: unknown = node.props.onChangeText;
-  if (!isTextHandler(handler)) {
-    throw new Error("Expected onChangeText handler");
-  }
-  handler(text);
-}
-
 function wrapSheet(node: React.ReactElement) {
   return (
     <LocalizationProvider isMalay={false}>
-      <ThemeProvider theme={lightTheme}>{node}</ThemeProvider>
+      <MotionPreference reduced>
+        <ThemeProvider theme={lightTheme}>{node}</ThemeProvider>
+      </MotionPreference>
     </LocalizationProvider>
   );
 }
@@ -170,7 +143,7 @@ test("PhotoPickerSheet pages once per cursor, guards duplicate decode taps, and 
   const decodePhoto = jest.fn(() => pendingDecode.promise);
   const onSettle = jest.fn();
 
-  const tree = await renderAsync(
+  const screen = await renderScreen(
     wrapSheet(
       <PhotoPickerSheet
         listPhotos={listPhotos}
@@ -184,31 +157,26 @@ test("PhotoPickerSheet pages once per cursor, guards duplicate decode taps, and 
   try {
     expect(listPhotos).toHaveBeenCalledTimes(1);
     expect(listPhotos).toHaveBeenLastCalledWith(undefined);
-    expect(
-      tree.UNSAFE_root.findByProps({ children: "Showing selected photos" }),
-    ).toBeDefined();
+    expect(allLabels(screen.root)).toContain("Showing selected photos");
 
-    const list = tree.UNSAFE_root.findByType(FlatList);
-    await act(async () => {
-      invoke(list.props.onEndReached);
-      invoke(list.props.onEndReached);
-    });
+    await scrollTo(screen.root, 200);
+    await scrollTo(screen.root, 200);
     expect(listPhotos).toHaveBeenCalledTimes(2);
     expect(listPhotos).toHaveBeenLastCalledWith("c1");
 
-    const tiles = tree.UNSAFE_root.findAllByType(Tap).filter(
-      (node) => node.props.testID === "photo-tile",
-    );
-    expect(tiles).toHaveLength(3);
+    const tiles = () =>
+      screen.root.findByType(ScrollViewContent).findAllByType(Tap);
+    expect(tiles()).toHaveLength(3);
 
     await act(async () => {
-      invoke(tiles[0].props.on);
-      invoke(tiles[1].props.on);
+      await press(tiles()[0]);
+      await press(tiles()[1]);
     });
     expect(decodePhoto).toHaveBeenCalledTimes(1);
 
+    await press(findSheetCloseButton(screen.root));
     await act(async () => {
-      invoke(tree.UNSAFE_root.findByProps({ testID: "close-sheet" }).props.on);
+      await Promise.resolve();
     });
     expect(onSettle).toHaveBeenCalledTimes(1);
     expect(onSettle).toHaveBeenCalledWith({ kind: "cancelled" });
@@ -218,7 +186,7 @@ test("PhotoPickerSheet pages once per cursor, guards duplicate decode taps, and 
     });
     expect(onSettle).toHaveBeenCalledTimes(1);
   } finally {
-    await tree.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -240,7 +208,7 @@ test("ContactPickerSheet searches, ignores stale responses, clears empty search,
     ]);
   const onSettle = jest.fn();
 
-  const tree = await renderAsync(
+  const screen = await renderScreen(
     wrapSheet(
       <ContactPickerSheet
         searchContacts={searchContacts}
@@ -254,21 +222,15 @@ test("ContactPickerSheet searches, ignores stale responses, clears empty search,
       jest.runAllTimers();
     });
     const contactRows = () =>
-      tree.UNSAFE_root.findAllByType(Tap).filter(
-        (node) => node.props.testID === "contact-row",
-      );
+      screen.root.findByType(ScrollViewContent).findAllByType(Tap);
     expect(contactRows()).toHaveLength(2);
 
-    const input = tree.UNSAFE_root.findByType(TextInput);
-    await act(async () => {
-      typeText(input, "a");
-    });
+    const input = findTextInputByPlaceholder(screen.root, "Search contacts");
+    await typeText(input, "a");
     await act(async () => {
       jest.advanceTimersByTime(120);
     });
-    await act(async () => {
-      typeText(input, "zzz");
-    });
+    await typeText(input, "zzz");
     await act(async () => {
       jest.advanceTimersByTime(120);
     });
@@ -281,20 +243,18 @@ test("ContactPickerSheet searches, ignores stale responses, clears empty search,
     });
 
     expect(contactRows()).toHaveLength(0);
-    expect(
-      tree.UNSAFE_root.findByProps({ children: "No contacts found" }),
-    ).toBeDefined();
+    expect(findLabel(screen.root, "No contacts found")).toBeDefined();
 
+    await press(findButton(screen.root, "Clear search"));
     await act(async () => {
-      invoke(tree.UNSAFE_root.findByProps({ label: "Clear search" }).props.on);
       jest.runAllTimers();
     });
     const rows = contactRows();
     expect(rows).toHaveLength(2);
 
     await act(async () => {
-      invoke(rows[1].props.on);
-      invoke(rows[0].props.on);
+      propsOf(rows[1], Tap).on?.();
+      propsOf(rows[0], Tap).on?.();
     });
     expect(onSettle).toHaveBeenCalledTimes(1);
     expect(onSettle).toHaveBeenCalledWith({
@@ -302,7 +262,7 @@ test("ContactPickerSheet searches, ignores stale responses, clears empty search,
       displayName: "Bala",
     });
   } finally {
-    await tree.unmountAsync();
+    await screen.unmount();
     jest.useRealTimers();
   }
 });
@@ -314,26 +274,19 @@ test("photo permission denial keeps Add QR open with notice without mounting Pho
     listPhotos,
   });
 
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
-    const dock = propsOf(
-      screen.UNSAFE_root.findByType(MaterialControl),
-      MaterialControl,
-    );
-    await act(async () => {
-      dock.onAction({ nativeEvent: { action: "photo", key: "" } });
-      dock.onAction({ nativeEvent: { action: "photo", key: "" } });
-    });
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
     expect(listPhotos).not.toHaveBeenCalled();
-    expect(screen.UNSAFE_root.findAllByType(PhotoPickerSheet)).toHaveLength(0);
-    expect(
-      screen.UNSAFE_root.findAllByType(Label).some(
-        (node) =>
-          node.props.children === "Allow photo access to choose a QR image.",
-      ),
-    ).toBe(true);
+    expect(screen.root.findAllByType(PhotoPickerSheet)).toHaveLength(0);
+    expect(allLabels(screen.root)).toContain(
+      "Allow photo access to choose a QR image.",
+    );
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 });
 
@@ -349,124 +302,118 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
     searchContacts,
   });
 
-  const screen = await renderAsync(<App adapters={adapters} />);
+  const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const libProps = propsOf(
-      screen.UNSAFE_root.findByType(LibraryScreen),
+      screen.root.findByType(LibraryScreen),
       LibraryScreen,
     );
     await act(async () => {
       libProps.list.items[0].onPress();
     });
 
-    await act(async () => {
-      invoke(
-        screen.UNSAFE_root.findByProps({ label: "Edit details" }).props.on,
-      );
-    });
-    const payeeField = () =>
-      screen.UNSAFE_root.findByType(Editor).findByProps({
-        accessibilityLabel: "Payee",
+    await press(findListRow(screen.root, "Edit details"));
+    const payeeField = () => {
+      const match = screen.root
+        .findByType(Editor)
+        .findAllByType(TextField)
+        .find((field) => propsOf(field, TextField).placeholder === undefined);
+      if (!match) {
+        throw new Error("Missing Editor Payee field");
+      }
+      return match;
+    };
+    const contactTrigger = () => {
+      const match = screen.root
+        .findByType(Editor)
+        .findAllByType(Tap)
+        .find((node) =>
+          node
+            .findAllByType(Glyph)
+            .some((glyph) => propsOf(glyph, Glyph).name === "Contact"),
+        );
+      if (!match) {
+        throw new Error("Missing Editor contact trigger");
+      }
+      return match;
+    };
+
+    await typeText(payeeField(), "Unsaved Draft Name");
+    await press(contactTrigger());
+    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
+    const closeButtons = () =>
+      screen.root
+        .findAllByType(IconButton)
+        .filter((node) => propsOf(node, IconButton).icon === "X");
+    const closeTopSheet = async () => {
+      const target = closeButtons().at(-1);
+      if (!target) {
+        throw new Error("Missing top sheet close button");
+      }
+      await press(target);
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 260);
+        });
       });
-    const editorInput = payeeField();
-    await act(async () => {
-      typeText(editorInput, "Unsaved Draft Name");
-    });
+    };
+    await closeTopSheet();
+    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(0);
+    expect(getInputValue(payeeField())).toBe("Unsaved Draft Name");
 
+    await press(contactTrigger());
+    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
+    const findContactRow = () => {
+      const match = screen.root
+        .findAllByType(Tap)
+        .find((node) => allLabels(node).includes("Synthetic Contact"));
+      if (!match) {
+        throw new Error("Missing Synthetic Contact row");
+      }
+      return match;
+    };
+    await press(findContactRow());
     await act(async () => {
-      invoke(
-        screen.UNSAFE_root.findByProps({
-          accessibilityLabel: "Link phone contact",
-        }).props.on,
-      );
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 260);
+      });
     });
-    const picker = screen.UNSAFE_root.findByType(ContactPickerSheet);
-    await act(async () => {
-      invoke(
-        picker.findAllByType(Tap).find((n) => n.props.testID === "close-sheet")
-          ?.props.on,
-      );
-    });
-    expect(screen.UNSAFE_root.findAllByType(ContactPickerSheet)).toHaveLength(
-      0,
-    );
-    expect(payeeField().props.value).toBe("Unsaved Draft Name");
-
-    await act(async () => {
-      invoke(
-        screen.UNSAFE_root.findByProps({
-          accessibilityLabel: "Link phone contact",
-        }).props.on,
-      );
-    });
-    const picker2 = screen.UNSAFE_root.findByType(ContactPickerSheet);
-    await act(async () => {
-      invoke(
-        picker2.findAllByType(Tap).find((n) => n.props.testID === "contact-row")
-          ?.props.on,
-      );
-    });
-    expect(payeeField().props.value).toBe("Synthetic Contact");
+    expect(getInputValue(payeeField())).toBe("Synthetic Contact");
     expect(linkPayeeContact).not.toHaveBeenCalled();
 
-    await act(async () => {
-      const closeButtons = screen.UNSAFE_root.findAllByType(Tap).filter(
-        (node) => node.props.testID === "close-sheet",
-      );
-      invoke(closeButtons.at(-1)?.props.on);
-    });
-    await act(async () => {
-      invoke(screen.UNSAFE_root.findByProps({ label: "View payee" }).props.on);
-    });
-    await act(async () => {
-      invoke(screen.UNSAFE_root.findByProps({ testID: "edit-payee" }).props.on);
-    });
+    await closeTopSheet();
+    await press(findListRow(screen.root, "View payee"));
+    await press(findListRow(screen.root, "Edit payee"));
+
     const editingPayeeSheet = () => {
-      const sheet = screen.UNSAFE_root.findAllByType(PayeeSheet).find(
-        (node) => propsOf(node, PayeeSheet).editing,
-      );
+      const sheet = screen.root
+        .findAllByType(PayeeSheet)
+        .find((node) => propsOf(node, PayeeSheet).editing);
       if (!sheet) {
         throw new Error("Missing editing PayeeSheet");
       }
       return sheet;
     };
-    const payeeInput = editingPayeeSheet().findByType(TextInput);
-    await act(async () => {
-      typeText(payeeInput, "Unsaved Payee Rename");
-    });
 
-    await act(async () => {
-      invoke(
-        editingPayeeSheet().findByProps({ label: "Link phone contact" }).props
-          .on,
-      );
-    });
-    const payeePicker = screen.UNSAFE_root.findByType(ContactPickerSheet);
-    await act(async () => {
-      invoke(
-        payeePicker
-          .findAllByType(Tap)
-          .find((n) => n.props.testID === "close-sheet")?.props.on,
-      );
-    });
-    expect(editingPayeeSheet().findByType(TextInput).props.value).toBe(
+    await typeText(
+      editingPayeeSheet().findByType(TextField),
+      "Unsaved Payee Rename",
+    );
+    await press(findListRow(editingPayeeSheet(), "Link phone contact"));
+    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
+    await closeTopSheet();
+    expect(getInputValue(editingPayeeSheet().findByType(TextField))).toBe(
       "Unsaved Payee Rename",
     );
     expect(linkPayeeContact).not.toHaveBeenCalled();
 
+    await press(findListRow(editingPayeeSheet(), "Link phone contact"));
+    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
+    await press(findContactRow());
     await act(async () => {
-      invoke(
-        editingPayeeSheet().findByProps({ label: "Link phone contact" }).props
-          .on,
-      );
-    });
-    const payeePicker2 = screen.UNSAFE_root.findByType(ContactPickerSheet);
-    await act(async () => {
-      invoke(
-        payeePicker2
-          .findAllByType(Tap)
-          .find((n) => n.props.testID === "contact-row")?.props.on,
-      );
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 260);
+      });
     });
     expect(linkPayeeContact).toHaveBeenCalledWith(
       "p1",
@@ -474,126 +421,6 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
       "Synthetic Contact",
     );
   } finally {
-    await screen.unmountAsync();
+    await screen.unmount();
   }
 }, 60_000);
-
-test("createAndroidAdapters pages CameraRoll photos, decodes via ZXing bridge, handles partial access, and maps contacts", async () => {
-  const openBank = jest.fn(async () => "missing");
-  const tools: Spec = {
-    currentLocation: async () => null,
-    isMalay: () => false,
-    setMalay: () => undefined,
-    sharedPhotoBatch: async () => null,
-    finishSharedPhotos: () => {},
-    scanSharedPhoto: async () => [],
-    importPhoto: jest
-      .fn()
-      .mockResolvedValueOnce([cases[0].raw])
-      .mockResolvedValueOnce([cases[0].raw, cases[1].raw])
-      .mockRejectedValueOnce(new Error("photos_permission"))
-      .mockRejectedValueOnce(new Error("decode")),
-    searchContacts: jest.fn(async () => [
-      { lookupKey: " k1 ", displayName: " Synthetic One " },
-      { lookupKey: "", displayName: "Missing" },
-    ]),
-    getStorageKey: async () => "k",
-    resolveContact: async () => null,
-    syncConnectedApps: async () => true,
-    consumeConnectedAppLink: async () => null,
-    renderCode: async () => ({ id: "1", uri: "file:///1.png" }),
-    exportImage: async () => true,
-    releaseImage: () => undefined,
-    availableBankPackages: async () => [
-      "unknown",
-      "app.mcash.my",
-      "my.com.tngdigital.ewallet",
-      "com.cimb.cimbocto",
-    ],
-    openBank,
-    removeCopy: async () => true,
-  };
-
-  mockGetPhotos.mockResolvedValueOnce({
-    edges: [
-      {
-        node: {
-          id: "42",
-          image: { uri: "content://media/external/images/media/42" },
-        },
-      },
-    ],
-    page_info: { has_next_page: true, end_cursor: "60" },
-  });
-
-  const checkSpy = jest
-    .spyOn(PermissionsAndroid, "check")
-    .mockImplementation(async (perm) => {
-      return (
-        perm === PermissionsAndroid.PERMISSIONS.READ_MEDIA_VISUAL_USER_SELECTED
-      );
-    });
-  const versionDescriptor = Object.getOwnPropertyDescriptor(
-    Platform,
-    "Version",
-  );
-  Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
-
-  try {
-    const adapters = createAndroidAdapters(tools);
-    expect(await adapters.qrMedia.availableBanks()).toEqual([
-      "cimb",
-      "tng",
-      "mcash",
-    ]);
-    const qrName = "Test QR";
-    await adapters.qrMedia.openBankApp("mcash", cases[0].raw, qrName);
-    expect(openBank).toHaveBeenCalledWith("app.mcash.my", cases[0].raw, qrName);
-    expect(await adapters.qrMedia.openBankApp("cimb", cases[0].raw, "")).toBe(
-      "missing_app",
-    );
-    expect(openBank).toHaveBeenCalledWith(
-      "com.cimb.cimbocto",
-      cases[0].raw,
-      "",
-    );
-    expect(await adapters.qrMedia.ensurePhotoAccess?.()).toBe(true);
-    expect(await adapters.qrMedia.isPartialPhotoAccess?.()).toBe(true);
-
-    const page = await adapters.qrMedia.listPhotos?.();
-    expect(mockGetPhotos).toHaveBeenCalledWith({
-      first: 60,
-      after: undefined,
-      assetType: "Photos",
-    });
-    expect(page).toEqual({
-      items: [{ id: "42", uri: "content://media/external/images/media/42" }],
-      hasMore: true,
-      nextCursor: "60",
-    });
-
-    expect(await adapters.qrMedia.decodePhoto?.("content://1")).toEqual({
-      kind: "captured",
-      payload: cases[0].raw,
-    });
-    expect(await adapters.qrMedia.decodePhoto?.("content://2")).toEqual({
-      kind: "multiple",
-      payloads: [cases[0].raw, cases[1].raw],
-    });
-    expect(await adapters.qrMedia.decodePhoto?.("content://3")).toEqual({
-      kind: "permission",
-    });
-    expect(await adapters.qrMedia.decodePhoto?.("content://4")).toEqual({
-      kind: "failed",
-    });
-
-    expect(await adapters.contacts.searchContacts?.("syn")).toEqual([
-      { lookupKey: "k1", displayName: "Synthetic One" },
-    ]);
-  } finally {
-    checkSpy.mockRestore();
-    if (versionDescriptor) {
-      Object.defineProperty(Platform, "Version", versionDescriptor);
-    }
-  }
-});

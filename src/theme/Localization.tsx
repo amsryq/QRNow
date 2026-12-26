@@ -9,12 +9,12 @@ const LanguageContext = createContext<((enabled: boolean) => void) | undefined>(
 
 export function useLanguage() {
   return {
-    isMalay: useMessages() === messagesByLanguage.ms,
+    isMalay: useMessages().isMalay,
     setMalay: useContext(LanguageContext),
   };
 }
 
-const LocaleContext = createContext<AppMessages>(messagesByLanguage.en);
+const LocaleContext = createContext<AppMessages | null>(null);
 
 export function LocalizationProvider({
   isMalay,
@@ -36,5 +36,5 @@ export function LocalizationProvider({
 }
 
 export function useMessages(): AppMessages {
-  return useContext(LocaleContext);
+  return useContext(LocaleContext) ?? messagesByLanguage.en;
 }

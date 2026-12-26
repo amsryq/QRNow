@@ -1,15 +1,16 @@
-import { Image, View } from "react-native";
+import { Image, View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { useRenderedQr } from "../../app/useRenderedQr";
 import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
+import { useUriBitmap } from "../../host/assets";
 import { useMessages } from "../../theme/Localization";
 import {
   Avatar,
   Glyph,
   Label,
   ListGroup,
-  row,
   Tap,
+  row,
   useColors,
 } from "../primitives/kit";
 
@@ -24,6 +25,7 @@ function InboxRow({ payload }: { readonly payload: string }) {
     renderQr: engine.renderQr,
     onRenderError: () => {}, // Keep the scan icon if the thumbnail is unavailable.
   });
+  const bitmap = useUriBitmap(preview?.uri);
   const name = code?.qrName.trim() || copy.recent.unknown;
   const detail = [
     providerInfo?.name ?? code?.provider,
@@ -34,14 +36,16 @@ function InboxRow({ payload }: { readonly payload: string }) {
 
   return (
     <Tap
-      accessibilityLabel={[name, detail].filter(Boolean).join(", ")}
-      style={{
+      label={[name, detail].filter(Boolean).join(", ")}
+      layout={{
         ...row,
         gap: 14,
         paddingHorizontal: 16,
         paddingVertical: 12,
-        backgroundColor: colors.surface,
-        borderRadius: 5,
+      }}
+      style={{
+        background: colors.surface,
+        cornerRadius: 5,
       }}
       on={() => {
         if (saved) {
@@ -55,20 +59,17 @@ function InboxRow({ payload }: { readonly payload: string }) {
         });
       }}
     >
-      {preview ? (
+      {bitmap ? (
         <View
-          style={{ backgroundColor: "white", padding: 6, borderRadius: 12 }}
+          layout={{ padding: 6 }}
+          style={{ background: "#FFFFFF", cornerRadius: 12 }}
         >
-          <Image
-            accessible={false}
-            source={{ uri: preview.uri }}
-            style={{ width: 44, height: 44 }}
-          />
+          <Image image={bitmap} layout={{ width: 44, height: 44 }} />
         </View>
       ) : (
         <Avatar icon="ScanLine" size={56} radius={12} />
       )}
-      <View style={{ flex: 1, gap: 3 }}>
+      <View layout={{ flex: 1, gap: 3 }}>
         <Label font="item" lines={2}>
           {name}
         </Label>

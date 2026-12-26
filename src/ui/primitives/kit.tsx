@@ -1,22 +1,51 @@
-import { createContext, useContext } from "react";
-import type { ComponentProps, ReactNode } from "react";
 import {
-  Animated,
-  useAnimatedValue,
-  Pressable,
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
+import type { ReactNode } from "react";
+import {
+  GestureRecognizerState,
+  LongPressGestureRecognizer,
+  TapGestureRecognizer,
   Text,
   View,
-} from "react-native";
+} from "nitro-ui-renderer";
+import type {
+  FontWeight,
+  SharedViewProps,
+  StyleProps,
+  ViewProps,
+  ViewRef,
+} from "nitro-ui-renderer";
+import { libraryStore } from "../../host/store";
 import { icons } from "../../theme/icons";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
 import { space, type } from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
+import { MaterialControl } from "./MaterialControl";
+import { ReducedMotion } from "./MotionPreference";
 
 export { useColors, useTheme };
 
-export const row = {
-  flexDirection: "row" as const,
-  alignItems: "center" as const,
+export type LayoutProps = NonNullable<ViewProps["layout"]>;
+
+export const HAIRLINE = 0.5;
+
+export const fillLayout: LayoutProps = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+};
+
+export const row: LayoutProps = {
+  flexDirection: "row",
+  alignItems: "center",
   gap: 10,
 };
 
@@ -44,6 +73,11 @@ export function Label({
   color,
   grow,
   lines,
+  weight,
+  size,
+  lineHeight,
+  align,
+  layout,
   style,
 }: {
   children: string;
@@ -52,46 +86,203 @@ export function Label({
   color?: string;
   grow?: boolean;
   lines?: number;
-  style?: ComponentProps<typeof Text>["style"];
+  weight?: FontWeight;
+  size?: number;
+  lineHeight?: number;
+  align?: "start" | "center" | "end" | "justify";
+  layout?: LayoutProps;
+  style?: SharedViewProps["style"];
 }) {
   const c = useColors();
+  const preset = type[font];
   return (
     <Text
       numberOfLines={lines}
       ellipsizeMode="tail"
-      style={[
-        type[font],
-        { color: color ?? (muted ? c.secondary : c.ink), flexShrink: 1 },
-        grow && { flex: 1 },
-        style,
-      ]}
+      fontSize={size ?? preset.fontSize}
+      lineHeight={lineHeight ?? preset.lineHeight}
+      fontWeight={weight ?? preset.fontWeight}
+      color={color ?? (muted ? c.secondary : c.ink)}
+      textAlign={align}
+      layout={{
+        flexShrink: 1,
+        ...(grow ? { flex: 1 } : undefined),
+        ...layout,
+      }}
+      style={style}
     >
       {children}
     </Text>
   );
 }
 
+function useControl(label: string, id: string, on?: () => void) {
+  const action = useRef(on);
+  useLayoutEffect(() => {
+    action.current = on;
+  });
+  const enabled = Boolean(on);
+  return useCallback(
+    (view: ViewRef | null) => {
+      if (
+        view &&
+        (label || id) &&
+        typeof libraryStore.describeControl === "function"
+      ) {
+        libraryStore.describeControl(view, label, id, enabled, () =>
+          action.current?.(),
+        );
+      }
+    },
+    [label, id, enabled],
+  );
+}
+
 export function Tap({
-  pressedOpacity = 0.65,
   on,
+  onLongPress,
+  feedback,
+  label = "",
+  testID = "",
+  disabled,
+  layout,
+  style,
   children,
-  ...props
-}: Omit<ComponentProps<typeof Pressable>, "onPress"> & {
-  pressedOpacity?: number;
-  on: () => void;
+}: {
+  on?: () => void;
+  onLongPress?: () => void;
+  feedback?: "row" | "tile" | "pill";
+  label?: string;
+  testID?: string;
+  disabled?: boolean;
+  layout?: LayoutProps;
+  style?: StyleProps;
+  children?: ReactNode;
 }) {
+  const reduced = useContext(ReducedMotion);
+  const onRef = useRef(on);
+  const longPressRef = useRef(onLongPress);
+  useLayoutEffect(() => {
+    onRef.current = on;
+    longPressRef.current = onLongPress;
+  });
+
+  const interactive = !disabled && Boolean(on);
+  const hasLongPress = !disabled && Boolean(onLongPress);
+  const control = useControl(label, testID, disabled ? undefined : on);
+  const gestures = useMemo(() => {
+    type AnimatableView = Pick<
+      ViewRef,
+      "setScale" | "cornerRadius" | "animateSpring"
+    >;
+    const animateTap = (view: AnimatableView) => {
+      if (reduced || !feedback) {
+        return;
+      }
+      if (feedback === "tile") {
+        view.setScale(0.94, 0.94, 1);
+        view.cornerRadius = 14;
+        view
+          .animateSpring(0.34, 0.62, () => {
+            view.setScale(1, 1, 1);
+            view.cornerRadius = 22;
+          })
+          .startAnimation();
+      } else if (feedback === "pill") {
+        view.setScale(0.94, 0.94, 1);
+        view
+          .animateSpring(0.3, 0.66, () => {
+            view.setScale(1, 1, 1);
+          })
+          .startAnimation();
+      } else {
+        view.setScale(0.975, 0.975, 1);
+        view
+          .animateSpring(0.28, 0.7, () => {
+            view.setScale(1, 1, 1);
+          })
+          .startAnimation();
+      }
+    };
+    const animateLongPress = (view: AnimatableView) => {
+      if (reduced) {
+        return;
+      }
+      view.setScale(0.96, 0.96, 1);
+      view
+        .animateSpring(0.32, 0.62, () => {
+          view.setScale(1, 1, 1);
+        })
+        .startAnimation();
+    };
+    if (interactive && hasLongPress) {
+      const tap = new TapGestureRecognizer();
+      tap.onTap = (_recognizer, view) => {
+        animateTap(view);
+        onRef.current?.();
+      };
+      const longPress = new LongPressGestureRecognizer();
+      longPress.onLongPress = (recognizer, view) => {
+        if (recognizer.state === GestureRecognizerState.Began) {
+          animateLongPress(view);
+          longPressRef.current?.();
+        }
+      };
+      return [tap, longPress];
+    }
+    if (interactive) {
+      const tap = new TapGestureRecognizer();
+      tap.onTap = (_recognizer, view) => {
+        animateTap(view);
+        onRef.current?.();
+      };
+      return [tap];
+    }
+    if (hasLongPress) {
+      const longPress = new LongPressGestureRecognizer();
+      longPress.onLongPress = (recognizer, view) => {
+        if (recognizer.state === GestureRecognizerState.Began) {
+          animateLongPress(view);
+          longPressRef.current?.();
+        }
+      };
+      return [longPress];
+    }
+    return [];
+  }, [interactive, hasLongPress, feedback, reduced]);
+
   return (
-    <Pressable
-      {...props}
-      style={(state) => [
-        typeof props.style === "function" ? props.style(state) : props.style,
-        state.pressed && { opacity: pressedOpacity },
-      ]}
-      onPress={on}
-      accessibilityRole={props.accessibilityRole ?? "button"}
+    <View
+      ref={control}
+      layout={layout}
+      style={style}
+      gestureRecognizers={gestures}
     >
       {children}
-    </Pressable>
+    </View>
+  );
+}
+
+export function Spinner({
+  color,
+  size = "small",
+  layout,
+}: {
+  color?: string;
+  size?: "small" | "large";
+  layout?: LayoutProps;
+}) {
+  const c = useColors();
+  const dimension = size === "large" ? 36 : 20;
+  const reduced = useContext(ReducedMotion);
+  return (
+    <View layout={{ alignItems: "center", justifyContent: "center", ...layout }}>
+      <MaterialControl
+        layout={{ width: dimension, height: dimension }}
+        model={{ kind: "progress", color: color ?? c.blue, reduced }}
+        onAction={() => {}}
+      />
+    </View>
   );
 }
 
@@ -116,13 +307,15 @@ export function Avatar({
   const fg = color ?? c.blue;
   return (
     <View
-      style={{
+      layout={{
         width: size,
         height: size,
-        borderRadius: radius,
-        backgroundColor: background ?? c.selected,
         alignItems: "center",
         justifyContent: "center",
+      }}
+      style={{
+        cornerRadius: radius,
+        background: background ?? c.selected,
       }}
     >
       {icon ? (
@@ -142,11 +335,13 @@ export function ListGroup({ children }: { children: ReactNode }) {
   return (
     <Grouped.Provider value>
       <View
-        style={{
+        layout={{
           overflow: "hidden",
           marginVertical: 2,
-          borderRadius: space.corner,
           gap: space.seam,
+        }}
+        style={{
+          cornerRadius: space.corner,
         }}
       >
         {children}
@@ -157,39 +352,53 @@ export function ListGroup({ children }: { children: ReactNode }) {
 
 type ButtonProps = {
   label: string;
+  testID?: string;
   icon?: IconName;
   variant?: "primary" | "secondary" | "danger" | "ghost";
   on: () => void;
-  testID?: string;
   segment?: "start" | "end";
   iconOnly?: boolean;
-  expanded?: boolean;
 };
 
 export function Button({
   label,
+  testID = "",
   icon,
   variant = "primary",
   on,
-  testID,
   segment,
   iconOnly,
-  expanded,
 }: ButtonProps) {
+  const control = useControl(label, testID, on);
   const c = useColors();
-  const scale = useAnimatedValue(1);
-  function animate(pressed: boolean) {
-    Animated.timing(scale, {
-      toValue: pressed ? (iconOnly ? 0.92 : 0.97) : 1,
-      duration: pressed ? 80 : 150,
-      useNativeDriver: true,
-    }).start();
-  }
-  const backgroundColor = {
+  const reduced = useContext(ReducedMotion);
+  const onRef = useRef(on);
+  useLayoutEffect(() => {
+    onRef.current = on;
+  });
+
+  const gestures = useMemo(() => {
+    const tap = new TapGestureRecognizer();
+    tap.onTap = (_recognizer, view) => {
+      if (!reduced) {
+        const scale = iconOnly ? 0.92 : 0.97;
+        view.setScale(scale, scale, 1);
+        view
+          .animateSpring(0.22, 0.78, () => {
+            view.setScale(1, 1, 1);
+          })
+          .startAnimation();
+      }
+      onRef.current();
+    };
+    return [tap];
+  }, [iconOnly, reduced]);
+
+  const background = {
     primary: c.fill,
     secondary: c.surface,
     danger: c.danger,
-    ghost: "transparent",
+    ghost: undefined,
   }[variant];
   const color =
     variant === "ghost"
@@ -197,51 +406,33 @@ export function Button({
       : variant === "secondary"
         ? c.ink
         : c.onFill;
+
   return (
-    <Tap
-      testID={testID}
-      hitSlop={segment === "end" ? { right: 8 } : undefined}
-      on={on}
-      accessibilityLabel={label}
-      accessibilityState={expanded === undefined ? undefined : { expanded }}
-      onPressIn={() => animate(true)}
-      onPressOut={() => animate(false)}
+    <View
+      ref={control}
+      gestureRecognizers={gestures}
+      layout={{
+        ...row,
+        justifyContent: "center",
+        gap: 8,
+        minHeight: segment || iconOnly ? 48 : 52,
+        width: iconOnly ? (segment ? 40 : 48) : undefined,
+        paddingHorizontal: iconOnly ? 0 : segment ? 16 : 12,
+        paddingVertical: iconOnly ? 0 : segment ? 8 : 12,
+        ...(segment === "end" ? { paddingRight: 4 } : undefined),
+      }}
+      style={{
+        cornerRadius: segment || iconOnly ? 24 : space.corner,
+        background,
+      }}
     >
-      <Animated.View
-        style={{
-          ...row,
-          justifyContent: "center",
-          gap: 8,
-          minHeight: segment || iconOnly ? 48 : 52,
-          width: iconOnly ? (segment ? 40 : 48) : undefined,
-          paddingHorizontal: iconOnly ? 0 : segment ? 16 : 12,
-          paddingVertical: iconOnly ? 0 : segment ? 8 : 12,
-          borderRadius: segment || iconOnly ? 24 : space.corner,
-          ...(segment === "start" && {
-            borderTopEndRadius: 10,
-            borderBottomEndRadius: 10,
-          }),
-          ...(segment === "end" && {
-            paddingEnd: 4,
-            borderTopStartRadius: 10,
-            borderBottomStartRadius: 10,
-          }),
-          backgroundColor,
-          transform: [{ scale }],
-        }}
-      >
-        {icon && <Glyph name={icon} size={20} color={color} />}
-        {!iconOnly && (
-          <Label
-            font="item"
-            color={color}
-            style={{ textAlign: "center", includeFontPadding: false }}
-          >
-            {label}
-          </Label>
-        )}
-      </Animated.View>
-    </Tap>
+      {icon && <Glyph name={icon} size={20} color={color} />}
+      {!iconOnly && (
+        <Label font="item" color={color} align="center">
+          {label}
+        </Label>
+      )}
+    </View>
   );
 }
 
@@ -257,22 +448,26 @@ function ToggleSwitch({ value }: { value: boolean }) {
   const { dark, colors: c } = useTheme();
   return (
     <View
-      style={{
+      layout={{
         width: 40,
         height: 22,
-        borderRadius: 11,
         padding: 2,
-        backgroundColor: value ? c.fill : dark ? c.line : "#D5D8E1",
         justifyContent: "center",
         alignItems: value ? "flex-end" : "flex-start",
       }}
+      style={{
+        cornerRadius: 11,
+        background: value ? c.fill : dark ? c.line : "#D5D8E1",
+      }}
     >
       <View
-        style={{
+        layout={{
           width: 18,
           height: 18,
-          borderRadius: 9,
-          backgroundColor: c.onFill,
+        }}
+        style={{
+          cornerRadius: 9,
+          background: c.onFill,
         }}
       />
     </View>
@@ -288,8 +483,8 @@ function resolveRowAppearance(
   return {
     minHeight: 52,
     justifyContent: "flex-start" as const,
-    backgroundColor: selected ? c.selected : c.surface,
-    borderRadius: grouped ? space.inner : space.corner,
+    background: selected ? c.selected : c.surface,
+    cornerRadius: grouped ? space.inner : space.corner,
     font: "item" as const,
     grow: true,
     labelColor:
@@ -304,21 +499,21 @@ function resolveRowAppearance(
 export function ListRow({
   icon,
   label,
+  testID,
   on,
   variant = "row",
   selected = false,
   chevron = false,
   checked,
-  testID,
 }: {
   icon?: IconName;
   label: string;
+  testID?: string;
   on: () => void;
   variant?: ListRowVariant;
   selected?: boolean;
   chevron?: boolean;
   checked?: boolean;
-  testID?: string;
 }) {
   const c = useColors();
   const grouped = useContext(Grouped);
@@ -326,21 +521,20 @@ export function ListRow({
   const isSwitch = checked !== undefined;
   return (
     <Tap
-      testID={testID}
       on={on}
-      accessibilityRole={isSwitch ? "switch" : "button"}
-      accessibilityState={
-        isSwitch ? { checked } : selected ? { selected: true } : undefined
-      }
-      style={{
+      label={label}
+      testID={testID}
+      layout={{
         ...row,
         minHeight: appearance.minHeight,
         justifyContent: appearance.justifyContent,
         paddingHorizontal: 16,
         paddingVertical: 10,
         marginVertical: grouped ? 0 : 6,
-        backgroundColor: appearance.backgroundColor,
-        borderRadius: appearance.borderRadius,
+      }}
+      style={{
+        background: appearance.background,
+        cornerRadius: appearance.cornerRadius,
       }}
     >
       {icon && <Glyph name={icon} color={appearance.labelColor} />}
@@ -348,7 +542,7 @@ export function ListRow({
         font={appearance.font}
         grow={appearance.grow}
         color={appearance.labelColor}
-        style={variant === "accent" ? { fontWeight: "600" } : undefined}
+        weight={variant === "accent" ? "semibold" : undefined}
       >
         {label}
       </Label>

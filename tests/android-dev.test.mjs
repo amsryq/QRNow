@@ -1,80 +1,37 @@
 import { expect, test } from "bun:test";
-import {
-  classifyChangedFiles,
-  formatDoctorBuildLine,
-} from "../scripts/android-dev.mjs";
+import { delimiter, join } from "node:path";
+import { gradleEnv, selectAbi } from "../scripts/android-dev.mjs";
 
-test("classifyChangedFiles separates clean, non-app, js, android, and native changes", () => {
-  expect(classifyChangedFiles([])).toEqual({ kind: "clean", label: "clean" });
-  expect(
-    classifyChangedFiles([".agents/skills/qrnow-testing/SKILL.md", "docs/android-testing.md"]),
-  ).toEqual({
-    kind: "non-app",
-    label: "non-app (no APK rebuild needed)",
-  });
-  expect(classifyChangedFiles(["src/ui/primitives/InfoDialog.tsx"])).toEqual({
-    kind: "js",
-    label: "js-only (Metro Fast Refresh; no APK rebuild needed)",
-  });
-  expect(
-    classifyChangedFiles(["android/app/src/main/java/dev/amsryq/qrnow/MainActivity.kt"]),
-  ).toEqual({
-    kind: "android",
-    label: "kotlin/android",
-  });
-  expect(classifyChangedFiles(["android/app/build.gradle.kts"])).toEqual({
-    kind: "native",
-    label: "native-deps/codegen (needs full build)",
-  });
-  expect(classifyChangedFiles(["src/platform/NativeQRTools.ts"])).toEqual({
-    kind: "native",
-    label: "native-deps/codegen (needs full build)",
-  });
+test("selects the first supported NitroUI ABI reported by Android", () => {
+  expect(selectAbi("x86_64,x86,arm64-v8a")).toBe("x86_64");
+  expect(selectAbi("arm64-v8a,armeabi-v7a")).toBe("arm64-v8a");
+  expect(() => selectAbi("x86,armeabi-v7a")).toThrow();
 });
 
-test("formatDoctorBuildLine clarifies when no APK rebuild is needed", () => {
-  expect(
-    formatDoctorBuildLine({
-      abi: "x86_64",
-      skipNative: false,
-      changeKind: "js",
-      metroRunning: true,
-    }),
-  ).toBe(
-    "abi=x86_64, next=none (Metro Fast Refresh; if rebuilt: full-native (CMake runs))",
+test("auto-detects ccache or sccache without overriding explicit launcher env vars", () => {
+  const dir = "/tools";
+  const pathEnv = { PATH: [dir, "/other"].join(delimiter) };
+
+  const withCcache = gradleEnv(
+    pathEnv,
+    "linux",
+    (p) => p === join(dir, "ccache"),
   );
-  expect(
-    formatDoctorBuildLine({
-      abi: "x86_64",
-      skipNative: true,
-      changeKind: "js",
-      metroRunning: false,
-    }),
-  ).toBe(
-    "abi=x86_64, next=none (start Metro; if rebuilt: fast-kotlin (CMake skipped))",
+  expect(withCcache.CMAKE_C_COMPILER_LAUNCHER).toBe("ccache");
+  expect(withCcache.CMAKE_CXX_COMPILER_LAUNCHER).toBe("ccache");
+  expect(withCcache.CCACHE_COMPILERCHECK).toBe("content");
+
+  const withSccache = gradleEnv(
+    pathEnv,
+    "linux",
+    (p) => p === join(dir, "sccache"),
   );
+  expect(withSccache.CMAKE_C_COMPILER_LAUNCHER).toBe("sccache");
+  expect(withSccache.CMAKE_CXX_COMPILER_LAUNCHER).toBe("sccache");
+  expect(withSccache.CCACHE_COMPILERCHECK).toBeUndefined();
+
+  const explicit = { ...pathEnv, CMAKE_CXX_COMPILER_LAUNCHER: "" };
   expect(
-    formatDoctorBuildLine({
-      abi: "x86_64",
-      skipNative: false,
-      changeKind: "clean",
-      metroRunning: true,
-    }),
-  ).toBe("abi=x86_64, next=none (if rebuilt: full-native (CMake runs))");
-  expect(
-    formatDoctorBuildLine({
-      abi: "x86_64",
-      skipNative: true,
-      changeKind: "android",
-      metroRunning: true,
-    }),
-  ).toBe("abi=x86_64, next=fast-kotlin (CMake skipped)");
-  expect(
-    formatDoctorBuildLine({
-      abi: "arm64-v8a",
-      skipNative: false,
-      changeKind: "native",
-      metroRunning: true,
-    }),
-  ).toBe("abi=arm64-v8a, next=full-native (CMake runs)");
+    gradleEnv(explicit, "linux", (p) => p === join(dir, "ccache")),
+  ).toBe(explicit);
 });

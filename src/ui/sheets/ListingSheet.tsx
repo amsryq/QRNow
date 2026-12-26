@@ -1,13 +1,11 @@
-import { ActivityIndicator, AppState, Image, View } from "react-native";
 import { useEffect, useState } from "react";
+import { Application, Image, View } from "nitro-ui-renderer";
+import { useApp } from "../../app/AppProvider";
 import { useRenderedQr } from "../../app/useRenderedQr";
 import { findProviderById } from "../../domain/banks";
-import { ProviderWordmark } from "../primitives/ProviderBadge";
-import { Preview } from "./Preview";
-import { QrCodeShell, QrInfoDetails } from "./QrSummary";
-import { useApp } from "../../app/AppProvider";
 import { donationQr, isListingBookmarked } from "../../domain/library";
 import type { DirectoryListing } from "../../domain/model";
+import { useUriBitmap } from "../../host/assets";
 import { useMessages } from "../../theme/Localization";
 import {
   Button,
@@ -15,8 +13,12 @@ import {
   Label,
   ListGroup,
   ListRow,
+  Spinner,
   row,
 } from "../primitives/kit";
+import { ProviderWordmark } from "../primitives/ProviderBadge";
+import { Preview } from "./Preview";
+import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
 export function ListingSheet({
   listing,
@@ -39,11 +41,11 @@ export function ListingSheet({
     | "limited"
   >();
 
-  const [activeApp, setActiveApp] = useState(true);
+  const [activeApp, setActiveApp] = useState(Application.state === "active");
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      setActiveApp(state === "active");
-      if (state !== "active") {
+    const subscription = Application.addOnStateChangedListener((appState) => {
+      setActiveApp(appState === "active");
+      if (appState !== "active") {
         setResult(undefined);
       }
     });
@@ -211,8 +213,8 @@ export function ListingPreview({
     sheets: { back },
   } = useApp();
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") {
+    const subscription = Application.addOnStateChangedListener((appState) => {
+      if (appState !== "active") {
         back();
       }
     });
@@ -227,10 +229,9 @@ export function ListingPreview({
     return (
       <>
         <QrInfoDetails code={code} />
-        <Label
-          muted
-          font="meta"
-        >{`sedekah.je · ${messages.sheets.entry.fetched} ${fetched}`}</Label>
+        <Label muted font="meta">
+          {`sedekah.je · ${messages.sheets.entry.fetched} ${fetched}`}
+        </Label>
       </>
     );
   }
@@ -253,7 +254,7 @@ export function ListingPreview({
 function RecipientNotice() {
   const copy = useMessages().sheets.entry;
   return (
-    <View style={{ ...row, gap: 8 }}>
+    <View layout={{ ...row, gap: 8 }}>
       <Glyph name="Info" size={16} />
       <Label muted grow font="meta">
         {copy.confirmRecipient}
@@ -277,6 +278,7 @@ function ScanOnlyCard({
     renderQr: engine.renderDonationQr,
     onRenderError: () => setFailed(true),
   });
+  const bitmap = useUriBitmap(image?.uri, () => setFailed(true));
   const wallet = code.verdict === "scan" ? code.wallet : undefined;
   const provider = findProviderById(wallet);
   const [installed, setInstalled] = useState(false);
@@ -302,20 +304,22 @@ function ScanOnlyCard({
         <Label muted>{copy.sourceOnly}</Label>
       ) : (
         <View
+          layout={{ padding: provider ? 9 : 0 }}
           style={{
-            backgroundColor: provider?.brandColor ?? "#fff",
-            borderRadius: 20,
-            padding: provider ? 9 : 0,
+            background: provider?.brandColor ?? "#FFFFFF",
+            cornerRadius: 20,
           }}
         >
           <View
-            style={{
-              backgroundColor: "#fff",
-              borderRadius: provider ? 13 : 20,
+            layout={{
               paddingHorizontal: 12,
               paddingTop: 16,
               paddingBottom: 8,
               alignItems: "center",
+            }}
+            style={{
+              background: "#FFFFFF",
+              cornerRadius: provider ? 13 : 20,
             }}
           >
             {provider ? (
@@ -330,16 +334,14 @@ function ScanOnlyCard({
                 {title}
               </Label>
             )}
-            {image ? (
+            {bitmap ? (
               <Image
-                source={{ uri: image.uri }}
-                accessibilityLabel={title}
-                style={{ width: "100%", maxWidth: 280, aspectRatio: 1 }}
+                image={bitmap}
                 resizeMode="contain"
-                onError={() => setFailed(true)}
+                layout={{ width: "100%", maxWidth: 280, aspectRatio: 1 }}
               />
             ) : (
-              <ActivityIndicator style={{ height: 240 }} />
+              <Spinner layout={{ height: 240 }} />
             )}
             {code.verdict !== "scan" && (
               <Label font="item" color="#14213D">
@@ -350,13 +352,10 @@ function ScanOnlyCard({
           {provider && (
             <Label
               font="item"
-              color="#fff"
-              style={{
-                textAlign: "center",
-                paddingTop: 10,
-                paddingBottom: 3,
-                fontWeight: "700",
-              }}
+              color="#FFFFFF"
+              weight="bold"
+              align="center"
+              layout={{ paddingTop: 10, paddingBottom: 3 }}
             >
               {copy.scanWallet(title)}
             </Label>

@@ -1,33 +1,42 @@
 import { createContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { AccessibilityInfo } from "react-native";
+import { Application } from "nitro-ui-renderer";
+import { libraryStore } from "../../host/store";
+
+function readReducedMotion(): boolean {
+  try {
+    return typeof libraryStore.reducedMotion === "function"
+      ? libraryStore.reducedMotion()
+      : true;
+  } catch {
+    return true;
+  }
+}
 
 export const ReducedMotion = createContext(true);
 
-export function MotionPreference({ children }: { readonly children: ReactNode }) {
-  const [reduced, setReduced] = useState(true);
+export function MotionPreference({
+  children,
+  reduced: override,
+}: {
+  readonly children: ReactNode;
+  readonly reduced?: boolean;
+}) {
+  const [systemReduced, setSystemReduced] = useState(readReducedMotion);
+
   useEffect(() => {
-    let pending = true;
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      (enabled) => {
-        pending = false;
-        setReduced(enabled);
-      },
-    );
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (pending) {
-          setReduced(enabled);
-        }
-      })
-      .catch(() => {
-        // Keep motion disabled if the platform preference is unavailable.
-      });
-    return () => {
-      pending = false;
-      subscription.remove();
-    };
-  }, []);
-  return <ReducedMotion value={reduced}>{children}</ReducedMotion>;
+    if (override !== undefined) {
+      return;
+    }
+    const subscription = Application.addOnStateChangedListener((state) => {
+      if (state === "active") {
+        setSystemReduced(readReducedMotion());
+      }
+    });
+    return () => subscription.remove();
+  }, [override]);
+
+  return (
+    <ReducedMotion value={override ?? systemReduced}>{children}</ReducedMotion>
+  );
 }

@@ -14,32 +14,9 @@ Consult when saving ad-hoc full-res PNG artifacts, resetting or seeding a dispos
   ```
   Wait for modal/sheet transitions to settle (~600ms or an expected `ui_find_element` match) before capturing.
 
-## 2. Reset & seed a synthetic test library (disposable emulator only)
+## 2. Use a synthetic library on a disposable emulator
 
-QRNow encrypts its SQLCipher database with an Android Keystore-wrapped key, so seeding goes through photo import rather than pushing a database file. Never clear data on WSA or personal devices.
-
-### Reset app state (disposable emulator only)
-
-```powershell
-adb -s <serial> shell pm clear dev.amsryq.qrnow
-# Optional (API 33+): pre-grant photo access to skip the runtime permission prompt during seeding
-adb -s <serial> shell pm grant dev.amsryq.qrnow android.permission.READ_MEDIA_IMAGES
-```
-
-### Seed synthetic QRs (including a multi-QR payee for Maestro)
-
-Maestro's `payees`, `qr-details`, and `sharing` flows expect an English library containing a `multi-qr-payee` row (one payee with 2+ reusable QRs).
-
-1. Render 2+ eligible static payloads from [tests/fixtures/qr-cases.json](../../../../tests/fixtures/qr-cases.json) — for example `personal` and `merchant-reference` (both have `qrName: "TEST ONLY"` and no fixed amount; optionally add `merchant-embedded-crc-marker` for a second payee) — into PNG files locally under `build/seed-qrs/`.
-2. Push the PNGs to the emulator and register them with MediaStore (run from PowerShell or prefix `MSYS_NO_PATHCONV=1` in Git Bash/MSYS so `/sdcard/...` is not rewritten):
-   ```powershell
-   adb -s <serial> shell mkdir -p /sdcard/Pictures/QRNow-Test
-   adb -s <serial> push build/seed-qrs/. /sdcard/Pictures/QRNow-Test/
-   adb -s <serial> shell content call --uri content://media/ --method scan_file --arg /sdcard/Pictures/QRNow-Test
-   ```
-   (On older API < 30 emulators where `content call` is unsupported, broadcast `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/QRNow-Test/<file>.png` per file.)
-3. In QRNow, import each synthetic PNG via **Add QR -> Choose photo -> Save to library**.
-4. Saving two scans creates two separate `TEST ONLY` payees by default. To create a `multi-qr-payee` row, open the second saved QR -> **Edit details**, select the first `TEST ONLY` payee from the payee name suggestions, and tap **Save changes**.
+Run `bun run test:maestro --device <serial> --deploy --capture` for a fresh fixture journey. The debug fixture uses `dev.amsryq.qrnow.maestro` and seeds the multi-QR payee from [MaestroApp](../../../../tests/MaestroApp.tsx). Keep the regular app and its encrypted library intact.
 
 ## 3. Animation timing & easing verification (motion clips + frame sampling)
 

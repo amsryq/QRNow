@@ -1,72 +1,110 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { TextInput, View } from "react-native";
+import { TextInput, View } from "nitro-ui-renderer";
+import type { StyleProps, TextInputRef } from "nitro-ui-renderer";
+import { libraryStore } from "../../host/store";
 import { radii } from "../../theme/tokens";
 import { row, useColors } from "./kit";
+import type { LayoutProps } from "./kit";
 
 const fieldHeight = 50;
 
 export function TextField({
   value: controlled,
   onSubmit,
+  accessibilityLabel,
   onFocus,
   onBlur,
-  accessibilityLabel,
   placeholder,
   onChangeText,
   leading,
   trailing,
   marginBottom,
+  layout,
   style,
 }: {
   value?: string;
   onSubmit?: () => void;
+  accessibilityLabel?: string;
   onFocus?: () => void;
   onBlur?: () => void;
-  accessibilityLabel?: string;
   placeholder?: string;
   onChangeText: (text: string) => void;
   leading?: ReactNode;
   trailing?: ReactNode;
   marginBottom?: number;
-  style?: object;
+  layout?: LayoutProps;
+  style?: StyleProps;
 }) {
   const c = useColors();
-  const [value, setValue] = useState("");
+  const inputRef = useRef<TextInputRef>(null);
+  const lastValueRef = useRef(controlled ?? "");
+  const callbacksRef = useRef({ onFocus, onBlur, onSubmit });
+  const search = !!onSubmit;
+
+  useLayoutEffect(() => {
+    callbacksRef.current = { onFocus, onBlur, onSubmit };
+  });
+
+  useLayoutEffect(() => {
+    const editor = inputRef.current;
+    if (editor) {
+      libraryStore.configureInput(
+        editor,
+        c.ink,
+        c.secondary,
+        accessibilityLabel ?? "",
+        search,
+        () => callbacksRef.current.onSubmit?.(),
+        (focused) => {
+          const handlers = callbacksRef.current;
+          if (focused) {
+            handlers.onFocus?.();
+          } else {
+            handlers.onBlur?.();
+          }
+        },
+      );
+    }
+  }, [c.ink, c.secondary, accessibilityLabel, search]);
+
+  useLayoutEffect(() => {
+    if (controlled !== undefined && controlled !== lastValueRef.current) {
+      inputRef.current?.setText(controlled);
+      lastValueRef.current = controlled;
+    }
+  }, [controlled]);
+
   return (
     <View
-      style={[
-        {
-          backgroundColor: c.mist,
-          borderRadius: radii.field,
-          ...row,
-          height: fieldHeight,
-          paddingLeft: leading ? 14 : 12,
-          paddingRight: trailing ? 0 : 12,
-          marginBottom,
-        },
-        style,
-      ]}
+      layout={{
+        ...row,
+        height: fieldHeight,
+        paddingLeft: leading ? 14 : 12,
+        paddingRight: trailing ? 0 : 12,
+        marginBottom,
+        ...layout,
+      }}
+      style={{
+        background: c.mist,
+        cornerRadius: radii.field,
+        ...style,
+      }}
     >
       {leading}
       <TextInput
-        style={{
+        ref={inputRef}
+        defaultValue={controlled ?? ""}
+        placeholder={placeholder}
+        layout={{
           flex: 1,
           height: fieldHeight,
+          marginHorizontal: 4,
           paddingVertical: 0,
-          color: c.ink,
         }}
-        value={controlled ?? value}
-        returnKeyType={onSubmit ? "search" : undefined}
-        onSubmitEditing={onSubmit}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        accessibilityLabel={accessibilityLabel}
-        placeholder={placeholder}
-        placeholderTextColor={c.secondary}
-        onChangeText={(proposed) => {
-          setValue(proposed);
-          onChangeText(proposed);
+        onTextChanged={(change) => {
+          lastValueRef.current = change.text;
+          onChangeText(change.text);
         }}
       />
       {trailing}

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { useMessages } from "../../theme/Localization";
+import { View } from "nitro-ui-renderer";
 import { Dialog } from "./Dialog";
 import { Label, Tap, useColors } from "./kit";
 
@@ -20,15 +19,12 @@ export function InfoDialog({
 }) {
   const [open, setOpen] = useState(false);
   const c = useColors();
-  const { entry } = useMessages().sheets;
   return (
     <>
       <Tap
+        label={title}
         on={() => setOpen(true)}
-        accessibilityHint={entry.dialogHint}
-        accessibilityLabel={title}
-        accessibilityState={{ expanded: open }}
-        style={{ flexShrink: 1, minHeight: 48, justifyContent: "center" }}
+        layout={{ flexShrink: 1, minHeight: 48, justifyContent: "center" }}
       >
         {children}
       </Tap>
@@ -38,20 +34,16 @@ export function InfoDialog({
           tone={warning ? "warning" : "info"}
           onDismiss={() => setOpen(false)}
         >
-          <View style={{ gap: 10 }}>
+          <View layout={{ gap: 10 }}>
             {details.map((detail) => (
-              <View key={detail} style={styles.reason}>
+              <View key={detail} layout={{ flexDirection: "row", gap: 10 }}>
                 {details.length > 1 && (
-                  <View style={[styles.dot, { backgroundColor: c.warnIcon }]} />
+                  <View
+                    layout={{ width: 5, height: 5, marginTop: 8 }}
+                    style={{ cornerRadius: 3, background: c.warnIcon }}
+                  />
                 )}
-                <Label
-                  font={warning ? "copy" : "name"}
-                  style={
-                    warning ? undefined : { fontVariant: ["tabular-nums"] }
-                  }
-                >
-                  {detail}
-                </Label>
+                <Label font={warning ? "copy" : "name"}>{detail}</Label>
               </View>
             ))}
           </View>
@@ -61,7 +53,3 @@ export function InfoDialog({
     </>
   );
 }
-const styles = StyleSheet.create({
-  reason: { flexDirection: "row", gap: 10 },
-  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 8 },
-});

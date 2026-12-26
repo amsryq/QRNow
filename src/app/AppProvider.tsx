@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useSyncExternalStore,
 } from "react";
@@ -52,7 +53,7 @@ export function AppProvider({
     }
   }, [engine, selection]);
 
-  useEffect(
+  useLayoutEffect(
     () =>
       engine.subscribeEvents((event: EngineEvent) => {
         switch (event.type) {
@@ -76,7 +77,7 @@ export function AppProvider({
     [engine, messages, tell, openSheet, resumeStashes, remapPayee, onItemAdded],
   );
 
-  useEffect(() => engine.start(), [engine]);
+  useLayoutEffect(() => engine.start(), [engine]);
 
   const state = useSyncExternalStore(
     engine.subscribe,

@@ -97,7 +97,8 @@ export function QrSheet({
       <Label
         muted
         font="meta"
-        style={{ fontWeight: "700", marginTop: 4, marginLeft: 4 }}
+        weight="bold"
+        layout={{ marginTop: 4, marginLeft: 4 }}
       >
         {messages.sheets.entry.manageHeading}
       </Label>

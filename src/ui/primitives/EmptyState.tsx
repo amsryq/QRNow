@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { View } from "nitro-ui-renderer";
 import { Avatar, Button, Label } from "./kit";
 import type { IconName } from "./kit";
 
@@ -15,13 +15,13 @@ export type EmptyStateProps = {
 
 export function EmptyState({ icon, title, message, action }: EmptyStateProps) {
   return (
-    <View style={{ alignItems: "center", paddingVertical: 24, gap: 16 }}>
+    <View layout={{ alignItems: "center", paddingVertical: 24, gap: 16 }}>
       <Avatar icon={icon} size={72} radius={24} iconSize={34} />
-      <View style={{ gap: 4, maxWidth: 280 }}>
-        <Label font="heading" style={{ textAlign: "center" }}>
+      <View layout={{ gap: 4, maxWidth: 280 }}>
+        <Label font="heading" align="center">
           {title}
         </Label>
-        <Label muted style={{ textAlign: "center" }}>
+        <Label muted align="center">
           {message}
         </Label>
       </View>

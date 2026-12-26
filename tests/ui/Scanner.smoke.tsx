@@ -1,92 +1,92 @@
-import { act, fireEvent, renderAsync } from "@testing-library/react-native";
-import type { View } from "react-native";
-import { AppState } from "react-native";
+import { act } from "react-test-renderer";
+import type { ReactTestInstance } from "react-test-renderer";
+import type { ScannerSheet as ScannerSheetType } from "../../src/ui/sheets/ScannerSheet";
 import cases from "../fixtures/qr-cases.json";
-import { ScannerSheet } from "../../src/ui/sheets/ScannerSheet";
-
-let mockStartupFailure = false;
+import { findButton, press, renderScreen } from "./helpers";
+import type { RenderedScreen } from "./helpers";
+import { setMockApplicationState } from "./renderer";
+import { mockLibraryStore } from "./store";
 
 const mockScan = jest.fn(async () => ({ kind: "scan", scanId: 7 }));
 const mockOpen = jest.fn();
-let mockRead: (codes: Array<{ rawValue: string }>) => void;
+
 jest.mock("../../src/app/AppProvider", () => ({
   useApp: () => ({
     engine: { scan: mockScan },
     sheets: { openSheet: mockOpen },
   }),
 }));
-jest.mock("react-native-vision-camera", () => ({
-  Camera: () => {
-    const { View: CameraView } = jest.requireActual<{ View: typeof View }>(
-      "react-native",
-    );
-    return <CameraView testID="camera" />;
-  },
-  useCameraDevice: () => ({}),
-  useCameraPermission: () => ({ hasPermission: true }),
-}));
-jest.mock("react-native-vision-camera-barcode-scanner", () => ({
-  useBarcodeScannerOutput: ({
-    onBarcodeScanned,
-  }: {
-    onBarcodeScanned: typeof mockRead;
-  }) => {
-    if (mockStartupFailure) {
-      throw new Error("Scanner initialization failed");
-    }
-    mockRead = onBarcodeScanned;
-    return {};
-  },
-}));
 
 jest.mock("../../src/theme/Localization", () => ({
   useMessages: () => ({ t: (value: string) => value }),
 }));
 
-test("recovers from a native scanner creation error on retry", async () => {
-  const previous = AppState.currentState;
-  AppState.currentState = "active";
-  mockStartupFailure = true;
-  const log = jest.spyOn(console, "error").mockImplementation(() => {});
-  let screen!: Awaited<ReturnType<typeof renderAsync>>;
-  try {
-    screen = await renderAsync(<ScannerSheet />);
-    const retry = screen.getByText("Camera unavailable. Try again");
-    mockStartupFailure = false;
+// esbuild does not hoist jest.mock above static imports.
+const { ScannerSheet } = jest.requireActual<{
+  ScannerSheet: typeof ScannerSheetType;
+}>("../../src/ui/sheets/ScannerSheet");
 
-    fireEvent.press(retry);
-    expect(screen.getByTestId("camera")).toBeOnTheScreen();
+function findCameras(root: ReactTestInstance) {
+  return root.findAll((node) => (node.type as unknown) === "CameraScanner");
+}
+
+function isBarcodeHandler(value: unknown): value is (raw: string) => void {
+  return typeof value === "function";
+}
+
+beforeEach(() => {
+  mockScan.mockClear();
+  mockOpen.mockClear();
+});
+
+test("recovers from a camera permission error on retry", async () => {
+  setMockApplicationState("active");
+  mockLibraryStore.hasPermission.mockRejectedValueOnce(
+    new Error("Scanner initialization failed"),
+  );
+  let screen!: RenderedScreen;
+  try {
+    screen = await renderScreen(<ScannerSheet />);
+    const retry = findButton(screen.root, "Camera unavailable. Try again");
+    await press(retry);
+    expect(findCameras(screen.root)).toHaveLength(1);
   } finally {
-    log.mockRestore();
-    mockStartupFailure = false;
-    AppState.currentState = previous;
-    await screen?.unmountAsync();
+    await screen?.unmount();
   }
 });
 
 test("keeps scanning invalid codes, then stops on exactly one valid QR", async () => {
-  const previous = AppState.currentState;
-  AppState.currentState = "active";
-  let screen!: Awaited<ReturnType<typeof renderAsync>>;
+  setMockApplicationState("active");
+  let screen!: RenderedScreen;
   try {
-    screen = await renderAsync(<ScannerSheet />);
-    const random = { rawValue: "https://example.org" };
-    const valid = { rawValue: cases[0].raw };
+    screen = await renderScreen(<ScannerSheet />);
+    const camera = findCameras(screen.root)[0];
+    if (!camera) {
+      throw new Error("Missing CameraScanner");
+    }
+    const onBarcodeScanned: unknown = camera.props.onBarcodeScanned;
+    if (!isBarcodeHandler(onBarcodeScanned)) {
+      throw new Error("Missing CameraScanner onBarcodeScanned handler");
+    }
+    const random = "https://example.org";
+    const valid = cases[0].raw;
+
     await act(async () => {
-      mockRead([random]);
+      onBarcodeScanned(random);
     });
     expect(mockScan).not.toHaveBeenCalled();
-    expect(screen.getByTestId("camera")).toBeOnTheScreen();
+    expect(findCameras(screen.root)).toHaveLength(1);
+
     await act(async () => {
-      mockRead([random, valid]);
-      mockRead([valid]);
+      onBarcodeScanned(random);
+      onBarcodeScanned(valid);
+      onBarcodeScanned(valid);
     });
     expect(mockScan).toHaveBeenCalledTimes(1);
-    expect(mockScan).toHaveBeenCalledWith({ payload: valid.rawValue });
+    expect(mockScan).toHaveBeenCalledWith({ payload: valid });
     expect(mockOpen).toHaveBeenCalledWith({ kind: "scan", scanId: 7 });
-    expect(screen.queryByTestId("camera")).toBeNull();
+    expect(findCameras(screen.root)).toHaveLength(0);
   } finally {
-    await screen.unmountAsync();
-    AppState.currentState = previous;
+    await screen.unmount();
   }
 });

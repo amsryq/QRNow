@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
@@ -7,10 +7,10 @@ import type { Payee, SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import {
   Button,
-  ListRow,
   Glyph,
   Label,
   ListGroup,
+  ListRow,
   Tap,
   useColors,
 } from "../primitives/kit";
@@ -62,7 +62,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
     <>
       {entries.length > 0 ? (
         <>
-          <Label font="meta" muted style={{ fontWeight: "700", marginLeft: 4 }}>
+          <Label font="meta" muted weight="bold" layout={{ marginLeft: 4 }}>
             {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
           </Label>
           <ListGroup>
@@ -72,8 +72,6 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
               const ordinal = (seenPerProvider.get(key) ?? 0) + 1;
               seenPerProvider.set(key, ordinal);
               const totalForProvider = providerCounts.get(key) ?? 1;
-              const providerName =
-                providerInfo?.name ?? messages.library.unknownProvider;
               const duplicateLabel =
                 totalForProvider > 1
                   ? copy.duplicateBankIndex(ordinal)
@@ -86,9 +84,12 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                 <Tap
                   key={entry.id}
                   testID="payee-code"
-                  accessibilityLabel={[providerName, duplicateLabel]
+                  label={[
+                    providerInfo?.name ?? messages.library.unknownProvider,
+                    duplicateLabel,
+                  ]
                     .filter(Boolean)
-                    .join(", ")}
+                    .join(" ")}
                   on={() =>
                     sheets.openSheet({
                       kind: "qr",
@@ -96,16 +97,16 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                       view: "details",
                     })
                   }
-                  style={{
+                  layout={{
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 12,
-                    backgroundColor: c.surface,
                     paddingVertical: 14,
                     paddingHorizontal: 14,
                   }}
+                  style={{ background: c.surface }}
                 >
-                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <View layout={{ flex: 1, minWidth: 0, gap: 4 }}>
                     <ProviderWordmark
                       provider={providerInfo}
                       height={24}
@@ -119,7 +120,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                     )}
                   </View>
                   <View
-                    style={{
+                    layout={{
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 6,
@@ -138,10 +139,10 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
       )}
       <ListGroup>
         <ListRow
-          testID="edit-payee"
           icon="Pencil"
           chevron
           label={copy.edit}
+          testID="edit-payee"
           on={() =>
             sheets.openSheet({
               kind: "payee",
@@ -197,11 +198,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
   return (
     <>
       <Label font="item">{nameLabel}</Label>
-      <TextField
-        accessibilityLabel={nameLabel}
-        value={manualName}
-        onChangeText={setManualName}
-      />
+      <TextField value={manualName} onChangeText={setManualName} />
       <Button
         variant="primary"
         label={messages.sheets.payee.saveName}
@@ -217,7 +214,9 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
       <ListRow
         icon="Contact"
         label={messages.sheets.payee.linkContact}
-        on={() => void linkContact()}
+        on={() => {
+          void linkContact();
+        }}
       />
     </>
   );

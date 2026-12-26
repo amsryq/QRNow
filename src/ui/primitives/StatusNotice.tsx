@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View, useSafeAreaInsets } from "nitro-ui-renderer";
 import { radii } from "../../theme/tokens";
 import { Label, Tap, row, useColors } from "./kit";
 
@@ -30,8 +29,8 @@ export function StatusNotice({
   }
   return (
     <View
-      pointerEvents={action ? "auto" : "none"}
-      style={{
+      isUserInteractionEnabled={Boolean(action)}
+      layout={{
         position: "absolute",
         bottom: safe.bottom + 90,
         alignSelf: "center",
@@ -39,19 +38,27 @@ export function StatusNotice({
         paddingHorizontal: 14,
         paddingVertical: action ? 2 : 14,
         maxWidth: "90%",
-        backgroundColor: c.toastBackground,
-        borderRadius: radii.toast,
-        zIndex: 1000,
-        elevation: 20,
+      }}
+      style={{
+        background: c.toastBackground,
+        cornerRadius: radii.toast,
+        boxShadow: [
+          {
+            offsetX: 0,
+            offsetY: 8,
+            blurRadius: 16,
+            color: "rgba(0,0,0,0.2)",
+          },
+        ],
       }}
     >
-      <Label color={c.toastInk} style={{ flexShrink: 1 }}>
+      <Label color={c.toastInk} layout={{ flexShrink: 1 }}>
         {text}
       </Label>
       {action && (
         <Tap
           on={action.on}
-          style={{
+          layout={{
             minHeight: 48,
             justifyContent: "center",
             paddingHorizontal: 6,

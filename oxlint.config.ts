@@ -8,6 +8,8 @@ export default defineConfig({
   ignorePatterns: [
     ...cloudflare.ignorePatterns,
     "dist/**",
+    ".nitro/**",
+    "**/nitrogen/generated/**",
     "**/build/**",
     ".agent/**",
     ".agents/**",

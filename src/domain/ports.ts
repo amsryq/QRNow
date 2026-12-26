@@ -1,3 +1,4 @@
+import type { ViewRef } from "nitro-ui-renderer";
 import type { BankId } from "./banks";
 import type { BankHandoffResult } from "./duitnow";
 import type {
@@ -80,7 +81,7 @@ export type RenderedQr = {
   readonly uri: string;
   readonly exportImage: (
     mode: "save" | "share",
-    tag: number,
+    card?: ViewRef,
   ) => Promise<boolean>;
   readonly release: () => void;
 };
@@ -162,6 +163,7 @@ export type SystemPort = {
 
 export type AppAdapters = {
   readonly openRepository: () => Promise<LibraryRepository>;
+  readonly takeInitialSnapshot?: () => LibrarySnapshot | null;
   readonly qrMedia: QrMediaPort;
   readonly contacts: ContactsPort;
   readonly directory: DirectoryPort;

@@ -38,11 +38,11 @@ async function fetchPage(
   if (state) {
     params.set("state", state);
   }
-  const options: RequestInit = {
-    credentials: "omit",
+  const options = {
+    credentials: "omit" as const,
     headers: { "Cache-Control": "no-store, no-cache" },
   };
-  // Bun and React Native declare incompatible onabort signatures for the same fetch option.
+  // Bun and NitroUI declare incompatible onabort signatures for the same fetch option.
   Object.assign(options, { signal });
   const res = await fetch(
     `https://sedekah.je/api/institutions?${params}`,

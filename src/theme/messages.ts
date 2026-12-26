@@ -103,6 +103,7 @@ export function createMessages(isMalay: boolean) {
   };
 
   return {
+    isMalay,
     t,
     captureNotices,
     qrRejections,
@@ -529,9 +530,16 @@ export function createMessages(isMalay: boolean) {
 
 export type AppMessages = ReturnType<typeof createMessages>;
 
+let cachedEn: AppMessages | undefined;
+let cachedMs: AppMessages | undefined;
+
 export const messagesByLanguage = {
-  en: createMessages(false),
-  ms: createMessages(true),
+  get en(): AppMessages {
+    return (cachedEn ??= createMessages(false));
+  },
+  get ms(): AppMessages {
+    return (cachedMs ??= createMessages(true));
+  },
 };
 
 export type AppNotice =

@@ -10,4 +10,7 @@ android/.kotlin/
 android/local.properties
 android/**/build/
 android/**/.cxx/
+Modules/*/nitrogen/generated/
+Modules/*/android/build/
+Modules/*/android/.cxx/
 *.log

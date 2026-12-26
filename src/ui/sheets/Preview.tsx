@@ -1,10 +1,12 @@
 import { useRef } from "react";
-import type { ComponentRef, Ref } from "react";
-import { findNodeHandle, Image, Text, View } from "react-native";
+import type { Ref } from "react";
+import { Image, Text, View } from "nitro-ui-renderer";
+import type { ViewRef } from "nitro-ui-renderer";
 import { useRenderedQr } from "../../app/useRenderedQr";
-import DuitNowQrLogo from "../../assets/ui/DuitNowQrLogo.svg";
+import DuitNowQrLogo from "../../assets/ui/DuitNowQrLogo.svg.qrnow";
 import type { Provider } from "../../domain/banks";
 import type { RenderedQr } from "../../domain/ports";
+import { useUriBitmap } from "../../host/assets";
 import { useMessages } from "../../theme/Localization";
 import { Button, Glyph, Tap } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
@@ -23,13 +25,14 @@ function DuitNowCard({
 }: {
   readonly full: boolean;
   readonly name?: string;
-  readonly cardRef: Ref<ComponentRef<typeof View>>;
+  readonly cardRef: Ref<ViewRef>;
   readonly qrUri?: string;
   readonly provider?: Provider | null;
   readonly expandLabel: string;
   readonly onExpand?: () => void;
   readonly onImageError: () => void;
 }) {
+  const bitmap = useUriBitmap(qrUri, onImageError);
   const qrSize = full ? 220 : 144;
   const framePadding = full ? 12 : 8;
   const panelPaddingTop = full ? 16 : 10;
@@ -41,86 +44,79 @@ function DuitNowCard({
   const content = (
     <View
       ref={cardRef}
-      collapsable={false}
-      style={{
-        backgroundColor: DUITNOW_PINK,
+      layout={{
         paddingTop: framePadding,
         paddingHorizontal: framePadding,
-        borderRadius: full ? 20 : 0,
         overflow: "hidden",
+      }}
+      style={{
+        background: DUITNOW_PINK,
+        cornerRadius: full ? 20 : 0,
       }}
     >
       <View
-        style={{
-          backgroundColor: "#FFFFFF",
-          borderRadius: full ? 14 : 12,
+        layout={{
           paddingTop: panelPaddingTop,
           paddingBottom: panelPaddingBottom,
           paddingHorizontal: panelPaddingX,
           alignItems: "center",
           position: "relative",
         }}
+        style={{
+          background: "#FFFFFF",
+          cornerRadius: full ? 14 : 12,
+        }}
       >
         {!full && onExpand && (
           <View
-            style={{
+            layout={{
               position: "absolute",
               top: 8,
               right: 8,
               width: 28,
               height: 28,
-              borderRadius: 14,
-              backgroundColor: "#F3F4F8",
               alignItems: "center",
               justifyContent: "center",
+            }}
+            style={{
+              cornerRadius: 14,
+              background: "#F3F4F8",
             }}
           >
             <Glyph name="Maximize2" size={14} color="#5D6275" />
           </View>
         )}
-        <DuitNowQrLogo
-          width={logoWidth}
-          height={logoHeight}
-          accessibilityLabel="DuitNow QR"
-        />
+        <DuitNowQrLogo width={logoWidth} height={logoHeight} />
         <View
-          style={{
+          layout={{
             width: qrSize,
             height: qrSize,
             marginTop: full ? 8 : 4,
-            backgroundColor: "#FFFFFF",
           }}
+          style={{ background: "#FFFFFF" }}
         >
-          {qrUri && (
+          {bitmap && (
             <Image
-              source={{ uri: qrUri }}
-              fadeDuration={0}
-              onError={onImageError}
+              image={bitmap}
               resizeMode="contain"
-              style={{
-                width: qrSize,
-                height: qrSize,
-              }}
+              layout={{ width: qrSize, height: qrSize }}
             />
           )}
         </View>
         {name && (
           <Text
             numberOfLines={2}
-            adjustsFontSizeToFit
-            style={{
-              color: "#14213D",
-              fontWeight: "700",
-              fontSize: full ? 18 : 15,
-              textAlign: "center",
-              marginTop: 4,
-            }}
+            color="#14213D"
+            fontWeight="bold"
+            fontSize={full ? 18 : 15}
+            textAlign="center"
+            layout={{ marginTop: 4 }}
           >
             {name}
           </Text>
         )}
         {provider ? (
-          <View style={{ marginTop: full ? 10 : 8, alignItems: "center" }}>
+          <View layout={{ marginTop: full ? 10 : 8, alignItems: "center" }}>
             <ProviderWordmark
               provider={provider}
               height={full ? 30 : 22}
@@ -132,11 +128,11 @@ function DuitNowCard({
         ) : null}
       </View>
       <Text
-        style={{
-          color: "#FFFFFF",
-          fontWeight: "700",
-          fontSize: full ? 14 : 11.5,
-          textAlign: "center",
+        color="#FFFFFF"
+        fontWeight="bold"
+        fontSize={full ? 14 : 11.5}
+        textAlign="center"
+        layout={{
           paddingTop: full ? 9 : 6,
           paddingBottom: full ? 11 : 7,
         }}
@@ -148,11 +144,7 @@ function DuitNowCard({
 
   if (!full && onExpand) {
     return (
-      <Tap
-        pressedOpacity={1}
-        on={onExpand}
-        accessibilityLabel={expandLabel}
-      >
+      <Tap label={expandLabel} on={onExpand}>
         {content}
       </Tap>
     );
@@ -180,20 +172,20 @@ export function Preview({
   readonly onExpand?: () => void;
 }) {
   const messages = useMessages();
-  const cardRef = useRef<ComponentRef<typeof View>>(null);
+  const cardRef = useRef<ViewRef>(null);
   const qrRendered = useRenderedQr({
     raw,
     renderQr,
     onRenderError: () => notice(messages.sheets.preview.renderFailed),
   });
+
   function send(mode: "save" | "share") {
-    const tag = findNodeHandle(cardRef.current);
-    if (!qrRendered || typeof tag !== "number") {
+    if (!qrRendered || !cardRef.current) {
       return;
     }
     const share = mode === "share";
     void qrRendered
-      .exportImage(mode, tag)
+      .exportImage(mode, cardRef.current)
       .then((ok) =>
         notice(
           ok
@@ -219,8 +211,8 @@ export function Preview({
         onImageError={() => notice(messages.sheets.preview.renderFailed)}
       />
       {full && allowExport && qrRendered && (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View style={{ flex: 1 }}>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View layout={{ flex: 1 }}>
             <Button
               variant="secondary"
               icon="Download"
@@ -228,7 +220,7 @@ export function Preview({
               on={() => send("save")}
             />
           </View>
-          <View style={{ flex: 1 }}>
+          <View layout={{ flex: 1 }}>
             <Button
               variant="primary"
               icon="Share2"

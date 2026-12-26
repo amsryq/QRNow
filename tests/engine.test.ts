@@ -5,7 +5,10 @@ import type { EngineEvent } from "../src/app/libraryEngine";
 import type { BankHandoffResult } from "../src/domain/duitnow";
 import { createPayee } from "../src/domain/model";
 import type { AppAdapters, CaptureResult } from "../src/domain/ports";
-import { createSqliteLibraryRepository } from "../src/storage/sqliteLibraryRepository";
+import {
+  createSqliteLibraryRepository,
+  parsePreloadedSnapshot,
+} from "../src/storage/sqliteLibraryRepository";
 import { createInMemoryConnection } from "./sqliteHelper";
 
 function createTestAdapters(overrides?: {
@@ -348,6 +351,70 @@ test("engine routes connected app launch to PayeeSheet without triggering stashe
     expect(events).toContainEqual({ type: "openPayee", payeeId: payee.id });
     expect(events).not.toContainEqual({ type: "resumeStashes" });
     expect(events.filter((event) => event.type === "openPayee")).toHaveLength(1);
+  } finally {
+    stop();
+  }
+});
+
+test("engine hydrates synchronously from a preloaded snapshot without reloading", async () => {
+  const payee = createPayee("Ali");
+  const preloaded = parsePreloadedSnapshot(
+    JSON.stringify({
+      theme: "Dark",
+      payees: [
+        {
+          id: payee.id,
+          manual_name: payee.manualName,
+          lookup_key: null,
+          cached_name: null,
+        },
+      ],
+      items: [
+        {
+          id: "q1",
+          payee_id: payee.id,
+          payload: cases[0].raw,
+          name: "Ali",
+          tags: "",
+          fav: 1,
+          used: null,
+          kind: "Personal",
+          url: null,
+          city: null,
+          position: 0,
+          provider_id: null,
+          display_name: null,
+        },
+      ],
+      unhandledScanCount: 0,
+      history: [],
+    }),
+  );
+  expect(preloaded).not.toBeNull();
+
+  let loadCalls = 0;
+  const { repository, adapters, colorSchemes } = createTestAdapters();
+  const engine = createLibraryEngine({
+    ...adapters,
+    takeInitialSnapshot: () => preloaded,
+    openRepository: async () => ({
+      ...repository,
+      loadSnapshot: async (limit) => {
+        loadCalls++;
+        return repository.loadSnapshot(limit);
+      },
+    }),
+  });
+
+  expect(engine.getState().ready).toBe(true);
+  expect(engine.getState().theme).toBe("Dark");
+  expect(engine.getState().items).toHaveLength(1);
+  expect(colorSchemes).toEqual(["Dark"]);
+
+  const stop = engine.start();
+  await flush();
+  try {
+    expect(loadCalls).toBe(0);
   } finally {
     stop();
   }

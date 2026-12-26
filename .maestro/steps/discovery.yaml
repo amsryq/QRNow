@@ -5,11 +5,19 @@ name: discovery
     text: Charity
     retryTapIfNoChange: true
 - assertVisible: "Search by name or city"
-- takeScreenshot: discover
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: discover
 - tapOn:
     id: open-filters
 - assertVisible: "Surau"
-- takeScreenshot: discover-filters
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: discover-filters
 - tapOn:
     id: close-sheet
 - assertNotVisible:

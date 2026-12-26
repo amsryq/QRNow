@@ -10,8 +10,22 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
 
+// Keep the raw Maestro artifacts intact. Only exclude a visible, full-width
+// Android status bar whose coordinates match the screenshot.
+export async function prepareScreenshot(source, destination, display) {
+  const image = sharp(source);
+  const { width, height } = await image.metadata();
+  const frame =
+    /type=statusBars frame=\[0,0\]\[(\d+),(\d+)\] visible=true/.exec(display);
+  const top = Number(frame?.[2]);
+  if (Number(frame?.[1]) === width && top > 0 && top < height) {
+    image.extract({ left: 0, top, width, height: height - top });
+  }
+  await image.png().toFile(destination);
+}
+
 // Focused runs capture in the flow itself and its same-named step.
-// Shared navigation (notably the optional startup sheet) is outside that scope.
+// Shared navigation (such as the payee menu) is outside that scope.
 export async function captureScope(root, flows) {
   if (!flows.length) {
     return undefined;

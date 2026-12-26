@@ -5,7 +5,12 @@ name: recent
     id: open-recent
 - assertVisible:
     id: close-sheet
-- takeScreenshot: recent-scans
+- assertVisible: "No scans yet"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: recent-scans
 - tapOn:
     id: close-sheet
 - assertNotVisible:

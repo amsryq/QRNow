@@ -1,5 +1,6 @@
 module.exports = {
   preset: "@react-native/jest-preset",
+  setupFilesAfterEnv: ["<rootDir>/tests/ui/setup.ts"],
   roots: ["<rootDir>/tests/ui"],
   testMatch: ["**/*.smoke.tsx"],
   haste: {

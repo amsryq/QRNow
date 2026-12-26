@@ -1,9 +1,6 @@
 appId: dev.amsryq.qrnow
 name: payees
 ---
-- runFlow:
-    file: ../steps/launch.yaml
-    env:
-      CAPTURE_STARTUP: "no"
+- runFlow: ../steps/launch.yaml
 - runFlow: ../steps/open-payee.yaml
 - runFlow: ../steps/payees.yaml

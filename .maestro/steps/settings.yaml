@@ -3,11 +3,21 @@ name: settings
 ---
 - tapOn:
     id: open-settings
+    retryTapIfNoChange: true
 - assertVisible: Appearance
-- takeScreenshot: settings
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: settings
 - tapOn: Bahasa Melayu
 - assertVisible: Tetapan
 - assertVisible: Penampilan
-- takeScreenshot: settings-malay
+- assertVisible: Cerah
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: settings-malay
 - tapOn: English
 - assertVisible: Settings

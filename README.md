@@ -50,7 +50,8 @@ You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Andr
 
 - `bun run android:dev doctor` checks your Android development setup.
 - `bun run android:dev build` builds the debug APK.
-- `bun run verify` runs lint, type checks, unit tests, and UI smoke tests. It also runs Android unit tests when Android files change.
-- `bun run verify --all` runs all JavaScript and Android checks.
+- `bun test` runs the fast logic, storage and tooling suite.
+- `bun run verify` runs all device-free checks, including Android JVM tests.
+- `bun run test:maestro` runs app journeys on a disposable emulator with [Maestro setup](docs/android-testing.md#maestro-journeys).
 
 See the [contributor guides](./docs/README.md) for QR rules, Android testing and release checks.

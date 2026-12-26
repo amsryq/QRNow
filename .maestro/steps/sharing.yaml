@@ -1,7 +1,15 @@
 appId: dev.amsryq.qrnow
 name: sharing
 ---
+- scrollUntilVisible:
+    element: "Share QR"
+    direction: DOWN
+    timeout: 15000
 - tapOn: "Share QR"
 - assertVisible: "Save image"
 - waitForAnimationToEnd
-- takeScreenshot: share-qr
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: share-qr

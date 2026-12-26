@@ -1,7 +1,11 @@
 appId: dev.amsryq.qrnow
 name: qr-details
 ---
-- takeScreenshot: qr-details
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: qr-details
 - assertVisible: "MAE"
 - repeat:
     times: 3
@@ -15,11 +19,19 @@ name: qr-details
           duration: 450
       - waitForAnimationToEnd
 - assertVisible: ".*(HLB Connect|BIMB Mobile|AmOnline|UOB TMRW|GXBank|Boost Bank).*"
-- takeScreenshot: bank-apps-scrolled
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: bank-apps-scrolled
 - assertVisible: "Edit details"
 - tapOn: "Edit details"
 - waitForAnimationToEnd
-- takeScreenshot: edit-details
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: edit-details
 - tapOn:
     id: close-sheet
-- assertVisible: "Share QR"
+- assertVisible: "Edit details"

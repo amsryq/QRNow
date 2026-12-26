@@ -10,8 +10,7 @@ if (args.has("--help") || args.has("-h")) {
   process.stdout.write(
     [
       "Usage: bun run verify [--js | --native | --all]",
-      "  (default)  Run lint, all typechecks, bun test, UI smoke tests,",
-      "             plus Android unit tests when android/ or NativeQRTools.ts changed.",
+      "  (default)  Run all device-free checks, including Android JVM tests.",
       "  --js       JS/TS/UI checks only (skips Gradle).",
       "  --native   Android JVM unit tests only (:app:testDebugUnitTest, zero CMake).",
       "  --all      Always run both JS/TS/UI and Android unit tests.",
@@ -24,15 +23,17 @@ if (args.has("--help") || args.has("-h")) {
 const knownFlags = new Set(["--js", "--native", "--all"]);
 for (const arg of args) {
   if (!knownFlags.has(arg)) {
-    process.stderr.write(`Unknown option: ${arg}\nRun 'bun run verify --help'.\n`);
+    process.stderr.write(
+      `Unknown option: ${arg}\nRun 'bun run verify --help'.\n`,
+    );
     process.exit(1);
   }
 }
 
-const onlyNative = args.has("--native") && !args.has("--js") && !args.has("--all");
-const runJs = !onlyNative;
-const forceNative = args.has("--native") || args.has("--all");
-const skipNative = args.has("--js") && !forceNative;
+if (args.size > 1) {
+  process.stderr.write("Choose one verification mode.\n");
+  process.exit(1);
+}
 
 const GRADLE_NOISE = [
   /^WARNING: The option setting 'android\.(builtInKotlin|newDsl)=false'/,
@@ -108,8 +109,8 @@ async function runGradle(androidDir, gradleArgs) {
   const fd = openSync(logFile, "w");
   const code = await new Promise((resolveCode) => {
     const child = spawn(
-      isWin ? (process.env.ComSpec ?? "cmd.exe") : gradlewPath,
-      isWin ? ["/c", gradlewPath, ...gradleArgs] : gradleArgs,
+      isWin ? (process.env.ComSpec ?? "cmd.exe") : "bash",
+      isWin ? ["/c", gradlewPath, ...gradleArgs] : [gradlewPath, ...gradleArgs],
       {
         cwd: androidDir,
         env: process.env,
@@ -124,20 +125,6 @@ async function runGradle(androidDir, gradleArgs) {
   closeSync(fd);
   const output = await readFile(logFile, "utf8").catch(() => "");
   return { code, ms: Date.now() - started, output };
-}
-
-async function hasNativeChanges() {
-  const res = await runCmd("git", ["status", "--porcelain"]);
-  if (res.code !== 0) {
-    return false;
-  }
-  return res.output
-    .split(/\r?\n/)
-    .map((line) => line.slice(3).trim())
-    .some(
-      (file) =>
-        file.startsWith("android/") || file === "src/platform/NativeQRTools.ts",
-    );
 }
 
 function formatSeconds(ms) {
@@ -155,7 +142,7 @@ function tailLines(text, maxLines = 35) {
 const totalStart = Date.now();
 const failures = [];
 
-if (runJs) {
+if (!args.has("--native")) {
   const parallelChecks = [
     { name: "lint", cmd: "bun", args: ["run", "lint"] },
     { name: "tsc (app)", cmd: "bun", args: ["run", "typecheck"] },
@@ -170,41 +157,24 @@ if (runJs) {
       args: ["tsc", "-p", "tests/ui/tsconfig.json", "--noEmit"],
     },
     { name: "bun test", cmd: "bun", args: ["test"] },
+    { name: "ui (jest)", cmd: "bunx", args: ["jest", "--runInBand"] },
   ];
 
-  const [parallelResults, uiResult] = await Promise.all([
-    Promise.all(
-      parallelChecks.map(async (check) => ({
-        ...check,
-        result: await runCmd(check.cmd, check.args),
-      })),
-    ),
-    runCmd("bunx", ["jest", "--runInBand"]),
-  ]);
-
-  const allJs = [
-    ...parallelResults,
-    { name: "ui smoke (jest)", result: uiResult },
-  ];
-
-  for (const item of allJs) {
-    if (item.result.code === 0) {
-      process.stdout.write(
-        `PASS ${item.name} (${formatSeconds(item.result.ms)})\n`,
-      );
-    } else {
-      process.stdout.write(
-        `FAIL ${item.name} (${formatSeconds(item.result.ms)})\n`,
-      );
-      failures.push({ name: item.name, output: tailLines(item.result.output) });
-    }
-  }
+  await Promise.all(
+    parallelChecks.map(async ({ name, cmd, args }) => {
+      const result = await runCmd(cmd, args);
+      if (result.code === 0) {
+        process.stdout.write(`PASS ${name} (${formatSeconds(result.ms)})\n`);
+      } else {
+        process.stdout.write(`FAIL ${name} (${formatSeconds(result.ms)})\n`);
+        failures.push({ name, output: tailLines(result.output) });
+      }
+    }),
+  );
 }
 
-const shouldRunNative =
-  !skipNative && (forceNative || (await hasNativeChanges()));
-
-if (shouldRunNative) {
+if (!args.has("--js")) {
+  process.stdout.write("Running Android JVM tests...\n");
   const androidDir = resolve(repoRoot, "android");
   const res = await runGradle(androidDir, [
     ":app:testDebugUnitTest",
@@ -223,10 +193,6 @@ if (shouldRunNative) {
       output: tailLines(stripGradleNoise(res.output), 45),
     });
   }
-} else if (!onlyNative) {
-  process.stdout.write(
-    "SKIP android unit tests (no android/ changes; pass --all or --native)\n",
-  );
 }
 
 if (failures.length > 0) {

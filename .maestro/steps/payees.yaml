@@ -1,7 +1,11 @@
 appId: dev.amsryq.qrnow
 name: payees
 ---
-- takeScreenshot: payee
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: payee
 - tapOn:
     id: edit-payee
 - assertVisible: "Edit payee"
@@ -12,7 +16,11 @@ name: payees
       - assertNotVisible: "Save name"
       - assertNotVisible: "Name when unlinked"
 - waitForAnimationToEnd
-- takeScreenshot: edit-payee
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: edit-payee
 - tapOn:
     id: close-sheet
 - assertVisible:

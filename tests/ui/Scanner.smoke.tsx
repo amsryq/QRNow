@@ -1,11 +1,9 @@
-import { act, create } from "react-test-renderer";
+import { act, fireEvent, renderAsync } from "@testing-library/react-native";
+import type { View } from "react-native";
 import { AppState } from "react-native";
-import { Camera } from "react-native-vision-camera";
 import cases from "../fixtures/qr-cases.json";
 import { ScannerSheet } from "../../src/ui/sheets/ScannerSheet";
-import { Button } from "../../src/ui/primitives/kit";
 
-let mockRetry: () => void;
 let mockStartupFailure = false;
 
 const mockScan = jest.fn(async () => ({ kind: "scan", scanId: 7 }));
@@ -18,7 +16,12 @@ jest.mock("../../src/app/AppProvider", () => ({
   }),
 }));
 jest.mock("react-native-vision-camera", () => ({
-  Camera: () => null,
+  Camera: () => {
+    const { View: CameraView } = jest.requireActual<{ View: typeof View }>(
+      "react-native",
+    );
+    return <CameraView testID="camera" />;
+  },
   useCameraDevice: () => ({}),
   useCameraPermission: () => ({ hasPermission: true }),
 }));
@@ -35,13 +38,7 @@ jest.mock("react-native-vision-camera-barcode-scanner", () => ({
     return {};
   },
 }));
-jest.mock("../../src/ui/primitives/kit", () => ({
-  Label: () => null,
-  Button: ({ on }: { on: () => void }) => {
-    mockRetry = on;
-    return null;
-  },
-}));
+
 jest.mock("../../src/theme/Localization", () => ({
   useMessages: () => ({ t: (value: string) => value }),
 }));
@@ -51,40 +48,35 @@ test("recovers from a native scanner creation error on retry", async () => {
   AppState.currentState = "active";
   mockStartupFailure = true;
   const log = jest.spyOn(console, "error").mockImplementation(() => {});
-  let screen!: ReturnType<typeof create>;
+  let screen!: Awaited<ReturnType<typeof renderAsync>>;
   try {
-    await act(async () => {
-      screen = create(<ScannerSheet />);
-    });
-    const retry = screen.root.findByType(Button);
-    expect(retry.props.label).toBe("Camera unavailable. Try again");
+    screen = await renderAsync(<ScannerSheet />);
+    const retry = screen.getByText("Camera unavailable. Try again");
     mockStartupFailure = false;
 
-    await act(async () => mockRetry());
-    expect(screen.root.findAllByType(Camera)).toHaveLength(1);
+    fireEvent.press(retry);
+    expect(screen.getByTestId("camera")).toBeOnTheScreen();
   } finally {
     log.mockRestore();
     mockStartupFailure = false;
     AppState.currentState = previous;
-    await act(async () => screen?.unmount());
+    await screen?.unmountAsync();
   }
 });
 
 test("keeps scanning invalid codes, then stops on exactly one valid QR", async () => {
   const previous = AppState.currentState;
   AppState.currentState = "active";
-  let screen!: ReturnType<typeof create>;
+  let screen!: Awaited<ReturnType<typeof renderAsync>>;
   try {
-    await act(async () => {
-      screen = create(<ScannerSheet />);
-    });
+    screen = await renderAsync(<ScannerSheet />);
     const random = { rawValue: "https://example.org" };
     const valid = { rawValue: cases[0].raw };
     await act(async () => {
       mockRead([random]);
     });
     expect(mockScan).not.toHaveBeenCalled();
-    expect(screen.root.findAllByType(Camera)).toHaveLength(1);
+    expect(screen.getByTestId("camera")).toBeOnTheScreen();
     await act(async () => {
       mockRead([random, valid]);
       mockRead([valid]);
@@ -92,9 +84,9 @@ test("keeps scanning invalid codes, then stops on exactly one valid QR", async (
     expect(mockScan).toHaveBeenCalledTimes(1);
     expect(mockScan).toHaveBeenCalledWith({ payload: valid.rawValue });
     expect(mockOpen).toHaveBeenCalledWith({ kind: "scan", scanId: 7 });
-    expect(screen.root.findAllByType(Camera)).toHaveLength(0);
+    expect(screen.queryByTestId("camera")).toBeNull();
   } finally {
-    await act(async () => screen.unmount());
+    await screen.unmountAsync();
     AppState.currentState = previous;
   }
 });

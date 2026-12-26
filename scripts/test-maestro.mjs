@@ -1,7 +1,11 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readdir, mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { captureScope, visualRegression } from "./visual-regression.mjs";
+import {
+  captureScope,
+  prepareScreenshot,
+  visualRegression,
+} from "./visual-regression.mjs";
 import sharp from "sharp";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -17,6 +21,8 @@ const flows = (await readdir(join(repoRoot, ".maestro", "flows")))
   .filter((file) => file.endsWith(".yaml"))
   .map((file) => basename(file, ".yaml"));
 const rawArgs = process.argv.slice(2);
+let deploy = false;
+let capture = false;
 let baseline = false;
 let compare = false;
 let help = false;
@@ -24,7 +30,11 @@ let device;
 const requested = [];
 for (let i = 0; i < rawArgs.length; i++) {
   const arg = rawArgs[i];
-  if (arg === "--baseline") {
+  if (arg === "--deploy") {
+    deploy = true;
+  } else if (arg === "--capture") {
+    capture = true;
+  } else if (arg === "--baseline") {
     baseline = true;
   } else if (arg === "--compare") {
     compare = true;
@@ -41,28 +51,66 @@ for (let i = 0; i < rawArgs.length; i++) {
   }
 }
 if (
-  (baseline && compare) ||
+  [baseline, compare, capture].filter(Boolean).length > 1 ||
+  (device !== undefined && !/^emulator-\d+$/.test(device)) ||
   help ||
   requested.some((name) => !flows.includes(name))
 ) {
   process.stdout.write(
-    "bun run test:maestro [flow ...] [--device <serial>] [--baseline | --compare]\nFlows: " +
+    "bun run test:maestro [flow ...] [--deploy] [--device <serial>] [--capture | --baseline | --compare]\nFlows: " +
       flows.join(", ") +
       "\n",
   );
   process.exit(help ? 0 : 1);
 }
+if (!device) {
+  const devices = execFileSync("adb", ["devices"], { encoding: "utf8" })
+    .split(/\r?\n/)
+    .filter((line) => /^emulator-\d+\s+device$/.test(line.trim()));
+  if (devices.length !== 1) {
+    throw new Error(
+      "Select one disposable Android emulator with --device emulator-<port>.",
+    );
+  }
+  device = devices[0].split(/\s+/)[0];
+}
+if (deploy) {
+  execFileSync(
+    "node",
+    ["scripts/android-dev.mjs", "deploy", "--bundled", "--serial", device],
+    {
+      cwd: repoRoot,
+      env: { ...process.env, ENTRY_FILE: "tests/maestro.js" },
+      stdio: "inherit",
+    },
+  );
+}
+// A sleeping emulator returns an empty accessibility tree even when the app starts.
+execFileSync("adb", [
+  "-s",
+  device,
+  "shell",
+  "input",
+  "keyevent",
+  "KEYCODE_WAKEUP",
+]);
+const visual = capture || baseline || compare;
 const targets = requested.length
   ? requested.map((name) => ".maestro/flows/" + name + ".yaml")
   : [".maestro/android-ui-screenshots.yaml"];
-await rm(latestScreenshots, { recursive: true, force: true });
+if (visual) {
+  await rm(latestScreenshots, { recursive: true, force: true });
+}
 await mkdir(resultsRoot, { recursive: true });
 const previousRuns = new Set(await readdir(resultsRoot));
 
 const maestroArgs = [
   "test",
   "--test-output-dir=build/maestro-results",
-  ...(device ? ["--device", device] : []),
+  "--device",
+  device,
+  "-e",
+  visual ? "VISUAL=yes" : "VISUAL=no",
   ...targets,
 ];
 const maestro = spawn("maestro", maestroArgs, {
@@ -94,6 +142,13 @@ if (exitCode !== 0) {
     );
   }
   process.exit(exitCode);
+}
+
+if (!visual) {
+  process.stdout.write(
+    "PASS Maestro: " + (requested.length ? requested : flows).join(", ") + "\n",
+  );
+  process.exit(0);
 }
 
 const runs = (await readdir(resultsRoot, { withFileTypes: true })).filter(
@@ -128,14 +183,16 @@ if (screenshots.length === 0) {
   throw new Error(`Maestro produced no screenshots in ${latestRun}`);
 }
 
+const display = execFileSync(
+  "adb",
+  ["-s", device, "shell", "dumpsys", "window", "displays"],
+  { encoding: "utf8" },
+);
 const paths = [];
 for (const sourcePath of screenshots.sort()) {
   const outputPath = join(latestScreenshots, relative(latestRun, sourcePath));
   await mkdir(dirname(outputPath), { recursive: true });
-  await sharp(sourcePath)
-    .trim({ background: { r: 0, g: 0, b: 0 }, threshold: 2 })
-    .png()
-    .toFile(outputPath);
+  await prepareScreenshot(sourcePath, outputPath, display);
   paths.push(outputPath);
 }
 

@@ -57,7 +57,12 @@ case "$1" in
   verify)
     "$tools/zipalign" -c -P 16 4 "$apk"
     "$tools/apksigner" verify --print-certs "$apk" > "$work/certs"
-    grep -Fx 'Signer #1 certificate SHA-256 digest: bcbf5569c259582094e3b4a76ac87c9d081424a9d8c9f99b0290af5a4897897c' "$work/certs"
+    # Build Tools labels vary by signature scheme, but the digest is stable.
+    digest=$(awk '/certificate SHA-256 digest:/ {print $NF}' "$work/certs" | sort -u)
+    if [[ "$digest" != bcbf5569c259582094e3b4a76ac87c9d081424a9d8c9f99b0290af5a4897897c ]]; then
+      echo "Unexpected release certificate: $digest" >&2
+      exit 1
+    fi
     "$tools/aapt2" dump badging "$apk" > "$work/badging"
     grep -F "package: name='dev.amsryq.qrnow' versionCode='$CODE' versionName='$VERSION'" "$work/badging"
     unzip -p "$apk" "$bundle" | cmp - "$work/$bundle"

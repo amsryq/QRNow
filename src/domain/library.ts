@@ -11,8 +11,7 @@ import type {
   SavedQr,
 } from "./model";
 
-export type SavedFilterGroup =
-  "All" | "Personal" | "Business" | "Bookmarks" | "Favorites";
+export type SavedFilterGroup = "All" | "One QR" | "Multiple QRs";
 
 export type DiscoverFilterGroup = "All" | InstitutionKind;
 
@@ -77,12 +76,13 @@ export function matchesSavedItem(
   payeesById: ReadonlyMap<string, Payee>,
   query: string,
   group: SavedFilterGroup,
+  qrCount: number,
   metadata?: QrMetadata,
 ): boolean {
   const groupMatch =
     group === "All" ||
-    (group === "Favorites" && item.favorite) ||
-    (item.kind === "qr" ? group === item.qrType : group === "Bookmarks");
+    (item.kind === "qr" &&
+      (group === "One QR" ? qrCount === 1 : qrCount > 1));
   if (!groupMatch) {
     return false;
   }

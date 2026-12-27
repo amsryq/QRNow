@@ -50,16 +50,12 @@ test("matches saved QRs, bookmarked listings, and directory listings", () => {
   const saved = [qrA, qrB, bookmarkedListing];
 
   const renamed = { ...qrA, qrNameOverride: "Corner Cafe" };
-  expect(matchesSavedItem(renamed, payees, "corner", "All")).toBe(true);
-  expect(matchesSavedItem(qrA, payees, "first", "Personal")).toBe(true);
-  expect(matchesSavedItem(qrA, payees, "first", "Business")).toBe(false);
-  expect(matchesSavedItem(qrB, payees, "", "Favorites")).toBe(true);
-  expect(matchesSavedItem(bookmarkedListing, payees, "shah", "Bookmarks")).toBe(
-    true,
-  );
-  expect(matchesSavedItem(bookmarkedListing, payees, "", "Personal")).toBe(
-    false,
-  );
+  expect(matchesSavedItem(renamed, payees, "corner", "All", 1)).toBe(true);
+  expect(matchesSavedItem(qrA, payees, "first", "One QR", 1)).toBe(true);
+  expect(matchesSavedItem(qrA, payees, "first", "Multiple QRs", 1)).toBe(false);
+  expect(matchesSavedItem(qrB, payees, "", "Multiple QRs", 2)).toBe(true);
+  expect(matchesSavedItem(bookmarkedListing, payees, "shah", "All", 0)).toBe(true);
+  expect(matchesSavedItem(bookmarkedListing, payees, "", "One QR", 0)).toBe(false);
 
   expect(extractListingStates([directoryListing])).toEqual(["Selangor"]);
   expect(matchesDirectoryListing(directoryListing, "Masjid", "Selangor")).toBe(

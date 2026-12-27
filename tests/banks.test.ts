@@ -135,6 +135,6 @@ test("matchesSavedItem finds QRs by bank aliases and app names", () => {
 
   for (const [acquirerId, alias] of casesByAlias) {
     const qr = makeQr("q", payee.id, withAcquirer(acquirerId));
-    expect(matchesSavedItem(qr, payees, alias, "All")).toBe(true);
+    expect(matchesSavedItem(qr, payees, alias, "All", 1)).toBe(true);
   }
 });

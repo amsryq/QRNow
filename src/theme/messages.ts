@@ -6,10 +6,8 @@ import type {
 
 const malayGroups = new Map([
   ["All", "Semua"],
-  ["Personal", "Peribadi"],
-  ["Business", "Perniagaan"],
-  ["Bookmarks", "Penanda buku"],
-  ["Favorites", "Kegemaran"],
+  ["One QR", "Satu QR"],
+  ["Multiple QRs", "Lebih daripada satu QR"],
 ]);
 
 export function createMessages(isMalay: boolean) {
@@ -308,7 +306,8 @@ export function createMessages(isMalay: boolean) {
         groupLabel: (group: string) =>
           isMalay ? (malayGroups.get(group) ?? group) : group,
         typeHeading: t("Type", "Jenis"),
-        savedGroups: ["All", "Favorites", "Bookmarks"] as const,
+        qrCountHeading: t("QRs per payee", "Bilangan QR setiap penerima"),
+        savedGroups: ["All", "One QR", "Multiple QRs"] as const,
         discoverGroups: ["All", "Masjid", "Surau"] as const,
         stateHeading: t("State", "Negeri"),
         allOption: t("All", "Semua"),

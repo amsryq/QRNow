@@ -24,6 +24,7 @@ import { RecentScans, Stashes } from "./RecentScans";
 import { ScanReviewSheet } from "./ScanReviewSheet";
 
 export type FilterSheetConfig<G extends string = string> = {
+  readonly groupHeading: string;
   readonly group: G;
   readonly groups: ReadonlyArray<G>;
   readonly setGroup: (group: G) => void;
@@ -320,7 +321,7 @@ function FilterSheet<G extends string>({
 
   return (
     <>
-      <Label font="name">{messages.sheets.filters.typeHeading}</Label>
+      <Label font="name">{config.groupHeading}</Label>
       <ListGroup>
         {config.groups.map((option) => (
           <ListRow

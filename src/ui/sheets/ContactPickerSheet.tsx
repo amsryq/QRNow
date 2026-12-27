@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
+import { ScrollViewContent, View } from "nitro-ui-renderer";
 import type { ContactRecord } from "../../domain/ports";
 import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
@@ -15,6 +15,7 @@ import {
   row,
   useColors,
 } from "../primitives/kit";
+import { SheetScrollView } from "../primitives/BottomSheet";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 export function ContactPickerSheet({
@@ -153,9 +154,7 @@ export function ContactPickerSheet({
         </View>
       }
     >
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        isNestedScrollingEnabled
+      <SheetScrollView
         layout={{ flex: 0, height: listHeight }}
       >
         <ScrollViewContent
@@ -259,7 +258,7 @@ export function ContactPickerSheet({
             </View>
           )}
         </ScrollViewContent>
-      </ScrollView>
+      </SheetScrollView>
     </PickerSheet>
   );
 }

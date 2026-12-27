@@ -143,8 +143,8 @@ export function createMessages(isMalay: boolean) {
       directoryCredit: t("Powered by", "Dikuasakan oleh"),
       directoryInfo: t("About sedekah.je searches", "Tentang carian sedekah.je"),
       discoverNotice: t(
-        "Opening Charity loads mosques from sedekah.je. QRNow sends your selected filters and submitted search terms to find mosques and surau.",
-        "Apabila anda membuka tab Sedekah, QRNow memuatkan senarai masjid daripada sedekah.je. QRNow menghantar penapis yang dipilih dan kata carian yang dihantar untuk mencari masjid dan surau.",
+        "Opening Charity loads mosques and surau from sedekah.je. QRNow sends your selected filters and submitted search terms to find mosques and surau.",
+        "Apabila anda membuka tab Sedekah, QRNow memuatkan senarai masjid dan surau daripada sedekah.je. QRNow menghantar penapis yang dipilih dan kata carian yang dihantar untuk mencari masjid dan surau.",
       ),
       directoryPrivacy: t(
         "Near me uses your approximate location on this device to sort results by distance. Your location and saved QRs stay on your device.",

@@ -1,3 +1,4 @@
+import { Chip } from "../../src/ui/primitives/Chip";
 import { act } from "react-test-renderer";
 import { App } from "../../src/App";
 import { BANK_OPTIONS } from "../../src/domain/banks";
@@ -242,6 +243,31 @@ test("an empty library offers both import methods even after a blank query", asy
     expect(actions).toEqual(
       expect.arrayContaining(["Scan QR", "Choose photo"]),
     );
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test.each([false, true])("chip selection and disclosure respect reduced motion (%s)", async (reduced) => {
+  const chip = (active: boolean) => (
+    <ReducedMotion value={reduced}>
+      <Chip
+        label="State"
+        onPress={jest.fn()}
+        selected={active}
+        leadingIcon={active ? "Check" : undefined}
+        expanded={active}
+      />
+    </ReducedMotion>
+  );
+  const screen = await renderScreen(chip(false));
+  try {
+    animationSpy.mockClear();
+    await screen.rerender(chip(true));
+    expect(animationSpy).toHaveBeenCalledTimes(reduced ? 0 : 3);
+    animationSpy.mockClear();
+    await screen.rerender(chip(false));
+    expect(animationSpy).toHaveBeenCalledTimes(reduced ? 0 : 2);
   } finally {
     await screen.unmount();
   }
@@ -891,7 +917,7 @@ test("interrupted dialog exit delivers one explicit choice", async () => {
   }
 });
 
-test("Charity loads mosques on entry and opens the same QR in compact and full previews", async () => {
+test("Charity loads all types on entry and opens the same QR in compact and full previews", async () => {
   const { adapters } = createFakeAdapters();
   const items = parseInstitutionsResponse({
     institutions: [
@@ -928,7 +954,7 @@ test("Charity loads mosques on entry and opens the same QR in compact and full p
     };
     expect(search).toHaveBeenCalledTimes(1);
     expect(search).toHaveBeenCalledWith(
-      { query: "", group: "Masjid", state: "", page: 1 },
+      { query: "", group: "All", state: "", page: 1 },
       expect.anything(),
       undefined,
     );

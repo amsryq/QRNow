@@ -2,10 +2,9 @@ import { useRef, useState } from "react";
 import { View } from "nitro-ui-renderer";
 import type { ViewRef } from "nitro-ui-renderer";
 import { useMessages } from "../../theme/Localization";
-import { shape, spacing } from "../../theme/tokens";
+import { Chip } from "./Chip";
 import { AnchoredMenu } from "./AnchoredMenu";
 import type { AnchoredMenuItem, MenuAnchor } from "./AnchoredMenu";
-import { Glyph, Label, Tap, row, useColors } from "./kit";
 
 export type FilterChipProps = {
   readonly testID: string;
@@ -18,43 +17,24 @@ export type FilterChipProps = {
 
 export function FilterChip(props: FilterChipProps) {
   const { label, selected, testID } = props;
-  const c = useColors();
   const copy = useMessages().library;
   const trigger = useRef<ViewRef>(null);
   const [anchor, setAnchor] = useState<MenuAnchor>();
-  const color = selected ? c.onSecondaryContainer : c.onSurfaceVariant;
   const menu = "options" in props ? props : undefined;
   const description = menu && selected ? menu.title + ", " + label : label;
   return (
     <View ref={trigger} layout={{ maxWidth: "100%" }}>
-      <Tap
+      <Chip
         testID={testID}
-        label={selected ? copy.selectedFilter(description) : description}
-        feedback="pill"
-        stateLayerColor={color}
-        on={"onPress" in props ? props.onPress : () => setAnchor(trigger.current?.getFrameInWindow())}
-        layout={{ minHeight: 48, justifyContent: "center" }}
-        style={{ cornerRadius: shape.small }}
-      >
-        <View
-          layout={{
-            ...row,
-            gap: spacing.xs,
-            minHeight: 32,
-            paddingHorizontal: spacing.md,
-            borderWidth: 1,
-          }}
-          style={{
-            cornerRadius: shape.small,
-            borderColor: selected ? c.secondaryContainer : c.outlineVariant,
-            background: selected ? c.secondaryContainer : undefined,
-          }}
-        >
-          {selected && <Glyph name="Check" size={18} color={color} />}
-          <Label font="labelLarge" color={color}>{label}</Label>
-          {menu && <Glyph name="ChevronDown" size={18} color={color} />}
-        </View>
-      </Tap>
+        label={label}
+        accessibilityLabel={selected ? copy.selectedFilter(description) : description}
+        selected={selected}
+        leadingIcon={selected ? "Check" : undefined}
+        expanded={menu ? Boolean(anchor) : undefined}
+        onPress={"onPress" in props
+          ? props.onPress
+          : () => setAnchor(trigger.current?.getFrameInWindow())}
+      />
       {menu && anchor && (
         <AnchoredMenu
           anchor={anchor}

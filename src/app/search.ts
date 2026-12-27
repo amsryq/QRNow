@@ -101,7 +101,7 @@ export function useDirectorySearch(
   const [nearby, setNearby] = useState(false);
   const [locationFailed, setLocationFailed] = useState(false);
   const [searched, setSearched] = useState(false);
-  const [group, setGroup] = useState<DiscoverFilterGroup>("Masjid");
+  const [group, setGroup] = useState<DiscoverFilterGroup>("All");
   const [stateFilter, setStateFilter] = useState("");
   const [revision, setRevision] = useState(0);
   const request = useRef<AbortController | null>(null);

@@ -5,6 +5,7 @@ name: discovery
     text: Charity
     retryTapIfNoChange: true
 - assertVisible: "Search by name or city"
+- assertVisible: ".*Surau Taman Seri Harmoni.*"
 - assertVisible: ".*Masjid Damai.*"
 - runFlow:
     when:

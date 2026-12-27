@@ -8,9 +8,11 @@ import type { PressAnchor } from "./kit";
 export function MenuListRow({
   item,
   children,
+  accessibilityLabel,
 }: {
   item: EntityRowData;
   children?: ReactNode;
+  accessibilityLabel?: string;
 }) {
   const [anchor, setAnchor] = useState<PressAnchor>();
   const [closing, setClosing] = useState(false);
@@ -18,7 +20,7 @@ export function MenuListRow({
   return (
     <>
       <ListRow
-        label={item.title}
+        label={accessibilityLabel ?? item.title}
         testID={item.testID}
         active={Boolean(anchor) && !closing}
         on={item.onPress}

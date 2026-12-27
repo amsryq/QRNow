@@ -33,6 +33,7 @@ import { QrSheet } from "../../src/ui/sheets/QrSheet";
 import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
 import { ScanReviewSheet } from "../../src/ui/sheets/ScanReviewSheet";
 import { makePayee, makeQr } from "../factories";
+import { fixtureDirectory } from "../fixtures/directory";
 import cases from "../fixtures/qr-cases.json";
 import {
   allLabels,
@@ -951,6 +952,37 @@ test("Charity browses on request and opens the same QR in compact and full previ
   }
 });
 
+test("Charity keeps both actions in place and Browse all never retries location", async () => {
+  const { adapters } = createFakeAdapters();
+  const location = Promise.withResolvers<null>();
+  const locate = jest.fn(() => location.promise);
+  const search = jest.fn(fixtureDirectory.search);
+  const directory = { ...fixtureDirectory, locate, search };
+  const screen = await renderScreen(
+    <App adapters={{ ...adapters, directory }} />,
+  );
+  try {
+    await press(findTapByTestId(screen.root, "tab-discover"));
+    const tab = (id: string) => screen.root.find((node) => node.props.testID === id);
+    const browse = tab("directory-search");
+    const nearby = tab("directory-nearby");
+    await press(nearby);
+    expect(allLabels(screen.root)).toContain("Searching…");
+    expect(browse.props.disabled).toBe(true);
+    expect(nearby.props.disabled).toBe(true);
+    await act(async () => location.resolve(null));
+    expect(allLabels(screen.root)).toContain("Location unavailable");
+    expect(search).not.toHaveBeenCalled();
+    await press(browse);
+    expect(allLabels(screen.root)).toContain("Masjid Damai");
+    expect(locate).toHaveBeenCalledTimes(1);
+    expect(tab("directory-nearby")).toBe(nearby);
+    expect(tab("directory-search")).toBe(browse);
+  } finally {
+    await screen.unmount();
+  }
+});
+
 test("Charity retries, appends unique results and shares only the link after a change", async () => {
   const { adapters } = createFakeAdapters();
   const items = parseInstitutionsResponse({
@@ -982,8 +1014,12 @@ test("Charity retries, appends unique results and shares only the link after a c
     };
     await act(async () => charity().search.onSubmit?.());
     expect(charity().search.submitLabel).toBe("Try again");
+    const initialKey = charity().scrollKey;
     await act(async () => charity().search.onSubmit?.());
+    const resultsKey = charity().scrollKey;
+    expect(resultsKey).not.toBe(initialKey);
     await act(async () => charity().list.more?.onPress());
+    expect(charity().scrollKey).toBe(resultsKey);
     expect(search).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 2 }),
       expect.anything(),

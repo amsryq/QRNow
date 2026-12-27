@@ -142,7 +142,7 @@ export function useDirectorySearch(
     request.current = job;
     setLoading(true);
     setFailed(false);
-    if (page === 1 && nearby !== useLocation) {
+    if (page === 1) {
       setResults([]);
       setNextPage(null);
       setSearched(false);
@@ -176,6 +176,9 @@ export function useDirectorySearch(
       const previous = page === 1 ? [] : results;
       const ids = new Set(previous.map((item) => item.id));
       const added = items.filter((item) => !ids.has(item.id));
+      if (page === 1) {
+        setRevision((value) => value + 1);
+      }
       setResults([...previous, ...added]);
       setNextPage(hasMore && added.length ? page + 1 : null);
       setSearched(true);
@@ -187,7 +190,7 @@ export function useDirectorySearch(
           error.message === "directory_rate_limit"
         ) {
           tell(rateLimitMessage);
-        } else if (results.length) {
+        } else if (page > 1) {
           tell(unavailableMessage);
         }
       }

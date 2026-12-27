@@ -4,6 +4,8 @@
 
 [App.tsx](../src/App.tsx) opens on Saved. Keep the private search and Charity query separate. Saved filters local records. Submitting a [Charity search](charity.md) sends the query to sedekah.je.
 
+Keep the sedekah.je credit below the Charity search field. Its info dialog explains what leaves the device. Charity and Recent scans share [ConnectedTabs](../src/ui/primitives/ConnectedTabs.tsx). Keep the search tabs in place while results change. Start fresh results at the top and preserve the scroll position when loading more. Saved and Charity scroll behind the [floating dock](../src/ui/primitives/LibraryDock.tsx). Leave enough bottom padding inside the list for the last row to scroll clear of the fade.
+
 Keep favorites easy to reach. When two QRs belong to one payee, show enough detail to distinguish them. Switching QRs must update the preview, provider, warnings and actions together. A nickname helps users find a payee. Keep the encoded name visible during review.
 
 Open one QR directly from Saved or Contacts. For several QRs, show only the bank wordmark in each row; add the QR display name or encoded name only when the provider is unknown or repeated. Avoid numbered labels and checksum tags. Keep the bank shortcuts and temporary gallery notice together above management actions. Use the payee row to edit the owner and Move QR to transfer just that code.
@@ -31,6 +33,8 @@ Use [theme tokens](../src/theme/tokens.ts) for colors, type and spacing. System 
 Add English and Bahasa Melayu copy together in the [message catalog](../src/theme/messages.ts). Check long names, large text and TalkBack. Test picker cancellation and sheet dismissal as well as the successful path. Use [Maestro comparisons](android-testing.md#maestro-screenshots) for layout changes.
 
 ## Icon sources
+
+The Charity credit follows the [sedekah.je header](https://sedekah.je/). It uses the site's [mosque](https://sedekah.je/masjid.svg) and Jakarta lettering at weight 800 with −0.035em tracking. The bundled wordmarks use the site's light and dark colors.
 
 [Name avatars](../src/theme/avatars.ts) use the normalized display name to select the shape, color, gaze and tilt on device. Show the artwork on a transparent background. The shapes are adapted from [Winkfold](https://winkfold.dev/) Bauhaus (`@winkfold/avatars` 2.7.0, [MIT license](../src/assets/winkfold/LICENSE)). The [asset loader](../src/host/assets.tsx) decodes each body and eye layer once and shares it across names. Keep the display name visible because avatars can repeat.
 

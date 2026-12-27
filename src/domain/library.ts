@@ -97,6 +97,7 @@ export function matchesSavedItem(
       metadata ?? inspectQrPayload(item.payload, item.providerOverride);
     parts = [
       payee ? payeeDisplayName(payee) : undefined,
+      payee?.cachedName ?? undefined,
       provider,
       providerInfo?.appName,
       ...(providerInfo?.aliases ?? []),

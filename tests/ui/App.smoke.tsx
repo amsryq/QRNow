@@ -313,7 +313,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
           .filter((node) => propsOf(node, ListRow).label === "Unlink contact"),
       ).toHaveLength(0);
       const suffix = "QR #" + raw.slice(-4);
-      expect(allLabels(choices[1])).toEqual(["Unknown", "QR 2"]);
+      expect(allLabels(choices[1])).not.toContain("Unknown");
       await press(choices[1]);
       expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
       expect(screen.root.findAllByType(BottomSheet)).toHaveLength(1);
@@ -351,7 +351,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       ).toBe(true);
       expect(labels).toContain("Temporary gallery copy");
       expect(labels).toContain("How it works");
-      expect(labels).toContain("Manage");
+      expect(labels).toContain("Move to another payee");
       const topSheet = screen.root.findAllByType(BottomSheet).at(-1);
       if (!topSheet) {
         throw new Error("Missing QR sheet");
@@ -406,8 +406,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
       expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
 
-      const favAction = propsOf(findListRow(screen.root, "Favorite"), ListRow);
-      expect(favAction.checked).toBe(true);
+      expect(screen.root.findAllByType(Tap).some((node) =>
+        propsOf(node, Tap).label === "Remove from favorites")).toBe(true);
       await press(findListRow(screen.root, "QR info"));
       expect(
         screen.root
@@ -419,8 +419,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(infoLabels).toContain("Provider ID");
       expect(infoLabels).toContain("Name in QR");
       expect(infoLabels).toContain("City");
-      expect(infoLabels).toContain("QR tag");
-      expect(infoLabels).toContain(suffix);
+      expect(infoLabels).not.toContain("QR tag");
+      expect(infoLabels).not.toContain(suffix);
       expect(infoLabels).toContain("Check this reference before reuse");
       await press(findTopSheetCloseButton(screen.root));
       await act(async () => {
@@ -677,7 +677,7 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
 
     const labels = allLabels(payeeSheet);
     expect(labels).toContain("Choose a QR code");
-    expect(labels).toContain("Unknown");
+    expect(labels).not.toContain("Unknown");
     expect(labels.some((l) => l.includes("QR #"))).toBe(false);
     expect(labels).not.toContain("Business");
     expect(labels).not.toContain("Personal");
@@ -689,11 +689,11 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
       propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("maybank");
-    expect(rows[0].findAllByType(Label)).toHaveLength(0);
+    expect(rows[0].findAllByType(Label).length).toBeGreaterThan(0);
     expect(
       rows[0].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["Star", "ChevronRight"]);
-    expect(allLabels(rows[1])).toEqual(["Unknown"]);
+    expect(allLabels(rows[1])).toContain("TEST ONLY");
     expect(
       rows[1].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["ChevronRight"]);
@@ -737,7 +737,7 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
   const tngBody = cases[0].raw.slice(0, -4).replace("0106000000", "0106890053");
   const payee = makePayee("ali", "Ali");
   const items: Array<LibraryItem> = [
-    makeQr("m1", payee.id, mbb1Body + crc16(mbb1Body)),
+    makeQr("m1", payee.id, mbb1Body + crc16(mbb1Body), { qrNameOverride: "Weekend stall" }),
     makeQr("m2", payee.id, mbb2Body + crc16(mbb2Body), { position: 1 }),
     makeQr("t1", payee.id, tngBody + crc16(tngBody), { position: 2 }),
   ];
@@ -763,13 +763,13 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
       propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("maybank");
-    expect(allLabels(rows[0])).toEqual(["QR 1"]);
-    expect(allLabels(rows[1])).toEqual(["QR 2"]);
+    expect(allLabels(rows[0])).toContain("Weekend stall");
+    expect(allLabels(rows[1])).toContain("TEST 6304 MART");
     expect(
       propsOf(rows[2].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("tng");
-    expect(rows[2].findAllByType(Label)).toHaveLength(0);
+    expect(rows[2].findAllByType(Label).length).toBeGreaterThan(0);
   } finally {
     await screen.unmount();
   }
@@ -1074,3 +1074,20 @@ test.each([
     }
   },
 );
+
+test("a single linked QR opens directly from Contacts with payee editing available", async () => {
+  const payee = makePayee("linked", "Original", { lookupKey: "key", cachedName: "Ali" });
+  const { adapters } = createFakeAdapters({
+    items: [makeQr("one", payee.id, cases[0].raw)],
+    payees: [payee],
+    launchPayeeId: payee.id,
+  });
+  const screen = await renderScreen(<App adapters={adapters} />);
+  try {
+    expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
+    expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe("details");
+    expect(allLabels(screen.root)).toContain("Ali");
+  } finally {
+    await screen.unmount();
+  }
+});

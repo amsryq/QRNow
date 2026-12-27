@@ -14,6 +14,7 @@ import {
   DEFAULT_HISTORY_LIMIT,
   DEFAULT_THEME,
   ITEM_SELECT_SQL,
+  PAYEE_SELECT_SQL,
   SCHEMA_VERSION,
   STARTUP_SNAPSHOT_QUERIES,
 } from "./startupSnapshot";
@@ -50,6 +51,10 @@ const SCHEMA = [
     manual_name TEXT NOT NULL CHECK (length(trim(manual_name)) > 0),
     lookup_key TEXT UNIQUE,
     cached_name TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS payee_name_overrides (
+    payee_id TEXT PRIMARY KEY REFERENCES payees(id) ON DELETE CASCADE,
+    name_override TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS qr_entries (
     id TEXT PRIMARY KEY NOT NULL,
@@ -272,22 +277,31 @@ export function createSqliteLibraryRepository(
     listScans: (limit = DEFAULT_HISTORY_LIMIT, offset = 0) =>
       transaction((tx) => readScanPage(tx, limit, offset)),
 
-    renamePayee: (payeeId, manualName) =>
+    renamePayee: (payeeId, name, contact) =>
       transaction(async (tx) => {
-        const trimmed = manualName.trim();
-        if (!trimmed) {
-          throw new Error("payee_name_required");
-        }
         const existing = await selectPayeeBy(tx, "id", payeeId);
         if (!existing) {
           throw new Error("payee_not_found");
         }
-        if (existing.lookupKey) {
-          throw new Error("payee_linked");
+        const linked = contact === undefined ? existing.lookupKey : contact?.lookupKey ?? null;
+        const cachedName = contact === undefined ? existing.cachedName : contact?.displayName ?? null;
+        const trimmed = name.trim();
+        if (!linked && !trimmed) {
+          throw new Error("payee_name_required");
         }
-        const updated: Payee = { ...existing, manualName: trimmed };
+        const updated: Payee = {
+          id: payeeId,
+          manualName: linked ? existing.manualName : trimmed,
+          lookupKey: linked,
+          cachedName,
+          ...(linked && trimmed ? { nameOverride: trimmed } : null),
+        };
         await upsertPayee(tx, updated);
-        await syncPayeeQrNames(tx, payeeId, trimmed);
+        await tx.execute("DELETE FROM payee_name_overrides WHERE payee_id = ?", [payeeId]);
+        if (updated.nameOverride) {
+          await tx.execute("INSERT INTO payee_name_overrides VALUES (?, ?)", [payeeId, updated.nameOverride]);
+        }
+        await syncPayeeQrNames(tx, payeeId, payeeDisplayName(updated));
         return updated;
       }),
 
@@ -315,7 +329,7 @@ export function createSqliteLibraryRepository(
         }
         const owner = target ?? payee;
         await upsertPayee(tx, { ...owner, lookupKey: key, cachedName });
-        await syncPayeeQrNames(tx, owner.id, cachedName ?? owner.manualName);
+        await syncPayeeQrNames(tx, owner.id, owner.nameOverride ?? cachedName ?? owner.manualName);
         return owner.id;
       }),
 
@@ -330,6 +344,7 @@ export function createSqliteLibraryRepository(
           lookupKey: null,
           cachedName: null,
         });
+        await tx.execute("DELETE FROM payee_name_overrides WHERE payee_id = ?", [payeeId]);
         await syncPayeeQrNames(tx, payeeId, payee.manualName);
         return true;
       }),
@@ -393,7 +408,7 @@ async function selectPayeeBy(
 ): Promise<Payee | null> {
   const row = await queryOne(
     executor,
-    `SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE ${column} = ? LIMIT 1`,
+    `${PAYEE_SELECT_SQL} WHERE ${column} = ? LIMIT 1`,
     [value],
   );
   return row ? mapPayee(row) : null;
@@ -695,6 +710,7 @@ function mapPayee(row: SqlRow): Payee {
   return {
     id: stringValue(row.id),
     manualName: stringValue(row.manual_name),
+    ...(row.name_override ? { nameOverride: stringValue(row.name_override) } : null),
     lookupKey: nullableStringValue(row.lookup_key),
     cachedName: nullableStringValue(row.cached_name),
   };

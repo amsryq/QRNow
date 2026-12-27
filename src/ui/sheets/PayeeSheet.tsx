@@ -2,10 +2,12 @@ import { useState } from "react";
 import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { inspectQrPayload } from "../../domain/library";
-import { payeeDisplayName } from "../../domain/model";
 import type { Payee, SavedQr } from "../../domain/model";
+import type { ContactRecord } from "../../domain/ports";
+import { entryInitials } from "../presenters/libraryView";
 import { useMessages } from "../../theme/Localization";
 import {
+  Avatar,
   Button,
   Glyph,
   Label,
@@ -47,17 +49,20 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
     (entry): entry is SavedQr =>
       entry.kind === "qr" && entry.payeeId === payee.id,
   );
-  const inspected = entries.map((entry) => ({
-    entry,
-    meta: inspectQrPayload(entry.payload, entry.providerOverride),
-  }));
-  const providerCounts = new Map<string, number>();
-  for (const { meta } of inspected) {
-    const key = meta.providerId ?? "__unknown__";
-    providerCounts.set(key, (providerCounts.get(key) ?? 0) + 1);
-  }
-  const seenPerProvider = new Map<string, number>();
-
+  const inspected = entries.map((entry) => {
+    const meta = inspectQrPayload(entry.payload, entry.providerOverride);
+    const title =
+      entry.qrNameOverride ||
+      meta.code?.qrName ||
+      messages.library.unavailableQr;
+    const detail = [
+      entry.qrNameOverride && meta.code?.qrName,
+      meta.code?.cityHint,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return { entry, meta, title, detail };
+  });
   return (
     <>
       {entries.length > 0 ? (
@@ -66,16 +71,8 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
             {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
           </Label>
           <ListGroup>
-            {inspected.map(({ entry, meta }) => {
+            {inspected.map(({ entry, meta, title, detail }) => {
               const providerInfo = meta.providerInfo;
-              const key = meta.providerId ?? "__unknown__";
-              const ordinal = (seenPerProvider.get(key) ?? 0) + 1;
-              seenPerProvider.set(key, ordinal);
-              const totalForProvider = providerCounts.get(key) ?? 1;
-              const duplicateLabel =
-                totalForProvider > 1
-                  ? copy.duplicateBankIndex(ordinal)
-                  : undefined;
               const favorite =
                 state.pendingFavoriteId === entry.id
                   ? !entry.favorite
@@ -85,8 +82,10 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                   key={entry.id}
                   testID="payee-code"
                   label={[
-                    providerInfo?.name ?? messages.library.unknownProvider,
-                    duplicateLabel,
+                    title,
+                    providerInfo?.name,
+                    detail,
+                    favorite && messages.sheets.entry.favorite,
                   ]
                     .filter(Boolean)
                     .join(" ")}
@@ -107,15 +106,18 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                   style={{ background: c.surface }}
                 >
                   <View layout={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <ProviderWordmark
-                      provider={providerInfo}
-                      height={24}
-                      maxWidth={180}
-                      fallbackLabel={messages.library.unknownProvider}
-                    />
-                    {duplicateLabel && (
-                      <Label font="meta" muted lines={1}>
-                        {duplicateLabel}
+                    <Label font="name">{title}</Label>
+                    {providerInfo && (
+                      <ProviderWordmark
+                        provider={providerInfo}
+                        height={22}
+                        maxWidth={180}
+                        fallbackLabel={providerInfo.name}
+                      />
+                    )}
+                    {detail && (
+                      <Label font="meta" muted>
+                        {detail}
                       </Label>
                     )}
                   </View>
@@ -159,64 +161,91 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
 function PayeeEditor({ payee }: { readonly payee: Payee }) {
   const messages = useMessages();
   const { engine, sheets, tell } = useApp();
-  const [manualName, setManualName] = useState(payee.manualName);
-  const nameLabel = messages.sheets.payee.nameLabel;
+  const copy = messages.sheets.payee;
+  const [name, setName] = useState(
+    payee.lookupKey ? (payee.nameOverride ?? "") : payee.manualName,
+  );
+  // Undefined keeps the live contact, null stages an unlink.
+  const [change, setChange] = useState<ContactRecord | null>();
+  const linked =
+    change === undefined ? Boolean(payee.lookupKey) : Boolean(change);
+  const contactName =
+    change?.displayName || payee.cachedName || payee.manualName;
 
-  async function linkContact() {
+  async function pick() {
     try {
       const picked = await engine.pickContact();
       if (!picked) {
         return;
       }
-      const result = await engine.linkPayeeContact(payee.id, picked);
-      if (result?.merged) {
-        sheets.close();
+      if (
+        engine
+          .getState()
+          .payees.some(
+            (p) => p.id !== payee.id && p.lookupKey === picked.lookupKey,
+          )
+      ) {
+        tell(copy.taken);
+        return;
       }
+      setChange(picked);
+      setName("");
     } catch {
-      tell(messages.sheets.payee.contactFailed);
+      tell(copy.contactFailed);
     }
   }
 
-  if (payee.lookupKey) {
-    return (
-      <>
-        <Label muted>{messages.sheets.payee.linkedContact}</Label>
-        <Label font="heading">{payeeDisplayName(payee)}</Label>
-        <Label muted>{messages.sheets.payee.linkedHint}</Label>
-        <ListRow
-          icon="Contact"
-          variant="destructive"
-          label={messages.sheets.payee.unlinkContact}
-          on={() => {
-            void engine.unlinkPayeeContact(payee.id);
-          }}
-        />
-      </>
-    );
+  async function save() {
+    if (!linked && !name.trim()) {
+      tell(copy.blankName);
+      return;
+    }
+    if (await engine.renamePayee(payee.id, name.trim(), change)) {
+      sheets.back();
+    }
   }
 
   return (
     <>
-      <Label font="item">{nameLabel}</Label>
-      <TextField value={manualName} onChangeText={setManualName} />
+      <View layout={{ alignItems: "center" }}>
+        <Avatar
+          label={entryInitials(
+            name.trim() || (linked ? contactName : payee.manualName),
+          )}
+          size={64}
+          radius={32}
+        />
+      </View>
+      <Label font="name">{copy.nameLabel}</Label>
+      <TextField
+        accessibilityLabel={copy.nameLabel}
+        value={name}
+        placeholder={linked ? contactName : copy.nameLabel}
+        onChangeText={setName}
+      />
+      <Label font="name">{copy.linkedContact}</Label>
+      <ListGroup>
+        <ListRow
+          icon="Contact"
+          chevron
+          label={linked ? contactName : copy.linkContact}
+          on={() => void pick()}
+        />
+        {linked && (
+          <ListRow
+            variant="destructive"
+            label={copy.unlinkContact}
+            on={() => {
+              setChange(null);
+              setName(name.trim() || payee.manualName);
+            }}
+          />
+        )}
+      </ListGroup>
       <Button
         variant="primary"
-        label={messages.sheets.payee.saveName}
-        on={() => {
-          const nextName = manualName.trim();
-          if (!nextName) {
-            tell(messages.sheets.payee.blankName);
-            return;
-          }
-          void engine.renamePayee(payee.id, nextName);
-        }}
-      />
-      <ListRow
-        icon="Contact"
-        label={messages.sheets.payee.linkContact}
-        on={() => {
-          void linkContact();
-        }}
+        label={messages.sheets.editor.saveChanges}
+        on={() => void save()}
       />
     </>
   );

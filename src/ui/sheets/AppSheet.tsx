@@ -14,7 +14,7 @@ import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
-import { Button, ListRow, Label, ListGroup } from "../primitives/kit";
+import { Button, ListRow, Label, ListGroup, Tap, Glyph, useColors } from "../primitives/kit";
 import { HowItWorksSheet } from "./HowItWorksSheet";
 import { listingLocation } from "../presenters/libraryView";
 import { ListingPreview, ListingSheet } from "./ListingSheet";
@@ -126,7 +126,8 @@ export function AppSheet({
   readonly filters: SheetFilters;
 }) {
   const messages = useMessages();
-  const { state, sheets } = useApp();
+  const { state, sheets, engine } = useApp();
+  const colors = useColors();
 
   if (!sheets.stack.length) {
     return null;
@@ -143,13 +144,12 @@ export function AppSheet({
           messages,
         );
         const active = entry.sheet;
+        const qr = active.kind === "qr" && (active.view === "details" || active.view === "duplicate")
+          ? state.items.find((item) => item.id === active.qrId && item.kind === "qr")
+          : undefined;
+        const favorite = qr && (state.pendingFavoriteId === qr.id ? !qr.favorite : qr.favorite);
         const payload =
-          active.kind === "qr" &&
-          (active.view === "details" || active.view === "duplicate")
-            ? state.items.find(
-                (item): item is Extract<typeof item, { kind: "qr" }> =>
-                  item.id === active.qrId && item.kind === "qr",
-              )?.payload
+          qr?.kind === "qr" ? qr.payload
             : active.kind === "scan" &&
                 (active.view === undefined || active.view === "review")
               ? state.history.find((event) => event.id === active.scanId)
@@ -172,6 +172,14 @@ export function AppSheet({
             closing={entry.closing}
             onDismiss={sheets.onDismiss}
             title={header.title}
+            headerAction={qr && (
+              <Tap label={favorite ? messages.sheets.entry.removeFavorite : messages.sheets.entry.addFavorite}
+                on={() => void engine.toggleFavorite(qr.id)}
+                layout={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
+                style={{ background: favorite ? colors.selected : colors.paper, cornerRadius: 24 }}>
+                <Glyph name="Star" color={favorite ? colors.blue : colors.secondary} />
+              </Tap>
+            )}
             subtitle={header.subtitle}
             footer={active.kind === "filters" && active.scope === "discover" ? (
               <Button label={messages.library.searchButton} on={() => {

@@ -63,9 +63,15 @@ export function AppProvider({
           case "payeeMerged":
             remapPayee(event.previous, event.owner);
             break;
-          case "openPayee":
-            openSheet({ kind: "payee", payeeId: event.payeeId, fromContacts: true });
+          case "openPayee": {
+            const codes = engine.getState().items.filter(
+              (item) => item.kind === "qr" && item.payeeId === event.payeeId,
+            );
+            openSheet(codes.length === 1
+              ? { kind: "qr", qrId: codes[0].id, view: "details" }
+              : { kind: "payee", payeeId: event.payeeId, fromContacts: true });
             break;
+          }
           case "resumeStashes":
             resumeStashes();
             break;

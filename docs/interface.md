@@ -6,6 +6,8 @@
 
 Keep favorites easy to reach. When two QRs belong to one payee, show enough detail to distinguish them. Switching QRs must update the preview, provider, warnings and actions together. A nickname helps users find a payee. Keep the encoded name visible during review.
 
+Open one QR directly from Saved or Contacts. For several QRs, show the QR display name or encoded name with the provider and city when available. Avoid numbered labels and checksum tags. Keep the bank shortcuts and temporary gallery notice together above management actions. Use the payee row to edit the owner and Move QR to transfer just that code.
+
 ## Sheets and pickers
 
 Use the [shared bottom sheet](../src/ui/primitives/BottomSheet.tsx) for review and actions. Request camera, photo or contact access when the user chooses that source. Keep the editor mounted while the contact picker is open so cancellation preserves unsaved edits. Hide covered sheets from accessibility traversal and expose the `close-sheet` ID only on the top sheet.

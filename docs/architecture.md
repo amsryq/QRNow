@@ -42,4 +42,6 @@ Resolve linked lookup keys in one asynchronous batch. Results keep input order a
 
 Store the Android Contacts `LOOKUP_KEY`. A row ID can change after a merge. Resolve names on load and resume. Fall back to the cached or manual name when access fails.
 
+Edit payee stages contact and label changes until Save. Selecting a contact clears the local override. The field shows the contact name as a placeholder. Store an explicit override in `payee_name_overrides` separately from the cached contact and original manual name. When unlinked, prefill the override or original manual name. An existing contact link on another payee blocks manual reassignment. Contact refresh can still reconcile merged Android contacts.
+
 Request read access for linking and write access separately for optional Contacts sync. Denying write access must leave the local link usable. Sync only linked payees. Unlinking must preserve the original contact and manual name. Test both cold and warm launches through a contact link.

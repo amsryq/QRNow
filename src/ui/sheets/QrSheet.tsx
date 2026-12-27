@@ -1,11 +1,22 @@
+import { View } from "nitro-ui-renderer";
 import { useState } from "react";
 import { useApp } from "../../app/AppProvider";
 import type { QrSheetView } from "../../app/sheetState";
 import { findSavedItemById, inspectQrPayload } from "../../domain/library";
 import { DeleteQrDialog } from "./DeleteQrDialog";
-import type { SavedQr } from "../../domain/model";
+import { payeeDisplayName } from "../../domain/model";
+import { entryInitials } from "../presenters/libraryView";
+import { MoveQr } from "./MoveQr";
 import { useMessages } from "../../theme/Localization";
-import { ListRow, Label, ListGroup } from "../primitives/kit";
+import {
+  Avatar,
+  Glyph,
+  ListRow,
+  Label,
+  ListGroup,
+  Tap,
+  useColors,
+} from "../primitives/kit";
 import { Editor } from "./Editor";
 import { QrCodeShell, QrInfoDetails } from "./QrSummary";
 
@@ -19,7 +30,8 @@ export function QrSheet({
   readonly fromDuplicate?: boolean;
 }) {
   const messages = useMessages();
-  const { state, engine, sheets, tell } = useApp();
+  const { state, engine, sheets } = useApp();
+  const colors = useColors();
 
   const item = findSavedItemById(state.items, qrId);
   if (!item || item.kind !== "qr") {
@@ -27,10 +39,12 @@ export function QrSheet({
   }
 
   const payee = state.payees.find((candidate) => candidate.id === item.payeeId);
-  const favorite =
-    state.pendingFavoriteId === item.id ? !item.favorite : item.favorite;
-  const savedQrs = state.items.filter(
-    (entry): entry is SavedQr => entry.kind === "qr",
+  const name = payee && payeeDisplayName(payee);
+  const multiple = state.items.some(
+    (other) =>
+      other.kind === "qr" &&
+      other.payeeId === item.payeeId &&
+      other.id !== item.id,
   );
 
   const { code } = inspectQrPayload(item.payload);
@@ -48,21 +62,19 @@ export function QrSheet({
       <QrInfoDetails
         code={code}
         duplicate={fromDuplicate}
-        linkedName={
-          payee?.lookupKey && payee.cachedName !== payee.manualName
-            ? payee.cachedName
-            : null
-        }
+        linkedName={payee?.lookupKey ? payee.cachedName : null}
       />
     );
+  }
+
+  if (view === "move") {
+    return <MoveQr qr={item} />;
   }
 
   if (view === "edit") {
     return (
       <Editor
         qr={item}
-        payees={state.payees}
-        savedQrs={savedQrs}
         onSave={(input) => {
           void engine.saveQr(input).then((saved) => {
             if (saved) {
@@ -70,8 +82,6 @@ export function QrSheet({
             }
           });
         }}
-        onPickContact={engine.pickContact}
-        tell={tell}
       />
     );
   }
@@ -94,14 +104,46 @@ export function QrSheet({
       }
       handoffTarget={{ qrId: item.id, payload: item.payload }}
     >
-      <Label
-        muted
-        font="meta"
-        weight="bold"
-        layout={{ marginTop: 4, marginLeft: 4 }}
-      >
-        {messages.sheets.entry.manageHeading}
-      </Label>
+      {name && (
+        <ListGroup>
+          <Tap
+            label={messages.sheets.payee.edit + ", " + name}
+            testID="edit-payee"
+            on={() =>
+              sheets.openSheet({
+                kind: "payee",
+                payeeId: item.payeeId,
+                editing: true,
+              })
+            }
+            layout={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              padding: 14,
+            }}
+            style={{ background: colors.surface }}
+          >
+            <Avatar label={entryInitials(name)} />
+            <View layout={{ flex: 1, minWidth: 0 }}>
+              <Label font="name">{name}</Label>
+              <Label font="meta" muted>
+                {messages.sheets.titles.payee}
+              </Label>
+            </View>
+            <Glyph name="Pencil" size={18} color={colors.blue} />
+          </Tap>
+          {multiple && (
+            <ListRow
+              label={messages.sheets.payee.another}
+              chevron
+              on={() =>
+                sheets.openSheet({ kind: "payee", payeeId: item.payeeId })
+              }
+            />
+          )}
+        </ListGroup>
+      )}
       <ListGroup>
         <ListRow
           icon="Pencil"
@@ -112,10 +154,12 @@ export function QrSheet({
           }
         />
         <ListRow
-          icon="Contact"
+          icon="ArrowDownUp"
           chevron
-          label={messages.sheets.entry.managePayee}
-          on={() => sheets.openSheet({ kind: "payee", payeeId: item.payeeId })}
+          label={messages.sheets.payee.move}
+          on={() =>
+            sheets.openSheet({ kind: "qr", qrId: item.id, view: "move" })
+          }
         />
         <ListRow
           icon="Share2"
@@ -132,14 +176,6 @@ export function QrSheet({
           on={() =>
             sheets.openSheet({ kind: "qr", qrId: item.id, view: "info" })
           }
-        />
-        <ListRow
-          icon="Star"
-          label={messages.sheets.entry.favorite}
-          checked={favorite}
-          on={() => {
-            void engine.toggleFavorite(item.id);
-          }}
         />
       </ListGroup>
     </QrCodeShell>

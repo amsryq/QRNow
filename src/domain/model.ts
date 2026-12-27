@@ -19,6 +19,7 @@ export function parseListingUrl(url: string): ListingUrl | null {
 
 export type Payee = {
   readonly id: string;
+  readonly nameOverride?: string;
   readonly manualName: string;
   readonly lookupKey: string | null;
   readonly cachedName: string | null;
@@ -82,7 +83,7 @@ export type LibrarySnapshot = {
 };
 
 export function payeeDisplayName(payee: Payee): string {
-  return payee.cachedName ?? payee.manualName;
+  return payee.nameOverride ?? payee.cachedName ?? payee.manualName;
 }
 
 export function createId(prefix: string): string {

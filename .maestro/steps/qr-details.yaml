@@ -24,8 +24,9 @@ name: qr-details
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: bank-apps-scrolled
-- assertVisible: "Edit details"
-- tapOn: "Edit details"
+- scrollUntilVisible:
+    element: "Edit QR"
+- tapOn: "Edit QR"
 - waitForAnimationToEnd
 - runFlow:
     when:
@@ -34,4 +35,14 @@ name: qr-details
       - takeScreenshot: edit-details
 - tapOn:
     id: close-sheet
-- assertVisible: "Edit details"
+- assertVisible: "Edit QR"
+- scrollUntilVisible:
+    element: "Move to another payee"
+    direction: DOWN
+- tapOn: "Move to another payee"
+- assertVisible: "New payee"
+- tapOn: "New payee"
+- assertVisible: "Payee name"
+- tapOn:
+    id: close-sheet
+- assertVisible: "Move to another payee"

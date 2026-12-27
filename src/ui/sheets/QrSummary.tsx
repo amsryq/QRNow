@@ -12,7 +12,6 @@ import type { ViewRef } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { BANK_OPTIONS, findProviderById } from "../../domain/banks";
 import type { BankId } from "../../domain/banks";
-import { formatQrTag } from "../../domain/duitnow";
 import type { RecognizedQr } from "../../domain/duitnow";
 import { bankIcons } from "../../theme/bankIcons";
 import { useMessages } from "../../theme/Localization";
@@ -418,7 +417,6 @@ export function QrInfoDetails({
           </Label>
         </View>
       )}
-      <InfoRow label={entry.qrTagLabel} value={formatQrTag(code.raw)} />
       {duplicate && (
         <Label muted font="meta">
           {entry.duplicateNote}

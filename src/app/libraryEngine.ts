@@ -641,10 +641,16 @@ export function createLibraryEngine(
         await refresh(repo);
       }),
 
-    renamePayee: (payeeId: string, manualName: string) =>
+    renamePayee: (payeeId: string, manualName: string, contact?: ContactRecord | null) =>
       runExclusiveBool(async (repo) => {
-        await repo.renamePayee(payeeId, manualName);
+        if (contact && !(await adapters.contacts.ensureReadAccess())) {
+          throw new Error("contacts_permission_denied");
+        }
+        const updated = await repo.renamePayee(payeeId, manualName, contact);
         await refresh(repo);
+        if (updated.lookupKey || contact === null) {
+          await syncConnectedApps(state.payees, Boolean(contact));
+        }
         emitNotice({ kind: "updated" });
       }),
 

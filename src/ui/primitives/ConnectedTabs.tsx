@@ -140,7 +140,9 @@ function ConnectedTab({
   }, [bg, reduced, targetRadius]);
 
   const gestures = useMemo(() => {
-    if (disabled) return [];
+    if (disabled) {
+      return [];
+    }
     const beginHold = () => {
       holdingRef.current = true;
       const view = viewRef.current;

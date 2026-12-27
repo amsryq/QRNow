@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
-  ScrollView,
   ScrollViewContent,
   View,
   useViewSize,
@@ -22,6 +21,7 @@ import {
   fillLayout,
   useColors,
 } from "../primitives/kit";
+import { SheetScrollView } from "../primitives/BottomSheet";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 const CANCELLED: CaptureResult = { kind: "cancelled" };
@@ -264,9 +264,7 @@ export function PhotoPickerSheet({
       onDidDismiss={onDidDismiss}
     >
       <View layout={{ height: listHeight }}>
-        <ScrollView
-          contentInsetAdjustmentBehavior="never"
-          isNestedScrollingEnabled
+        <SheetScrollView
           onScroll={handleScroll}
           layout={{ flex: 1 }}
         >
@@ -374,7 +372,7 @@ export function PhotoPickerSheet({
               <Spinner color={c.primary} layout={{ paddingVertical: spacing.md }} />
             )}
           </ScrollViewContent>
-        </ScrollView>
+        </SheetScrollView>
         {decoding && (
           <View
             layout={{

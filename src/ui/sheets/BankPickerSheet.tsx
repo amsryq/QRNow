@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
+import { ScrollViewContent, View } from "nitro-ui-renderer";
 import { PROVIDERS } from "../../domain/banks";
 import type { Provider, ProviderId } from "../../domain/banks";
 import { useWindowSize } from "../../host/native";
@@ -8,6 +8,7 @@ import { shape, space, spacing } from "../../theme/tokens";
 import { ProviderIcon } from "../primitives/ProviderBadge";
 import { TextField } from "../primitives/TextField";
 import { Avatar, Button, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
+import { SheetScrollView } from "../primitives/BottomSheet";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 export type BankPickerResult =
@@ -105,9 +106,7 @@ export function BankPickerSheet({
         </View>
       }
     >
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        isNestedScrollingEnabled
+      <SheetScrollView
         layout={{ flex: 0, height: listHeight }}
       >
         <ScrollViewContent
@@ -260,7 +259,7 @@ export function BankPickerSheet({
             </View>
           )}
         </ScrollViewContent>
-      </ScrollView>
+      </SheetScrollView>
     </PickerSheet>
   );
 }

@@ -80,6 +80,14 @@ export class GestureRecognizer {
   dispose = jest.fn();
 }
 
+class ScrollPan extends GestureRecognizer {
+  readonly kind = "scroll";
+}
+
+export function isScrollPan(value: unknown): value is ScrollPan {
+  return typeof value === "object" && value !== null && "kind" in value && value.kind === "scroll";
+}
+
 export class TapGestureRecognizer extends GestureRecognizer {
   readonly kind = "tap";
   onTap?: (recognizer: TapGestureRecognizer, view: MockViewRef) => void;
@@ -118,6 +126,10 @@ export function isMockTextInputRef(
 }
 
 export class PanGestureRecognizer extends GestureRecognizer {
+  shouldRecognizeSimultaneouslyWith?: (
+    recognizer: PanGestureRecognizer,
+    other: GestureRecognizer,
+  ) => boolean;
   gestureRecognizerShouldBegin?: (
     recognizer: PanGestureRecognizer,
     view: MockViewRef,
@@ -475,9 +487,15 @@ export function ScrollView({
 }: MockViewProps & {
   onScroll?: (event: { contentOffset: { x: number; y: number } }) => void;
 }) {
-  const [instance] = useState<MockViewRef>(() => createMockViewRef());
+  const [instance] = useState(() => ({
+    ...createMockViewRef(),
+    panGestureRecognizer: new ScrollPan(),
+  }));
   useImperativeHandle(ref, () => instance, [instance]);
-  return createElement("nitro-scroll-view", props, children);
+  return createElement("nitro-scroll-view", {
+    ...props,
+    panGestureRecognizer: instance.panGestureRecognizer,
+  }, children);
 }
 
 export function ScrollViewContent({ ref, children, ...props }: MockViewProps) {

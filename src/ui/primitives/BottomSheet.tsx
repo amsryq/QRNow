@@ -22,7 +22,7 @@ import {
   useSafeAreaInsets,
   useViewSize,
 } from "nitro-ui-renderer";
-import type { ViewRef } from "nitro-ui-renderer";
+import type { ScrollViewProps, ScrollViewRef, ViewRef } from "nitro-ui-renderer";
 import { libraryStore } from "../../host/store";
 import { useBackPress, useWindowSize } from "../../host/native";
 import { exitMs, spring, springs, timed, tween } from "../../theme/motion";
@@ -42,6 +42,33 @@ export type SheetHandle = {
 const CLOSE_MS = Math.round(timed.exitSheet.duration * 1000);
 const REVEAL_FALLBACK_MS = 32;
 
+type SheetScroll = { view: ScrollViewRef | null; offset: number };
+const SheetScrollContext = createContext<RefObject<SheetScroll> | null>(null);
+
+export function SheetScrollView({ onScroll, ...props }: Omit<ScrollViewProps, "ref">) {
+  const scrollRef = useContext(SheetScrollContext);
+  const attach = useCallback((view: ScrollViewRef | null) => {
+    if (scrollRef) {
+      scrollRef.current = { view, offset: 0 };
+    }
+  }, [scrollRef]);
+
+  return (
+    <ScrollView
+      {...props}
+      ref={attach}
+      contentInsetAdjustmentBehavior="never"
+      isNestedScrollingEnabled
+      onScroll={(event) => {
+        if (scrollRef) {
+          scrollRef.current.offset = event.contentOffset.y;
+        }
+        onScroll?.(event);
+      }}
+    />
+  );
+}
+
 type SheetContainerProps = {
   readonly sheetRef?: Ref<SheetHandle>;
   readonly children: ReactNode;
@@ -52,7 +79,6 @@ type SheetContainerProps = {
   readonly detent: number | "auto";
   readonly ready?: boolean;
   readonly expectedContentHeight?: number;
-  readonly scrollOffsetRef?: RefObject<number>;
   readonly animated?: boolean;
   readonly covered?: boolean;
   readonly portal?: boolean;
@@ -69,7 +95,6 @@ function SheetSurface({
   detent,
   ready = true,
   expectedContentHeight = 0,
-  scrollOffsetRef,
   animated = true,
 }: SheetContainerProps) {
   const c = useColors();
@@ -80,6 +105,7 @@ function SheetSurface({
   const shouldAnimate = animated && !reduced;
   const backdropRef = useRef<ViewRef>(null);
   const sheetRef = useRef<ViewRef | null>(null);
+  const scrollRef = useRef<SheetScroll>({ view: null, offset: 0 });
   const { ref: sheetSizeRef, size: sheetSize } = useViewSize();
   const { ref: headerSizeRef, size: headerSize } = useViewSize();
   const headerHeightRef = useRef(0);
@@ -268,26 +294,27 @@ function SheetSurface({
     const pan = new PanGestureRecognizer();
     const canExpand = restingHeight !== undefined && restingHeight < maximum;
     let draggingExpand = false;
+    let fromScroll = false;
+    let dragOrigin = 0;
+    let movedSheet = false;
+    pan.shouldRecognizeSimultaneouslyWith = (_, other) =>
+      other === scrollRef.current.view?.panGestureRecognizer;
     pan.gestureRecognizerShouldBegin = (recognizer, view) => {
-      if (closingRef.current) {
+      const sheet = sheetRef.current;
+      if (!sheet || closingRef.current || covered) {
         return false;
       }
       const { x, y } = recognizer.translation(view);
       if (Math.abs(y) <= Math.abs(x)) {
         return false;
       }
-      const inHeader =
-        headerHeightRef.current > 0 &&
-        recognizer.location(view).y <= headerHeightRef.current;
-      if (inHeader) {
-        draggingExpand = y < 0 && canExpand && !expanded;
-        return y > 0 || draggingExpand;
-      }
-      draggingExpand = false;
-      if (y > 0) {
-        return (scrollOffsetRef?.current ?? 0) <= 1;
-      }
-      return false;
+      const startY = recognizer.location(sheet).y - y;
+      const inHeader = startY >= 0 && startY < headerHeightRef.current;
+      draggingExpand = inHeader && y < 0 && canExpand && !expanded;
+      fromScroll = (scrollRef.current.view?.panGestureRecognizer.numberOfTouches ?? 0) > 0;
+      dragOrigin = 0;
+      movedSheet = false;
+      return y > 0 || draggingExpand;
     };
     pan.onPan = (recognizer) => {
       if (closingRef.current) {
@@ -298,12 +325,21 @@ function SheetSurface({
       if (!sheet) {
         return;
       }
-      const distance = slideDistance();
       const delta = recognizer.translation(sheet).y;
+      // Android delivers the pan before scrolling each move. Keep the sheet
+      // stationary until the list reaches the top, then follow the same drag.
+      if (fromScroll && scrollRef.current.offset > 0) {
+        dragOrigin = delta;
+      }
+      const distance = slideDistance();
       const currentHeight = draggingExpand
         ? Math.min(maximum, Math.max(restingHeight ?? 0, (targetHeight ?? 0) - delta))
         : targetHeight;
-      const ty = Math.max(0, delta);
+      const ty = Math.max(0, delta - dragOrigin);
+      if (!draggingExpand && !movedSheet && ty === 0) {
+        return;
+      }
+      movedSheet = true;
       if (
         recognizer.state === GestureRecognizerState.Began ||
         recognizer.state === GestureRecognizerState.Changed
@@ -368,11 +404,12 @@ function SheetSurface({
     maximum,
     restingHeight,
     targetHeight,
-    scrollOffsetRef,
+    covered,
   ]);
 
   return (
     <View
+      gestureRecognizers={dragGestures}
       layout={{
         ...fillLayout,
         justifyContent: "flex-end",
@@ -390,7 +427,6 @@ function SheetSurface({
       />
       <View
         ref={attachSheetRef}
-        gestureRecognizers={dragGestures}
         layout={{
           maxHeight: maximum,
           height: dragHeight ?? targetHeight,
@@ -417,7 +453,9 @@ function SheetSurface({
           />
           {header}
         </View>
-        {children}
+        <SheetScrollContext.Provider value={scrollRef}>
+          {children}
+        </SheetScrollContext.Provider>
       </View>
     </View>
   );
@@ -563,11 +601,6 @@ export function BottomSheet({
       ? Math.min(1, Math.max(0.1, openingHeight / windowHeight))
       : 1;
   const sheet = useRef<SheetHandle>(null);
-  const scrollOffsetRef = useRef(0);
-
-  useEffect(() => {
-    scrollOffsetRef.current = 0;
-  }, [contentKey]);
 
   useEffect(() => {
     if (closing) {
@@ -598,7 +631,6 @@ export function BottomSheet({
       detent={detent}
       ready={layoutReady}
       expectedContentHeight={contentHeight}
-      scrollOffsetRef={scrollOffsetRef}
       cornerRadius={radii.sheet}
       backgroundColor={c.paper}
       onDidDismiss={() => onDismiss(sheetId)}
@@ -615,13 +647,8 @@ export function BottomSheet({
         />
       }
     >
-      <ScrollView
+      <SheetScrollView
         key={contentKey}
-        contentInsetAdjustmentBehavior="never"
-        isNestedScrollingEnabled
-        onScroll={(event) => {
-          scrollOffsetRef.current = event.contentOffset.y;
-        }}
         layout={
           isAuto
             ? {
@@ -647,7 +674,7 @@ export function BottomSheet({
             </QrSheetAnchor.Provider>
           </View>
         </ScrollViewContent>
-      </ScrollView>
+      </SheetScrollView>
       {footer && (
         <View
           layout={{

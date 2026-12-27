@@ -36,7 +36,15 @@ import {
   scrollTo,
   typeText,
 } from "./helpers";
-import { ScrollViewContent } from "./renderer";
+import {
+  createMockViewRef,
+  GestureRecognizerState,
+  isScrollPan,
+  ScrollView,
+  ScrollViewContent,
+  View,
+} from "./renderer";
+import type { PanGestureRecognizer } from "./renderer";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -185,6 +193,68 @@ test("PhotoPickerSheet pages once per cursor, guards duplicate decode taps, and 
       pendingDecode.resolve({ kind: "captured", payload: cases[0].raw });
     });
     expect(onSettle).toHaveBeenCalledTimes(1);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("contact list consumes the drag up to the top and only the remaining pull dismisses", async () => {
+  const onSettle = jest.fn();
+  const screen = await renderScreen(
+    wrapSheet(<ContactPickerSheet searchContacts={async () => []} onSettle={onSettle} />),
+  );
+  try {
+    const list = screen.root.findByType(ScrollView);
+    const native = list.children[0];
+    if (typeof native === "string") {
+      throw new Error("Missing contact list");
+    }
+    const scrollPan: unknown = native.props.panGestureRecognizer;
+    const pan = screen.root.findAllByType(View)
+      .flatMap((node) => propsOf(node, View).gestureRecognizers ?? [])
+      .find((gesture): gesture is PanGestureRecognizer => "translation" in gesture);
+    if (!pan || !isScrollPan(scrollPan)) {
+      throw new Error("Missing sheet or list gesture");
+    }
+    const view = createMockViewRef();
+    const move = (state: GestureRecognizerState, y: number) => {
+      pan.state = state;
+      pan.translation = () => ({ x: 0, y });
+      pan.location = () => ({ x: 0, y: 500 + y });
+      if (state === GestureRecognizerState.Began) {
+        expect(pan.gestureRecognizerShouldBegin?.(pan, view)).toBe(true);
+        expect(pan.shouldRecognizeSimultaneouslyWith?.(pan, scrollPan)).toBe(true);
+      }
+      pan.onPan?.(pan, view);
+    };
+    const { Began, Changed, Ended, Cancelled } = GestureRecognizerState;
+    await scrollTo(list, 300);
+    move(Began, 15);
+    move(Changed, 180);
+    move(Ended, 180);
+    expect(onSettle).not.toHaveBeenCalled();
+
+    await scrollTo(list, 120);
+    move(Began, 15);
+    move(Changed, 120);
+    await scrollTo(list, 0);
+    move(Changed, 128);
+    move(Ended, 128);
+    expect(onSettle).not.toHaveBeenCalled();
+
+    move(Began, 15);
+    move(Changed, 160);
+    move(Cancelled, 160);
+    expect(onSettle).not.toHaveBeenCalled();
+
+    await scrollTo(list, 120);
+    move(Began, 15);
+    move(Changed, 120);
+    await scrollTo(list, 0);
+    move(Changed, 260);
+    move(Ended, 260);
+    expect(onSettle).toHaveBeenCalledTimes(1);
+    expect(onSettle).toHaveBeenCalledWith(null);
   } finally {
     await screen.unmount();
   }

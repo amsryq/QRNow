@@ -12,10 +12,10 @@ name: capture sources
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: photo-picker
-- tapOn: "Use system picker"
-- assertNotVisible: "Use system picker"
+- tapOn: "Browse all photos"
+- assertNotVisible: "Browse all photos"
 - back
-- assertVisible: "Use system picker"
+- assertVisible: "Browse all photos"
 - tapOn:
     id: close-sheet
 - assertNotVisible:

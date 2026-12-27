@@ -21,7 +21,7 @@ export function SharedPhotos({
     engine,
     sheets: { close, openSheet, stack },
   } = useApp();
-  const { t, app } = useMessages();
+  const { app, sheets } = useMessages();
 
   // Wait for picker work and every sheet above the inbox to finish.
   useEffect(() => {
@@ -104,7 +104,7 @@ export function SharedPhotos({
   if (!progress) {
     return null;
   }
-  const label = t("Scanning files", "Mengimbas fail");
+  const label = sheets.shared.scanningFiles;
   return (
     <StatusNotice
       text={label + " · " + progress.text}

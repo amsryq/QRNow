@@ -62,7 +62,7 @@ function parseGrant(json: string, permission: string): boolean {
 
 export function ScannerSheet() {
   const { engine, sheets } = useApp();
-  const { t } = useMessages();
+  const { sheets: copy } = useMessages();
   const c = useColors();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [deniedOnce, setDeniedOnce] = useState(false);
@@ -189,10 +189,7 @@ export function ScannerSheet() {
         <View layout={{ width: "100%" }}>
           <Button
             variant="secondary"
-            label={t(
-              "Camera unavailable. Try again",
-              "Kamera tidak tersedia. Cuba lagi",
-            )}
+            label={copy.scanner.unavailableRetry}
             on={() => {
               setFailed(false);
               setRetryCount((count) => count + 1);
@@ -224,19 +221,13 @@ export function ScannerSheet() {
           {deniedOnce ? (
             <Button
               variant="secondary"
-              label={t(
-                "Allow camera access in settings",
-                "Benarkan akses kamera dalam tetapan",
-              )}
+              label={copy.scanner.allowInSettings}
               on={() => void Linking.openSettings().catch(() => setFailed(true))}
             />
           ) : (
             <Button
               variant="primary"
-              label={t(
-                "Allow camera access to scan",
-                "Benarkan akses kamera untuk mengimbas",
-              )}
+              label={copy.scanner.allowToScan}
               on={requestAgain}
             />
           )}
@@ -304,10 +295,7 @@ export function ScannerSheet() {
         align="center"
         layout={{ paddingVertical: spacing.xs }}
       >
-        {t(
-          "Point the camera at a DuitNow QR",
-          "Halakan kamera ke kod QR DuitNow",
-        )}
+        {copy.scanner.pointAtQr}
       </Label>
     </>
   );

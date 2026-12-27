@@ -165,7 +165,7 @@ test("PhotoPickerSheet pages once per cursor, guards duplicate decode taps, and 
   try {
     expect(listPhotos).toHaveBeenCalledTimes(1);
     expect(listPhotos).toHaveBeenLastCalledWith(undefined);
-    expect(allLabels(screen.root)).toContain("Showing selected photos");
+    expect(allLabels(screen.root)).toContain("Only selected photos are visible");
 
     await scrollTo(screen.root, 200);
     await scrollTo(screen.root, 200);
@@ -359,7 +359,7 @@ test("system picker cancellation keeps the grid open and resume reloads recent p
     await press(findTapByTestId(screen.root, "add-qr"));
     await press(findTapByTestId(screen.root, "dock-photo"));
     expect(allLabels(screen.root)).not.toContain("Working…");
-    expect(allLabels(screen.root)).toContain("Use system picker");
+    expect(allLabels(screen.root)).toContain("Browse all photos");
     await press(findTapByTestId(screen.root, "system-photo-picker"));
     expect(pickSystemPhoto).toHaveBeenCalledTimes(1);
     expect(screen.root.findAllByType(PhotoPickerSheet)).toHaveLength(1);

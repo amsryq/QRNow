@@ -78,7 +78,7 @@ export function LibraryDock({
   );
   const openRafRef = useRef<number | undefined>(undefined);
 
-  const closeLabel = messages.t("Close menu", "Tutup menu");
+  const closeLabel = messages.app.closeMenu;
   const shadow = [
     {
       offsetX: 0,

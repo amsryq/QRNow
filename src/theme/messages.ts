@@ -14,23 +14,23 @@ export function createMessages(isMalay: boolean) {
   const t = (en: string, bm: string) => (isMalay ? bm : en);
 
   const decodeMessage = t(
-    "Couldn’t read a complete QR. Try a clearer photo.",
-    "Kod QR tidak dapat dibaca. Cuba foto yang lebih jelas.",
+    "Couldn’t read the whole QR. Try a clearer photo.",
+    "Kod QR tidak dapat dibaca sepenuhnya. Cuba foto yang lebih jelas.",
   );
   const checksumMessage = t(
-    "The checksum failed. Ask for the original QR.",
-    "Semakan kod gagal. Minta kod QR asal.",
+    "Couldn’t verify this QR. Ask for the original QR.",
+    "Kod QR ini tidak dapat disahkan. Minta kod QR asal.",
   );
   const unsupportedMessage = t(
-    "This QR isn’t supported. Choose a domestic DuitNow QR.",
-    "Kod ini tidak disokong. Pilih kod QR DuitNow tempatan.",
+    "This QR isn’t supported. Choose a Malaysian DuitNow QR.",
+    "Kod QR ini tidak disokong. Pilih kod QR DuitNow Malaysia.",
   );
   const billMessage = t(
-    "Bill payments aren’t supported. Use the original in your bank app.",
-    "Bayaran bil tidak disokong. Gunakan kod asal dalam aplikasi bank.",
+    "Bill payments aren’t supported. Use the original QR in your payment app.",
+    "Bayaran bil tidak disokong. Gunakan kod QR asal dalam aplikasi pembayaran anda.",
   );
   const cleanupFailureMessage = t(
-    "Removal couldn’t be confirmed. Check Pictures/QRNow and remove only the temporary copy.",
+    "Couldn’t confirm deletion. Check Pictures/QRNow and delete only the temporary copy.",
     "Pemadaman tidak dapat disahkan. Semak Pictures/QRNow dan padam salinan sementara sahaja.",
   );
 
@@ -65,37 +65,37 @@ export function createMessages(isMalay: boolean) {
 
   const handoffNotices: Record<HandoffOutcome, string> = {
     opened: t(
-      "If your bank scanner supports gallery import, choose the newest QRNow image. Check the recipient and amount.",
-      "Jika pengimbas bank menyokong import galeri, pilih imej QRNow terkini. Semak penerima dan jumlah.",
+      "If your scanner supports gallery photos, choose the newest QRNow image. Check the recipient and amount.",
+      "Jika pengimbas menyokong foto galeri, pilih imej QRNow terkini. Semak penerima dan jumlah.",
     ),
     blocked: unsupportedMessage,
     missing_app: t(
-      "The bank app isn’t available. No copy was created.",
-      "Aplikasi bank tidak tersedia. Tiada salinan dibuat.",
+      "That payment app isn’t available. No copy was created.",
+      "Aplikasi pembayaran itu tidak tersedia. Tiada salinan dibuat.",
     ),
     unavailable: t(
-      "Gallery handoff needs Android 10 or later. Use the original.",
-      "Fungsi ini memerlukan Android 10 atau lebih baharu. Gunakan kod asal.",
+      "Opening payment apps from QRNow requires Android 10 or later. Use the original QR.",
+      "Fungsi ini memerlukan Android 10 atau lebih baharu. Gunakan kod QR asal.",
     ),
     mismatch: t(
-      "Couldn’t reproduce the QR exactly. Use the original.",
-      "Kod QR tidak dapat disalin dengan tepat. Gunakan kod asal.",
+      "Couldn’t reproduce this QR exactly. Use the original QR.",
+      "Kod QR ini tidak dapat dijana semula dengan tepat. Gunakan kod QR asal.",
     ),
     storage: t(
-      "Couldn’t save a temporary copy. Check storage and try again.",
-      "Salinan sementara tidak dapat disimpan. Semak storan dan cuba lagi.",
+      "Couldn’t save a temporary copy. Check your storage and try again.",
+      "Salinan sementara tidak dapat disimpan. Semak storan anda dan cuba lagi.",
     ),
     launch: t(
-      "The bank app didn’t open. The copy was removed. Try again.",
-      "Aplikasi bank tidak dibuka. Salinan telah dipadam. Cuba lagi.",
+      "The payment app didn’t open, so the copy was deleted. Try again.",
+      "Aplikasi pembayaran gagal dibuka, jadi salinan telah dipadam. Cuba lagi.",
     ),
     cleanup: cleanupFailureMessage,
   };
 
   const cleanupNotices: Record<"removed" | "cleanup", string> = {
     removed: t(
-      "No temporary copy remains tracked.",
-      "Tiada lagi salinan sementara dalam rekod.",
+      "No temporary copy left to delete.",
+      "Tiada salinan sementara untuk dipadam.",
     ),
     cleanup: cleanupFailureMessage,
   };
@@ -111,19 +111,20 @@ export function createMessages(isMalay: boolean) {
       brand: "QRNow",
       openInQrNow: t("Open in QRNow", "Buka dalam QRNow"),
       cancel: t("Cancel", "Batal"),
+      closeMenu: t("Close menu", "Tutup menu"),
       gotIt: t("Got it", "Faham"),
       working: t("Working…", "Memproses…"),
       actionFailed: t(
-        "Could not complete the action. Try again.",
-        "Tindakan gagal. Cuba lagi.",
+        "Couldn’t complete that. Try again.",
+        "Tindakan tidak dapat diselesaikan. Cuba lagi.",
       ),
       storageOpenFailed: t(
-        "Could not open the library. Restart QRNow to retry.",
-        "Pustaka tidak dapat dibuka. Mulakan semula QRNow.",
+        "Couldn’t open your saved QRs. Restart QRNow to try again.",
+        "Kod QR tersimpan tidak dapat dibuka. Mulakan semula QRNow untuk mencuba lagi.",
       ),
       directoryUnavailable: t(
-        "Directory unavailable.",
-        "Direktori tidak tersedia.",
+        "Couldn’t load sedekah.je",
+        "sedekah.je tidak dapat dimuatkan",
       ),
     },
     tabs: {
@@ -143,12 +144,12 @@ export function createMessages(isMalay: boolean) {
       directoryCredit: t("Powered by", "Dikuasakan oleh"),
       directoryInfo: t("About sedekah.je searches", "Tentang carian sedekah.je"),
       discoverNotice: t(
-        "Opening Charity loads mosques and surau from sedekah.je. QRNow sends your selected filters and submitted search terms to find mosques and surau.",
-        "Apabila anda membuka tab Sedekah, QRNow memuatkan senarai masjid dan surau daripada sedekah.je. QRNow menghantar penapis yang dipilih dan kata carian yang dihantar untuk mencari masjid dan surau.",
+        "Opening Charity loads mosques and surau from sedekah.je. QRNow sends your selected filters and search terms to find them.",
+        "Apabila anda membuka tab Sedekah, QRNow memuatkan senarai masjid dan surau daripada sedekah.je. Penapis yang dipilih dan kata carian anda akan dihantar untuk mencarinya.",
       ),
       directoryPrivacy: t(
         "Near me uses your approximate location on this device to sort results by distance. Your location and saved QRs stay on your device.",
-        "Berdekatan menggunakan anggaran lokasi anda pada peranti ini untuk menyusun hasil mengikut jarak. Lokasi dan kod QR tersimpan anda kekal pada peranti ini.",
+        "Berdekatan menggunakan lokasi anggaran anda pada peranti ini untuk menyusun hasil mengikut jarak. Lokasi dan kod QR tersimpan anda kekal pada peranti ini.",
       ),
       nearby: t("Near me", "Berdekatan"),
       nearest: t("Nearby", "Berdekatan"),
@@ -158,7 +159,7 @@ export function createMessages(isMalay: boolean) {
       searching: t("Searching…", "Mencari…"),
       more: t("Load more", "Muat lagi"),
       connectionHint: t("Check your connection and try again.", "Semak sambungan internet dan cuba lagi."),
-      filterHint: t("Submit your search to see results.", "Hantar carian untuk melihat hasil."),
+      filterHint: t("Search to see results.", "Buat carian untuk melihat hasil."),
       searchButton: t("Search", "Cari"),
       sortNewest: t("Newest", "Terbaharu"),
       sortRecentlyUsed: t("Recently used", "Baru digunakan"),
@@ -184,9 +185,9 @@ export function createMessages(isMalay: boolean) {
         isMalay
           ? `${count} imbasan perlu disemak`
           : `${count} ${count === 1 ? "scan needs" : "scans need"} review`,
-      savedToast: t("Saved to library", "Disimpan ke pustaka"),
+      savedToast: t("QR saved", "Kod QR disimpan"),
       updatedToast: t("Changes saved", "Perubahan disimpan"),
-      removedToast: t("Removed from library", "Dipadam daripada pustaka"),
+      removedToast: t("QR deleted", "Kod QR dipadam"),
     },
     settings: {
       language: t("Language", "Bahasa"),
@@ -198,15 +199,15 @@ export function createMessages(isMalay: boolean) {
         Light: t("Light", "Cerah"),
         Dark: t("Dark", "Gelap"),
       } as const,
-      temporary: t("Temporary QR image", "Imej QR sementara"),
+      temporary: t("Temporary gallery copy", "Salinan galeri sementara"),
       copyHint: t(
-        "Remove the gallery copy created for your bank app. Your saved QRs stay in the library.",
-        "Padam salinan galeri yang dibuat untuk aplikasi bank anda. Kod QR tersimpan kekal dalam pustaka.",
+        "Delete the gallery copy created for your payment app. Your saved QRs won’t be deleted.",
+        "Padam salinan galeri yang dibuat untuk aplikasi pembayaran anda. Kod QR tersimpan anda tidak akan dipadam.",
       ),
-      removeCopy: t("Remove temporary copy", "Padam salinan sementara"),
+      removeCopy: t("Delete temporary copy", "Padam salinan sementara"),
     },
     sheets: {
-      close: t("Close sheet", "Tutup panel"),
+      close: t("Close", "Tutup"),
       titles: {
         add: t("Add QR", "Tambah QR"),
         recent: t("Recent scans", "Imbasan terkini"),
@@ -221,7 +222,7 @@ export function createMessages(isMalay: boolean) {
         scan: t("Recent scan", "Imbasan terkini"),
         scanned: t("QR scanned", "QR diimbas"),
         fixed: t("Amount included", "Jumlah disertakan"),
-        temporary: t("Temporary QR", "QR sementara"),
+        temporary: t("May expire", "Mungkin tamat tempoh"),
         delete: t("Delete QR?", "Padam QR?"),
         edit: t("Edit QR", "Edit QR"),
         info: t("QR info", "Maklumat QR"),
@@ -232,16 +233,43 @@ export function createMessages(isMalay: boolean) {
         scanCamera: t("Scan QR", "Imbas QR"),
         choosePhoto: t("Choose photo", "Pilih foto"),
       },
+      scanner: {
+        unavailableRetry: t(
+          "Camera unavailable. Try again",
+          "Kamera tidak tersedia. Cuba lagi",
+        ),
+        allowInSettings: t(
+          "Allow camera access in Settings",
+          "Benarkan akses kamera dalam Tetapan",
+        ),
+        allowToScan: t(
+          "Allow camera access to scan",
+          "Benarkan akses kamera untuk mengimbas",
+        ),
+        pointAtQr: t(
+          "Point the camera at a DuitNow QR",
+          "Halakan kamera ke kod QR DuitNow",
+        ),
+      },
+      inbox: {
+        empty: t(
+          "No supported DuitNow QRs found.",
+          "Tiada kod QR DuitNow yang disokong ditemui.",
+        ),
+      },
+      shared: {
+        scanningFiles: t("Scanning photos", "Mengimbas foto"),
+      },
       pickers: {
         retry: t("Try again", "Cuba lagi"),
-        systemPicker: t("Use system picker", "Guna pemilih sistem"),
+        systemPicker: t("Browse all photos", "Lihat semua foto"),
         photoEmpty: t("No photos available", "Tiada foto tersedia"),
         photoPartial: t(
-          "Showing selected photos",
-          "Memaparkan foto yang dipilih",
+          "Only selected photos are visible",
+          "Hanya foto yang dibenarkan dipaparkan",
         ),
         photoDecoding: t("Reading QR…", "Membaca kod QR…"),
-        photoFailed: t("Could not load photos", "Foto tidak dapat dimuatkan"),
+        photoFailed: t("Couldn’t load photos", "Foto tidak dapat dimuatkan"),
         photoItem: (index: number) =>
           isMalay ? `Foto ${index + 1}` : `Photo ${index + 1}`,
         contactTitle: t("Choose contact", "Pilih kenalan"),
@@ -261,32 +289,32 @@ export function createMessages(isMalay: boolean) {
         actions: t("Scan actions", "Tindakan imbasan"),
         emptyTitle: t("No scans yet", "Belum ada imbasan"),
         empty: t(
-          "Scanned codes and their status appear here.",
-          "Kod yang diimbas dan statusnya akan dipaparkan di sini.",
+          "Scanned QRs and their status appear here.",
+          "Kod QR yang diimbas dan statusnya akan dipaparkan di sini.",
         ),
         addQr: t("Add QR", "Tambah QR"),
-        loadMore: t("Load older scans", "Muatkan imbasan lama"),
-        save: t("Save to library", "Simpan ke pustaka"),
-        dismiss: t("Dismiss", "Tolak"),
+        loadMore: t("Load older scans", "Muat imbasan terdahulu"),
+        save: t("Save QR", "Simpan QR"),
+        dismiss: t("Dismiss", "Abaikan"),
         status: {
           UNHANDLED: t("Needs review", "Perlu disemak"),
           SAVED: t("Saved", "Disimpan"),
-          DISMISSED: t("Dismissed", "Ditolak"),
+          DISMISSED: t("Dismissed", "Diabaikan"),
         } as const,
         unknown: t("QR code", "Kod QR"),
       },
       payee: {
         empty: t(
-          "This payee has no saved QR codes yet.",
+          "This payee has no saved QRs yet.",
           "Penerima ini belum mempunyai kod QR tersimpan.",
         ),
         edit: t("Edit payee", "Edit penerima"),
         nameLabel: t("Payee name", "Nama penerima"),
-        move: t("Move to another payee", "Pindahkan ke penerima lain"),
-        destination: t("Move to", "Pindahkan ke"),
+        move: t("Move to another payee", "Pindahkan kepada penerima lain"),
+        destination: t("Move to", "Pindahkan kepada"),
         create: t("New payee", "Penerima baharu"),
         taken: t("This contact is linked to another payee", "Kenalan ini dipautkan kepada penerima lain"),
-        another: t("Choose another QR", "Pilih QR lain"),
+        another: t("Choose another QR", "Pilih kod QR lain"),
         linkContact: t("Link phone contact", "Pautkan kenalan telefon"),
         unlinkContact: t("Unlink contact", "Nyahpaut kenalan"),
         linkedContact: t("Phone contact", "Kenalan telefon"),
@@ -295,10 +323,10 @@ export function createMessages(isMalay: boolean) {
           "Daripada Kenalan",
         ),
         qrCodes: t("QR codes", "Kod QR"),
-        chooseQr: t("Choose a QR code", "Pilih kod QR"),
+        chooseQr: t("Choose a QR", "Pilih kod QR"),
         blankName: t("Enter a payee name", "Masukkan nama penerima"),
         contactFailed: t(
-          "Could not open contacts",
+          "Couldn’t open contacts",
           "Kenalan tidak dapat dibuka",
         ),
       },
@@ -318,64 +346,64 @@ export function createMessages(isMalay: boolean) {
       entry: {
         deletePrompt: (name: string) =>
           isMalay
-            ? `Padam ${name} daripada pustaka? Salinan yang dikongsi akan kekal.`
-            : `Remove ${name} from your library? Shared copies will remain.`,
-        deleteConfirm: t("Delete from library", "Padam daripada pustaka"),
-        changed: t("This listing may have changed. Check it on sedekah.je.", "Maklumat mungkin berubah. Semak di sedekah.je."),
+            ? `Padam ${name}? Salinan yang dikongsi akan kekal.`
+            : `Delete ${name}? Shared copies will remain.`,
+        deleteConfirm: t("Delete QR", "Padam QR"),
+        changed: t("Details may have changed. Check sedekah.je.", "Maklumat mungkin telah berubah. Semak di sedekah.je."),
         rateLimit: t("Too many requests. Try again later.", "Terlalu banyak permintaan. Cuba lagi nanti."),
         openWallet: (name: string) => t(`Open ${name}`, `Buka ${name}`),
         scanWallet: (name: string) => t(`Scan with ${name}`, `Imbas dengan ${name}`),
-        walletCopy: t("If your wallet supports gallery import, choose the temporary QR image.", "Jika e-dompet menyokong import galeri, pilih imej QR sementara."),
-        scanOnly: t("Scan with a compatible app.", "Imbas dengan aplikasi yang serasi."),
-        temporaryDonation: t("This QR may expire. Check the payment details before confirming.", "QR ini mungkin tamat tempoh. Semak butiran bayaran sebelum mengesahkan."),
-        fetching: t("Getting QR from sedekah.je…", "Mendapatkan QR daripada sedekah.je…"),
-        sourceOnly: t("QR unavailable here. Check the listing on sedekah.je.", "QR tidak tersedia di sini. Semak di sedekah.je."),
-        confirmRecipient: t("Confirm the recipient before paying.", "Semak penerima sebelum membayar."),
-        fetched: t("Fetched", "Diambil"),
-        shareListingFailed: t("Could not share the listing.", "Pautan tidak dapat dikongsi."),
-        shareListing: t("Share listing", "Kongsi pautan"),
+        walletCopy: t("If your e-wallet supports gallery photos, choose the newest QRNow image.", "Jika e-dompet menyokong foto galeri, pilih imej QRNow terkini."),
+        scanOnly: t("Scan with a supported payment app.", "Imbas dengan aplikasi pembayaran yang disokong."),
+        temporaryDonation: t("This QR may expire. Check the payment details before confirming.", "Kod QR ini mungkin tamat tempoh. Semak butiran bayaran sebelum mengesahkannya."),
+        fetching: t("Getting QR from sedekah.je…", "Mendapatkan kod QR daripada sedekah.je…"),
+        sourceOnly: t("QR unavailable here. Check sedekah.je.", "Kod QR tidak tersedia di sini. Semak di sedekah.je."),
+        confirmRecipient: t("Confirm the recipient before paying.", "Sahkan penerima sebelum membayar."),
+        fetched: t("Fetched", "Diperoleh"),
+        shareListingFailed: t("Couldn’t share link", "Pautan tidak dapat dikongsi"),
+        shareListing: t("Share link", "Kongsi pautan"),
         openListing: t("Open on sedekah.je", "Buka di sedekah.je"),
         openListingFailed: t(
-          "Unable to open listing",
-          "Senarai tidak dapat dibuka",
+          "Couldn’t open link",
+          "Pautan tidak dapat dibuka",
         ),
-        removeBookmark: t("Remove bookmark", "Buang penanda buku"),
-        bookmarkListing: t("Bookmark", "Penanda buku"),
-        qrUnavailable: t("QR unavailable", "QR tidak tersedia"),
+        removeBookmark: t("Remove bookmark", "Buang tanda buku"),
+        bookmarkListing: t("Bookmark", "Tanda buku"),
+        qrUnavailable: t("QR unavailable", "Kod QR tidak tersedia"),
         duplicateNote: t(
-          "Exact match. Your saved details are unchanged.",
-          "Padanan tepat. Butiran tersimpan tidak berubah.",
+          "Already saved. Your details are unchanged.",
+          "Sudah disimpan. Butiran anda tidak berubah.",
         ),
         nameInQr: t("Name in QR", "Nama dalam kod QR"),
         dialogHint: t("Opens details", "Buka butiran"),
         referenceAdvice: t(
           "This reference is saved in the QR. If you’re paying again, check with the recipient that it still applies.",
-          "Rujukan ini disimpan dalam QR. Jika anda membayar lagi, semak dengan penerima sama ada rujukan ini masih sah.",
+          "Rujukan ini disimpan dalam kod QR. Jika anda membayar semula, semak dengan penerima sama ada rujukan ini masih sah.",
         ),
         referenceLabel: t(
-          "Check this reference before reuse",
-          "Semak rujukan ini sebelum digunakan semula",
+          "Check before paying again",
+          "Semak sebelum membayar semula",
         ),
         sensitiveWarning: t(
           "This QR includes private contact information.",
-          "QR ini mengandungi maklumat hubungan peribadi.",
+          "Kod QR ini mengandungi maklumat hubungan peribadi.",
         ),
         compatibilityWarning: t(
-          "Some bank apps may reject this QR",
-          "Sesetengah aplikasi bank mungkin menolak QR ini",
+          "Some payment apps may reject this QR",
+          "Sesetengah aplikasi pembayaran mungkin menolak kod QR ini",
         ),
         compatibilityHint: t(
-          "Check the recipient and amount before paying. If your app rejects this QR, ask the recipient for a new one.",
-          "Semak penerima dan jumlah sebelum membayar. Jika aplikasi bank menolak QR ini, minta QR baharu daripada penerima.",
+          "Check the recipient and amount before paying. If your payment app rejects this QR, ask the recipient for a new QR.",
+          "Semak penerima dan jumlah sebelum membayar. Jika aplikasi pembayaran anda menolak kod QR ini, minta kod QR baharu daripada penerima.",
         ),
         compatibilityReasons: {
           format: t(
             "This QR uses a different payment format.",
-            "QR ini menggunakan format pembayaran yang berbeza.",
+            "Kod QR ini menggunakan format pembayaran yang berbeza.",
           ),
           zeroAmount: t(
-            "The payment amount is set to RM0.00.",
-            "Jumlah bayaran ditetapkan kepada RM0.00.",
+            "The payment amount is set to RM 0.00.",
+            "Jumlah bayaran ditetapkan kepada RM 0.00.",
           ),
           nameLength: t(
             "The recipient’s name is longer than 25 characters.",
@@ -383,47 +411,47 @@ export function createMessages(isMalay: boolean) {
           ),
           postal: t(
             "The postcode in this QR isn’t in the usual five-digit format.",
-            "Poskod dalam QR ini tidak mengikut format lima digit biasa.",
+            "Poskod dalam kod QR ini tidak mengikut format lima digit biasa.",
           ),
           billNumber: t(
-            "This QR includes a bill number that some apps can’t process.",
-            "QR ini mengandungi nombor bil yang mungkin tidak dapat diproses oleh sesetengah aplikasi.",
+            "This QR includes a bill number that some payment apps can’t process.",
+            "Kod QR ini mengandungi nombor bil yang mungkin tidak dapat diproses oleh sesetengah aplikasi pembayaran.",
           ),
           integrityLength: t(
-            "Your bank app may not support the way this QR is verified.",
-            "Format pengesahan QR ini mungkin tidak disokong oleh aplikasi bank anda.",
+            "Your payment app may not support the way this QR is verified.",
+            "Format pengesahan kod QR ini mungkin tidak disokong oleh aplikasi pembayaran anda.",
           ),
         },
         dynamicNotice: t(
-          "This QR may expire. Use the original in your bank app or ask for a fresh code.",
-          "QR ini mungkin tamat tempoh. Gunakan kod asal dalam aplikasi bank atau minta kod baharu.",
+          "This QR may expire. Use the original QR in your payment app or ask for a new QR.",
+          "Kod QR ini mungkin tamat tempoh. Gunakan kod QR asal dalam aplikasi pembayaran atau minta kod QR baharu.",
         ),
         fixedNotice: t(
-          "This QR includes an amount. Use the original in your bank app.",
-          "QR ini mengandungi jumlah. Gunakan kod asal dalam aplikasi bank.",
+          "This QR includes an amount. Use the original QR in your payment app.",
+          "Kod QR ini mengandungi jumlah. Gunakan kod QR asal dalam aplikasi pembayaran.",
         ),
-        tryAnotherQr: t("Try another QR", "Cuba QR lain"),
-        linkedPrefix: t("Linked to ", "Dipautkan ke "),
+        tryAnotherQr: t("Try another QR", "Cuba kod QR lain"),
+        linkedPrefix: t("Linked to ", "Dipautkan kepada "),
         bankPickerTitle: t(
           "Open in a bank app or e-wallet",
           "Buka dalam aplikasi bank atau e-dompet",
         ),
         noBankApps: t(
-          "No payment app shortcuts available. Requires Android 10+ and a listed app.",
-          "Tiada pintasan aplikasi pembayaran tersedia. Perlu Android 10+ dan aplikasi tersenarai.",
+          "No supported payment apps found. Requires Android 10 or later.",
+          "Tiada aplikasi pembayaran yang disokong ditemui. Memerlukan Android 10 atau lebih baharu.",
         ),
         temporaryCopyNote: t(
           "Temporary gallery copy",
           "Salinan galeri sementara",
         ),
-        howItWorksLink: t("How it works", "Cara ia berfungsi"),
+        howItWorksLink: t("How it works", "Cara berfungsi"),
         manageHeading: t("Manage", "Urus"),
         favorite: t("Favorite", "Kegemaran"),
         handoffDisclaimer: t(
-          "The copy may sync to the cloud before QRNow removes it when you return.",
-          "Salinan mungkin disegerakkan ke awan sebelum QRNow memadamnya apabila anda kembali.",
+          "The copy may back up to the cloud before QRNow deletes it when you return.",
+          "Salinan mungkin disandarkan ke awan sebelum QRNow memadamnya apabila anda kembali.",
         ),
-        saveToLibrary: t("Save to library", "Simpan ke pustaka"),
+        saveToLibrary: t("Save QR", "Simpan QR"),
         editDetails: t("Edit QR", "Edit QR"),
         qrInfo: t("QR info", "Maklumat QR"),
         providerLabel: t("Bank / Provider", "Bank / Penyedia"),
@@ -436,7 +464,7 @@ export function createMessages(isMalay: boolean) {
         referenceValueLabel: t("Reference", "Rujukan"),
         managePayee: t("View payee", "Lihat penerima"),
         shareQr: t("Share QR", "Kongsi QR"),
-        dismissScan: t("Dismiss scan", "Tolak imbasan"),
+        dismissScan: t("Dismiss scan", "Abaikan imbasan"),
         addFavorite: t("Add to favorites", "Tambah ke kegemaran"),
         removeFavorite: t("Remove from favorites", "Buang daripada kegemaran"),
       },
@@ -449,7 +477,7 @@ export function createMessages(isMalay: boolean) {
         ),
         payee: t("Payee", "Penerima"),
         bank: t("Bank", "Bank"),
-        detected: t("Use bank from QR", "Gunakan bank daripada QR"),
+        detected: t("Use bank from QR", "Gunakan bank daripada kod QR"),
         bankHint: t(
           "Changing the bank label keeps the same payment destination.",
           "Menukar label bank tidak mengubah destinasi bayaran.",
@@ -460,12 +488,12 @@ export function createMessages(isMalay: boolean) {
       },
       preview: {
         renderFailed: t(
-          "Could not reproduce this QR.",
-          "Kod QR ini tidak dapat dijana semula.",
+          "Couldn’t reproduce this QR",
+          "Kod QR ini tidak dapat dijana semula",
         ),
-        shareOpened: t("Share sheet opened", "Panel perkongsian dibuka"),
+        shareOpened: t("Share menu opened", "Menu kongsi dibuka"),
         imageSaved: t("Image saved", "Imej disimpan"),
-        exportFailed: t("Could not export image", "Imej tidak dapat dieksport"),
+        exportFailed: t("Couldn’t create image", "Imej tidak dapat disediakan"),
         saveImage: t("Save image", "Simpan imej"),
         share: t("Share", "Kongsi"),
         expandQr: t("Expand QR", "Besarkan QR"),
@@ -473,28 +501,33 @@ export function createMessages(isMalay: boolean) {
       howItWorks: {
         tapBankTitle: t("Choose a bank or e-wallet", "Pilih bank atau e-dompet"),
         tapBankBody: t(
-          "We save this QR to your gallery and open the app.",
-          "Kami simpan QR ini ke galeri anda dan buka aplikasinya.",
+          "QRNow saves a temporary copy to your gallery and opens the app.",
+          "QRNow menyimpan salinan sementara ke galeri anda dan membuka aplikasi yang dipilih.",
         ),
-        scanGalleryTitle: t("Scan from gallery", "Imbas daripada galeri"),
+        scanGalleryTitle: t("Scan from gallery", "Imbas dari galeri"),
         scanGalleryBody: t(
-          "If the scanner supports gallery import, pick the newest QRNow image.",
-          "Jika pengimbas menyokong import galeri, pilih imej QRNow terkini.",
+          "If your scanner supports gallery photos, choose the newest QRNow image.",
+          "Jika pengimbas menyokong foto galeri, pilih imej QRNow terkini.",
         ),
-        cleanupTitle: t("We clean up", "Kami bersihkan"),
+        cleanupTitle: t("Automatic cleanup", "Dipadam automatik"),
         cleanupBody: t(
-          "QRNow removes the copy when you return, switch QRs or open another bank app. If you stay away, cleanup is scheduled after 5 minutes.",
-          "QRNow memadam salinan apabila anda kembali, menukar kod QR atau membuka aplikasi bank lain. Jika anda belum kembali, pemadaman dijadualkan selepas 5 minit.",
+          "QRNow deletes the copy when you return, switch QRs, or open another payment app. If you don’t return, cleanup is scheduled after 5 minutes.",
+          "QRNow memadam salinan apabila anda kembali, menukar kod QR atau membuka aplikasi pembayaran lain. Jika anda tidak kembali, pemadaman dijadualkan selepas 5 minit.",
         ),
         cloudWarning: t(
-          "If your gallery backs up (for example Google Photos), the copy may upload before it's deleted.",
+          "If your gallery backs up (for example, Google Photos), the copy may upload before it’s deleted.",
           "Jika galeri anda membuat sandaran (contohnya Google Photos), salinan mungkin dimuat naik sebelum dipadam.",
         ),
       },
     },
     format: {
       currencyAmount: (amount: string) => `RM ${amount}`,
-      amountFromSen: (sen: number) => `RM${(sen / 100).toFixed(2)}`,
+      amountFromSen: (sen: number) => `RM ${(sen / 100).toFixed(2)}`,
+      time: (timestamp: number) =>
+        new Date(timestamp).toLocaleTimeString(isMalay ? "ms-MY" : "en-MY", {
+          hour: "numeric",
+          minute: "2-digit",
+        }),
       timestamp: (timestamp: number, relative = false) => {
         const date = new Date(timestamp);
         const locale = isMalay ? "ms-MY" : "en-MY";

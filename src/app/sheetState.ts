@@ -37,7 +37,7 @@ export type SheetState =
       readonly kind: "listingPreview";
       readonly payload: string;
       readonly listing: DirectoryListing;
-      readonly fetched: string;
+      readonly fetchedAt: number;
       readonly view: "preview" | "info";
     }
   | { readonly kind: "howItWorks" };

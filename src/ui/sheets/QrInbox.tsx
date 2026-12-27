@@ -98,15 +98,12 @@ export function QrInbox({
 }: {
   readonly payloads: ReadonlyArray<string>;
 }) {
-  const { t } = useMessages();
+  const { sheets: copy } = useMessages();
   const colors = useColors();
   if (!payloads.length) {
     return (
       <Label font="bodyMedium" color={colors.onSurfaceVariant}>
-        {t(
-          "No supported DuitNow QR codes found.",
-          "Tiada kod QR DuitNow yang disokong ditemui.",
-        )}
+        {copy.inbox.empty}
       </Label>
     );
   }

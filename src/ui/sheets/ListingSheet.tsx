@@ -38,7 +38,7 @@ export function ListingSheet({
     | {
         changed: boolean;
         code: ReturnType<typeof donationQr>;
-        fetched: string;
+        fetchedAt: number;
       }
     | "error"
     | "limited"
@@ -75,10 +75,7 @@ export function ListingSheet({
         setResult({
           changed: typeof raw === "object" && raw !== null,
           code: typeof raw === "string" ? donationQr(raw) : null,
-          fetched: new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
+          fetchedAt: Date.now(),
         });
       })
       .catch((error: unknown) => {
@@ -105,7 +102,7 @@ export function ListingSheet({
         kind: "listingPreview",
         view,
         payload: details.code.raw,
-        fetched: details.fetched,
+        fetchedAt: details.fetchedAt,
         listing,
       });
     }
@@ -238,11 +235,11 @@ export function ListingSheet({
 
 export function ListingPreview({
   payload,
-  fetched,
+  fetchedAt,
   view,
 }: {
   readonly payload: string;
-  readonly fetched: string;
+  readonly fetchedAt: number;
   readonly view: "preview" | "info";
 }) {
   const {
@@ -273,7 +270,7 @@ export function ListingPreview({
       <>
         <QrInfoDetails code={code} />
         <Label color={c.onSurfaceVariant} font="bodySmall">
-          {`sedekah.je · ${messages.sheets.entry.fetched} ${fetched}`}
+          {`sedekah.je · ${messages.sheets.entry.fetched} ${messages.format.time(fetchedAt)}`}
         </Label>
       </>
     );

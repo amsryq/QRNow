@@ -133,7 +133,7 @@ test("shared photos open an inbox, then review one code at a time across queued 
     expect(queue).toHaveLength(2);
     await dismissTop();
     expect(allLabels(screen.root)).toContain(
-      "No supported DuitNow QR codes found.",
+      "No supported DuitNow QRs found.",
     );
     await dismissTop();
     expect(queue).toHaveLength(0);
@@ -371,7 +371,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       );
       expect(
         allLabels(screen.root).some((label) =>
-          label.startsWith("No payment app shortcuts"),
+          label.startsWith("No supported payment apps found"),
         ),
       ).toBe(true);
       expect(labels).toContain("Temporary gallery copy");
@@ -420,7 +420,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
         "wallet",
       );
 
-      await press(findListRow(screen.root, "Delete from library"));
+      await press(findListRow(screen.root, "Delete QR"));
       expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
       await press(findButton(screen.root, "Cancel"));
       await act(async () => {
@@ -446,7 +446,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(infoLabels).toContain("City");
       expect(infoLabels).not.toContain("QR tag");
       expect(infoLabels).not.toContain(suffix);
-      expect(infoLabels).toContain("Check this reference before reuse");
+      expect(infoLabels).toContain("Check before paying again");
       await press(findTopSheetCloseButton(screen.root));
       await act(async () => {
         await new Promise<void>((resolve) => {
@@ -493,7 +493,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(howLabels).toContain("How to open a payment app");
       expect(howLabels).toContain("Choose a bank or e-wallet");
       expect(howLabels).toContain("Scan from gallery");
-      expect(howLabels).toContain("We clean up");
+      expect(howLabels).toContain("Automatic cleanup");
       await press(findButton(screen.root, "Got it"));
       await act(async () => {
         await new Promise<void>((resolve) => {
@@ -567,14 +567,14 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     const menu = screen.root.findByType(AnchoredMenu);
     expect(propsOf(menu, AnchoredMenu).anchor.touchX).toBe(78);
     expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
-    await press(findListRow(screen.root, "Delete from library"));
+    await press(findListRow(screen.root, "Delete QR"));
     expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
     expect(screen.root.findAllByType(Dialog)).toHaveLength(1);
     await act(async () => {
       expect(dispatchBackPress()).toBe(true);
     });
     expect(allLabels(screen.root)).toContain(
-      "Remove Second from your library? Shared copies will remain.",
+      "Delete Second? Shared copies will remain.",
     );
     await press(findButton(screen.root, "Cancel"));
     await act(async () => {
@@ -586,8 +586,8 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     expect(removeItem).not.toHaveBeenCalled();
 
     await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"));
-    await press(findListRow(screen.root, "Delete from library"));
-    const confirm = findButton(screen.root, "Delete from library");
+    await press(findListRow(screen.root, "Delete QR"));
+    const confirm = findButton(screen.root, "Delete QR");
     await act(async () => {
       propsOf(confirm, Button).on();
       propsOf(confirm, Button).on();
@@ -652,7 +652,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
     const actions = scanReview
       .findAllByType(ListRow)
       .map((node) => propsOf(node, ListRow));
-    expect(actions.find((a) => a.label === "Save to library")?.variant).toBe(
+    expect(actions.find((a) => a.label === "Save QR")?.variant).toBe(
       "accent",
     );
     expect(actions.find((a) => a.label === "Share QR")?.chevron).toBe(true);
@@ -703,7 +703,7 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
     expect(groups).toHaveLength(2);
 
     const labels = allLabels(payeeSheet);
-    expect(labels).toContain("Choose a QR code");
+    expect(labels).toContain("Choose a QR");
     expect(labels).not.toContain("Unknown");
     expect(labels.some((l) => l.includes("QR #"))).toBe(false);
     expect(labels).not.toContain("Business");
@@ -1090,7 +1090,7 @@ test("Charity retries, appends unique results and shares only the link after a c
     await act(async () => charity().list.items[1].onPress());
     expect(screen.root.findAllByType(Preview)).toHaveLength(0);
     expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
-    await press(findListRow(screen.root, "Share listing"));
+    await press(findListRow(screen.root, "Share link"));
     expect(adapters.system.shareListing).toHaveBeenCalledWith(items[1].url);
   } finally {
     await screen.unmount();

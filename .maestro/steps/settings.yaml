@@ -30,7 +30,7 @@ name: settings
       - takeScreenshot: settings-dark
 - tapOn: Light
 - waitForAnimationToEnd
-- assertVisible: "Temporary QR image"
+- assertVisible: "Temporary gallery copy"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}

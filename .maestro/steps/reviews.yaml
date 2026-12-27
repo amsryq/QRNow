@@ -55,7 +55,7 @@ name: scan reviews
 - tapOn:
     id: photo-tile
     index: 3
-- assertVisible: "Temporary QR"
+- assertVisible: "May expire"
 - waitForAnimationToEnd
 - runFlow:
     when:

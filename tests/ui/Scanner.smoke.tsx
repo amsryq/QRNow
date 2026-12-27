@@ -17,10 +17,6 @@ jest.mock("../../src/app/AppProvider", () => ({
   }),
 }));
 
-jest.mock("../../src/theme/Localization", () => ({
-  useMessages: () => ({ t: (value: string) => value }),
-}));
-
 // esbuild does not hoist jest.mock above static imports.
 const { ScannerSheet } = jest.requireActual<{
   ScannerSheet: typeof ScannerSheetType;
@@ -45,7 +41,7 @@ test("denied camera permission opens system settings through Nitro Links", async
   mockLibraryStore.requestPermissions.mockResolvedValueOnce("{}");
   const screen = await renderScreen(<ScannerSheet />);
   try {
-    await press(findButton(screen.root, "Allow camera access in settings"));
+    await press(findButton(screen.root, "Allow camera access in Settings"));
     expect(Linking.openSettings).toHaveBeenCalledTimes(1);
   } finally {
     await screen.unmount();

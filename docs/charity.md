@@ -4,7 +4,7 @@ The Charity tab uses the internal route `Discover`. A bookmark stores public lis
 
 ## What leaves the device
 
-[Directory search](../src/app/search.ts) sends the submitted search and filters to [sedekah.je](https://sedekah.je/docs). Keep Saved search independent. Never send private payee names, contact lists, QR history or device coordinates. Keep queries and response bodies out of logs.
+[Directory search](../src/app/search.ts) sends the submitted search and filters to [sedekah.je](https://sedekah.je/docs). Opening Charity loads the first page of both mosques and surau with All selected. Switching back to the tab preserves the current results. Changing a filter refreshes the list immediately unless there is unsubmitted search text. Keep Saved search independent. Never send private payee names, contact lists, QR history or device coordinates. Keep queries and response bodies out of logs.
 
 - [Page requests](../src/platform/directory.ts) use `/api/institutions` with `mode=page`, a category, page number and limit of 30. The client omits blank search and state values and sends no credentials.
 - Near me requests approximate foreground location. It uses `mode=markers` with the same public filters. The device ranks public coordinates and retains up to 30 nearest matches. Listings without coordinates cannot appear in this list.

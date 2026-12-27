@@ -143,8 +143,8 @@ export function createMessages(isMalay: boolean) {
       directoryCredit: t("Powered by", "Dikuasakan oleh"),
       directoryInfo: t("About sedekah.je searches", "Tentang carian sedekah.je"),
       discoverNotice: t(
-        "When you search, QRNow sends your search terms and filters to sedekah.je to find mosques and surau.",
-        "Apabila anda membuat carian, QRNow menghantar kata carian dan penapis anda ke sedekah.je untuk mencari masjid dan surau.",
+        "Opening Charity loads mosques and surau from sedekah.je. QRNow sends your selected filters and submitted search terms to find mosques and surau.",
+        "Apabila anda membuka tab Sedekah, QRNow memuatkan senarai masjid dan surau daripada sedekah.je. QRNow menghantar penapis yang dipilih dan kata carian yang dihantar untuk mencari masjid dan surau.",
       ),
       directoryPrivacy: t(
         "Near me uses your approximate location on this device to sort results by distance. Your location and saved QRs stay on your device.",
@@ -154,18 +154,11 @@ export function createMessages(isMalay: boolean) {
       nearest: t("Nearby", "Berdekatan"),
       locationFailed: t("Location unavailable", "Lokasi tidak tersedia"),
       locationHelp: t("Allow approximate location and turn on location services, or search by city.", "Benarkan lokasi anggaran dan hidupkan perkhidmatan lokasi, atau cari mengikut bandar."),
-      browse: t("Browse all", "Lihat semua"),
+      selectedFilter: (label: string) => isMalay ? label + ", dipilih" : label + ", selected",
       searching: t("Searching…", "Mencari…"),
       more: t("Load more", "Muat lagi"),
       connectionHint: t("Check your connection and try again.", "Semak sambungan internet dan cuba lagi."),
-      browseHint: t(
-        "Near me uses your approximate location only on this device.",
-        "Berdekatan hanya menggunakan anggaran lokasi anda pada peranti ini.",
-      ),
-      filterHint: t(
-        "Browse all or narrow your search by state or type.",
-        "Lihat semua atau tapis carian mengikut negeri atau jenis.",
-      ),
+      filterHint: t("Submit your search to see results.", "Hantar carian untuk melihat hasil."),
       searchButton: t("Search", "Cari"),
       sortNewest: t("Newest", "Terbaharu"),
       sortRecentlyUsed: t("Recently used", "Baru digunakan"),
@@ -221,7 +214,6 @@ export function createMessages(isMalay: boolean) {
         stashes: t("Unsaved QRs", "QR belum disimpan"),
         payee: t("Payee", "Penerima"),
         sort: t("Sort by", "Isih mengikut"),
-        filters: t("Filters", "Penapis"),
         move: t("Move QR", "Pindahkan QR"),
         details: t("QR details", "Butiran QR"),
         duplicate: t("Already saved", "Sudah disimpan"),
@@ -318,12 +310,10 @@ export function createMessages(isMalay: boolean) {
         groupLabel: (group: string) =>
           isMalay ? (malayGroups.get(group) ?? group) : group,
         typeHeading: t("Type", "Jenis"),
-        qrCountHeading: t("QRs per payee", "Bilangan QR setiap penerima"),
-        savedGroups: ["All", "One QR", "Multiple QRs"] as const,
+        savedGroups: ["One QR", "Multiple QRs"] as const,
         discoverGroups: ["All", "Masjid", "Surau"] as const,
         stateHeading: t("State", "Negeri"),
         allOption: t("All", "Semua"),
-        apply: t("Apply filters", "Gunakan penapis"),
       },
       entry: {
         deletePrompt: (name: string) =>

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   createNavigatorFactory,
@@ -275,15 +275,8 @@ function SavedTabScreen({
         }
         search={{
           placeholder: messages.library.searchSavedPlaceholder,
-          filtersLabel: messages.sheets.titles.filters,
           query: saved.query,
           onQueryChange: saved.setQuery,
-          clearFiltersLabel: messages.library.clearFilters,
-          activeFilterLabel: saved.filtered
-            ? messages.sheets.filters.groupLabel(saved.group)
-            : undefined,
-          onOpenFilters: () => openSheet({ kind: "filters", scope: "saved" }),
-          onClearFilters: saved.clearFilters,
         }}
         favorites={{
           title: messages.library.favorites,
@@ -341,6 +334,19 @@ function DiscoverTabScreen({
     sheets: { openSheet },
   } = useApp();
   const copy = messages.library;
+  const filters = messages.sheets.filters;
+  useEffect(() => {
+    if (
+      !discover.searched &&
+      !discover.loading &&
+      !discover.failed &&
+      !discover.locationFailed &&
+      !discover.draft
+    ) {
+      void discover.lookup();
+    }
+  }, [discover]);
+
   const rows = useMemo(
     () =>
       discover.items.map((listing) => ({
@@ -371,36 +377,44 @@ function DiscoverTabScreen({
           notice: copy.discoverNotice,
           privacy: copy.directoryPrivacy,
         },
-        filtersLabel: messages.sheets.titles.filters,
         query: discover.query,
         onQueryChange: discover.setQuery,
-        clearFiltersLabel: messages.library.clearFilters,
-        activeFilterLabel:
-          [
-            discover.group !== "All" &&
-              messages.sheets.filters.groupLabel(discover.group),
-            discover.stateFilter,
-          ]
-            .filter(Boolean)
-            .join(", ") || undefined,
-        onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
-        onClearFilters: discover.clearFilters,
-        nearby: discover.findNearby
-          ? {
-              label: copy.nearby,
-              active: discover.nearby,
-              onPress: () => {
-                void Keyboard.dismiss();
-                void discover.findNearby?.();
-              },
-            }
-          : undefined,
-        submitLabel:
-          discover.failed && !discover.nearby && !rows.length
-            ? messages.sheets.pickers.retry
-            : discover.query.trim() || discover.filtered
-              ? copy.searchButton
-              : copy.browse,
+        chips: [
+          {
+            testID: "directory-type",
+            label: discover.group === "All" ? filters.typeHeading : filters.groupLabel(discover.group),
+            selected: discover.group !== "All",
+            title: filters.typeHeading,
+            options: filters.discoverGroups.map((group) => ({
+              label: filters.groupLabel(group),
+              selected: discover.group === group,
+              on: () => discover.setGroup(group),
+            })),
+          },
+          {
+            testID: "directory-state",
+            label: discover.stateFilter || filters.stateHeading,
+            selected: !!discover.stateFilter,
+            title: filters.stateHeading,
+            options: ["", ...discover.states].map((state) => ({
+              label: state || filters.allOption,
+              selected: discover.stateFilter === state,
+              on: () => discover.setStateFilter(state),
+            })),
+          },
+          ...(discover.toggleNearby ? [{
+            testID: "directory-nearby",
+            label: copy.nearby,
+            selected: discover.nearby,
+            onPress: () => {
+              void Keyboard.dismiss();
+              void discover.toggleNearby?.();
+            },
+          }] : []),
+        ],
+        submitLabel: discover.failed || discover.locationFailed
+          ? messages.sheets.pickers.retry
+          : copy.searchButton,
         onSubmit: () => {
           void Keyboard.dismiss();
           void discover.lookup();
@@ -446,7 +460,7 @@ function DiscoverTabScreen({
                 : {
                     icon: "Mosque",
                     title: copy.discoverHeading,
-                    message: discover.findNearby ? copy.browseHint : copy.filterHint,
+                    message: copy.filterHint,
                   }
       }
     />
@@ -572,27 +586,6 @@ function AppWorkspace({
           <AppSheet
             message={message}
             sort={{ recent: saved.recent, setRecent: saved.setRecent }}
-            filters={{
-              saved: {
-                groupHeading: messages.sheets.filters.qrCountHeading,
-                group: saved.group,
-                groups: messages.sheets.filters.savedGroups,
-                setGroup: saved.setGroup,
-              },
-              discover: {
-                groupHeading: messages.sheets.filters.typeHeading,
-                group: discover.group,
-                groups: messages.sheets.filters.discoverGroups,
-                setGroup: discover.setGroup,
-                onApply: () => {
-                  void discover.lookup();
-                },
-                category: discover.stateFilter,
-                categories: discover.states,
-                setCategory: discover.setStateFilter,
-                categoryHeading: messages.sheets.filters.stateHeading,
-              },
-            }}
           />
           <PickerHost
             request={pickerRequest}

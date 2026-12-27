@@ -1,22 +1,17 @@
-import { View } from "nitro-ui-renderer";
 import { QrInbox } from "./QrInbox";
 import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
 import { sheetIdentity } from "../../app/sheetState";
 import type { ActiveSheet } from "../../app/sheetState";
-import type {
-  DiscoverFilterGroup,
-  SavedFilterGroup,
-} from "../../domain/library";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
-import { shape, spacing } from "../../theme/tokens";
+import { shape } from "../../theme/tokens";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
-import { Button, ListRow, Label, ListGroup, Tap, Glyph, useColors } from "../primitives/kit";
+import { Button, ListRow, ListGroup, Tap, Glyph, useColors } from "../primitives/kit";
 import { HowItWorksSheet } from "./HowItWorksSheet";
 import { listingLocation } from "../presenters/libraryView";
 import { ListingPreview, ListingSheet } from "./ListingSheet";
@@ -24,23 +19,6 @@ import { PayeeSheet } from "./PayeeSheet";
 import { QrSheet } from "./QrSheet";
 import { RecentScans, Stashes } from "./RecentScans";
 import { ScanReviewSheet } from "./ScanReviewSheet";
-
-export type FilterSheetConfig<G extends string = string> = {
-  readonly groupHeading: string;
-  readonly group: G;
-  readonly groups: ReadonlyArray<G>;
-  readonly setGroup: (group: G) => void;
-  readonly category?: string;
-  readonly categories?: ReadonlyArray<string>;
-  readonly setCategory?: (category: string) => void;
-  readonly categoryHeading?: string;
-  readonly onApply?: () => void;
-};
-
-type SheetFilters = {
-  readonly saved: FilterSheetConfig<SavedFilterGroup>;
-  readonly discover: FilterSheetConfig<DiscoverFilterGroup>;
-};
 
 type SortConfig = {
   readonly recent: boolean;
@@ -113,7 +91,6 @@ function resolveSheetHeader(
     case "add":
     case "inbox":
     case "sort":
-    case "filters":
     case "howItWorks":
       return { title: messages.sheets.titles[sheet.kind] };
   }
@@ -122,11 +99,9 @@ function resolveSheetHeader(
 export function AppSheet({
   message,
   sort,
-  filters,
 }: {
   readonly message: string;
   readonly sort: SortConfig;
-  readonly filters: SheetFilters;
 }) {
   const messages = useMessages();
   const { state, sheets, engine } = useApp();
@@ -197,12 +172,6 @@ export function AppSheet({
               </Tap>
             )}
             subtitle={header.subtitle}
-            footer={active.kind === "filters" && active.scope === "discover" ? (
-              <Button label={messages.library.searchButton} on={() => {
-                sheets.close();
-                filters.discover.onApply?.();
-              }} />
-            ) : undefined}
             onClose={sheets.dismiss}
           >
             <SheetBody
@@ -210,7 +179,6 @@ export function AppSheet({
               parent={sheets.stack[index - 1]?.sheet}
               closing={entry.closing}
               sort={sort}
-              filters={filters}
             />
           </BottomSheet>
         );
@@ -224,13 +192,11 @@ function SheetBody({
   parent,
   closing,
   sort,
-  filters,
 }: {
   readonly sheet: ActiveSheet;
   readonly parent?: ActiveSheet;
   readonly closing: boolean;
   readonly sort: SortConfig;
-  readonly filters: SheetFilters;
 }) {
   const messages = useMessages();
   const { engine, sheets } = useApp();
@@ -271,12 +237,6 @@ function SheetBody({
       return <PayeeSheet payeeId={sheet.payeeId} editing={sheet.editing} />;
     case "sort":
       return <SortSheet recent={sort.recent} setRecent={sort.setRecent} />;
-    case "filters":
-      return sheet.scope === "discover" ? (
-        <FilterSheet config={filters.discover} />
-      ) : (
-        <FilterSheet config={filters.saved} />
-      );
     case "qr":
       return (
         <QrSheet
@@ -330,65 +290,5 @@ function SortSheet({ recent, setRecent }: SortConfig) {
         />
       ))}
     </ListGroup>
-  );
-}
-
-function FilterSheet<G extends string>({
-  config,
-}: {
-  readonly config: FilterSheetConfig<G>;
-}) {
-  const messages = useMessages();
-  const c = useColors();
-  const {
-    sheets: { close },
-  } = useApp();
-
-  return (
-    <>
-      <Label
-        font="titleSmall"
-        color={c.onSurfaceVariant}
-        layout={{ paddingHorizontal: spacing.xs }}
-      >
-        {config.groupHeading}
-      </Label>
-      <ListGroup>
-        {config.groups.map((option) => (
-          <ListRow
-            key={option}
-            label={messages.sheets.filters.groupLabel(option)}
-            selected={config.group === option}
-            on={() => config.setGroup(option)}
-          />
-        ))}
-      </ListGroup>
-      {config.categoryHeading && config.setCategory && (
-        <>
-          <Label
-            font="titleSmall"
-            color={c.onSurfaceVariant}
-            layout={{ marginTop: spacing.sm, paddingHorizontal: spacing.xs }}
-          >
-            {config.categoryHeading}
-          </Label>
-          <ListGroup>
-            {["", ...(config.categories ?? [])].map((category) => (
-              <ListRow
-                key={category}
-                label={category || messages.sheets.filters.allOption}
-                selected={config.category === category}
-                on={() => config.setCategory?.(category)}
-              />
-            ))}
-          </ListGroup>
-        </>
-      )}
-      {!config.onApply && (
-        <View layout={{ marginTop: spacing.xs }}>
-          <Button label={messages.sheets.filters.apply} on={close} />
-        </View>
-      )}
-    </>
   );
 }

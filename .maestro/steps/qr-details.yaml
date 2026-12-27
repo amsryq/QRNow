@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: qr-details
 ---
 - runFlow:
@@ -6,6 +6,20 @@ name: qr-details
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: qr-details
+- scrollUntilVisible:
+    element: "QR info"
+- tapOn: "QR info"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: qr-info
+- tapOn:
+    id: close-sheet
+- scrollUntilVisible:
+    element: "MAE"
+    direction: UP
 - assertVisible: "MAE"
 - repeat:
     times: 3
@@ -33,6 +47,23 @@ name: qr-details
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: edit-details
+- tapOn: "About QR display name"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: qr-name-help
+- back
+- tapOn: "Bank, .*"
+- assertVisible: "Choose bank"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: bank-picker
+- back
 - tapOn:
     id: close-sheet
 - assertVisible: "Edit QR"
@@ -41,8 +72,49 @@ name: qr-details
     direction: DOWN
 - tapOn: "Move to another payee"
 - assertVisible: "New payee"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: move-qr
 - tapOn: "New payee"
 - assertVisible: "Payee name"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: new-payee
 - tapOn:
     id: close-sheet
 - assertVisible: "Move to another payee"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: open-delete-qr
+- waitForAnimationToEnd
+- tapOn:
+    id: open-delete-qr
+    retryTapIfNoChange: true
+- assertVisible: "Cancel"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: delete-confirmation
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element: "How it works"
+    direction: UP
+- tapOn: "How it works"
+- assertVisible: "How to open a payment app"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: how-it-works
+- tapOn:
+    id: close-sheet

@@ -6,6 +6,7 @@ import type { Payee, SavedQr } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
 import { entryInitials } from "../presenters/libraryView";
 import { useMessages } from "../../theme/Localization";
+import { space, spacing } from "../../theme/tokens";
 import {
   Avatar,
   Button,
@@ -63,16 +64,30 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
       .join(" · ");
     return { entry, meta, title, detail };
   });
+  const providerCounts = new Map<string, number>();
+  for (const item of inspected) {
+    const id = item.meta.providerInfo?.id;
+    if (id) {
+      providerCounts.set(id, (providerCounts.get(id) ?? 0) + 1);
+    }
+  }
   return (
     <>
       {entries.length > 0 ? (
         <>
-          <Label font="meta" muted weight="bold" layout={{ marginLeft: 4 }}>
+          <Label
+            font="titleSmall"
+            color={c.onSurfaceVariant}
+            layout={{ paddingHorizontal: spacing.xs }}
+          >
             {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
           </Label>
           <ListGroup>
             {inspected.map(({ entry, meta, title, detail }) => {
               const providerInfo = meta.providerInfo;
+              const duplicateProvider =
+                providerInfo !== null &&
+                (providerCounts.get(providerInfo.id) ?? 0) > 1;
               const favorite =
                 state.pendingFavoriteId === entry.id
                   ? !entry.favorite
@@ -81,6 +96,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                 <Tap
                   key={entry.id}
                   testID="payee-code"
+                  feedback="row"
                   label={[
                     title,
                     providerInfo?.name,
@@ -99,25 +115,32 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                   layout={{
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 12,
-                    paddingVertical: 14,
-                    paddingHorizontal: 14,
+                    gap: spacing.md,
+                    minHeight: 56,
+                    paddingVertical: spacing.md + 2,
+                    paddingHorizontal: spacing.lg,
                   }}
-                  style={{ background: c.surface }}
+                  style={{
+                    background: c.card,
+                    cornerRadius: space.inner,
+                  }}
                 >
-                  <View layout={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Label font="name">{title}</Label>
-                    {providerInfo && (
+                  <View layout={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
+                    {providerInfo ? (
                       <ProviderWordmark
                         provider={providerInfo}
-                        height={22}
+                        height={24}
                         maxWidth={180}
                         fallbackLabel={providerInfo.name}
                       />
+                    ) : (
+                      <Label font="titleMediumEmphasized" color={c.onSurface}>
+                        {title}
+                      </Label>
                     )}
-                    {detail && (
-                      <Label font="meta" muted>
-                        {detail}
+                    {duplicateProvider && (
+                      <Label font="bodySmall" color={c.onSurfaceVariant}>
+                        {title}
                       </Label>
                     )}
                   </View>
@@ -125,11 +148,11 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                     layout={{
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 6,
+                      gap: spacing.sm,
                     }}
                   >
-                    {favorite && <Glyph name="Star" size={16} color={c.blue} />}
-                    <Glyph name="ChevronRight" size={18} color={c.secondary} />
+                    {favorite && <Glyph name="Star" size={18} color={c.primary} />}
+                    <Glyph name="ChevronRight" size={18} color={c.onSurfaceVariant} />
                   </View>
                 </Tap>
               );
@@ -160,6 +183,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
 
 function PayeeEditor({ payee }: { readonly payee: Payee }) {
   const messages = useMessages();
+  const c = useColors();
   const { engine, sheets, tell } = useApp();
   const copy = messages.sheets.payee;
   const [name, setName] = useState(
@@ -207,46 +231,66 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
 
   return (
     <>
-      <View layout={{ alignItems: "center" }}>
+      <View layout={{ alignItems: "center", paddingVertical: spacing.xs }}>
         <Avatar
           label={entryInitials(
             name.trim() || (linked ? contactName : payee.manualName),
           )}
-          size={64}
-          radius={32}
+          size={72}
+          radius={36}
+          background={c.primaryContainer}
+          color={c.onPrimaryContainer}
         />
       </View>
-      <Label font="name">{copy.nameLabel}</Label>
-      <TextField
-        accessibilityLabel={copy.nameLabel}
-        value={name}
-        placeholder={linked ? contactName : copy.nameLabel}
-        onChangeText={setName}
-      />
-      <Label font="name">{copy.linkedContact}</Label>
-      <ListGroup>
-        <ListRow
-          icon="Contact"
-          chevron
-          label={linked ? contactName : copy.linkContact}
-          on={() => void pick()}
+      <View layout={{ gap: spacing.sm }}>
+        <Label
+          font="titleSmall"
+          color={c.onSurfaceVariant}
+          layout={{ paddingHorizontal: spacing.xs }}
+        >
+          {copy.nameLabel}
+        </Label>
+        <TextField
+          accessibilityLabel={copy.nameLabel}
+          value={name}
+          placeholder={linked ? contactName : copy.nameLabel}
+          onChangeText={setName}
         />
-        {linked && (
+      </View>
+      <View layout={{ gap: spacing.sm }}>
+        <Label
+          font="titleSmall"
+          color={c.onSurfaceVariant}
+          layout={{ paddingHorizontal: spacing.xs }}
+        >
+          {copy.linkedContact}
+        </Label>
+        <ListGroup>
           <ListRow
-            variant="destructive"
-            label={copy.unlinkContact}
-            on={() => {
-              setChange(null);
-              setName(name.trim() || payee.manualName);
-            }}
+            icon="Contact"
+            chevron
+            label={linked ? contactName : copy.linkContact}
+            on={() => void pick()}
           />
-        )}
-      </ListGroup>
-      <Button
-        variant="primary"
-        label={messages.sheets.editor.saveChanges}
-        on={() => void save()}
-      />
+          {linked && (
+            <ListRow
+              variant="destructive"
+              label={copy.unlinkContact}
+              on={() => {
+                setChange(null);
+                setName(name.trim() || payee.manualName);
+              }}
+            />
+          )}
+        </ListGroup>
+      </View>
+      <View layout={{ marginTop: spacing.xs }}>
+        <Button
+          variant="primary"
+          label={messages.sheets.editor.saveChanges}
+          on={() => void save()}
+        />
+      </View>
     </>
   );
 }

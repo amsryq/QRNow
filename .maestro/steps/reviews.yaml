@@ -1,0 +1,129 @@
+appId: dev.amsryq.qrnow
+name: scan reviews
+---
+- tapOn:
+    id: add-qr
+- tapOn: "Choose photo"
+- tapOn:
+    id: photo-tile
+    index: 0
+- assertVisible: "Recent scan"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: scan-review
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- tapOn:
+    id: add-qr
+- tapOn: "Choose photo"
+- tapOn:
+    id: photo-tile
+    index: 1
+- assertVisible: "Already saved"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: already-saved
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- tapOn:
+    id: add-qr
+- tapOn: "Choose photo"
+- tapOn:
+    id: photo-tile
+    index: 2
+- assertVisible: "Amount included"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: amount-review
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- tapOn:
+    id: add-qr
+- tapOn: "Choose photo"
+- tapOn:
+    id: photo-tile
+    index: 3
+- assertVisible: "Temporary QR"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: temporary-qr
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- tapOn:
+    id: add-qr
+- tapOn: "Choose photo"
+- tapOn:
+    id: photo-tile
+    index: 4
+- assertVisible: "QR codes found"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: qr-inbox
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- tapOn:
+    id: open-recent
+- assertVisible: "All scans"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: recent-populated
+- tapOn:
+    id: recent-tab-review
+- assertVisible: "Save"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: scan-actions
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- launchApp
+- extendedWaitUntil:
+    visible: "Recent scans"
+    timeout: 15000
+- assertVisible: "Save"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: unsaved-qrs
+- tapOn:
+    id: unsaved-save-menu
+- assertVisible: "Dismiss"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: unsaved-qr-menu
+- back
+- assertNotVisible: "Dismiss"
+- assertVisible: "Recent scans"
+- tapOn:
+    id: close-sheet

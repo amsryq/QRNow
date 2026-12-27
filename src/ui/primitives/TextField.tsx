@@ -51,8 +51,8 @@ export function TextField({
     if (editor) {
       libraryStore.configureInput(
         editor,
-        c.ink,
-        c.secondary,
+        c.onSurface,
+        c.onSurfaceVariant,
         accessibilityLabel ?? "",
         search,
         () => callbacksRef.current.onSubmit?.(),
@@ -66,7 +66,7 @@ export function TextField({
         },
       );
     }
-  }, [c.ink, c.secondary, accessibilityLabel, search]);
+  }, [c.onSurface, c.onSurfaceVariant, accessibilityLabel, search]);
 
   useLayoutEffect(() => {
     if (controlled !== undefined && controlled !== lastValueRef.current) {
@@ -86,7 +86,7 @@ export function TextField({
         ...layout,
       }}
       style={{
-        background: c.mist,
+        background: c.surfaceContainerHigh,
         cornerRadius: radii.field,
         ...style,
       }}

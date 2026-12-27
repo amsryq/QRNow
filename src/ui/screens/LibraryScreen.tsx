@@ -1,27 +1,29 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef } from "react";
 import {
   ScrollView,
   ScrollViewContent,
   View,
+  useKeyboardInset,
   useSafeAreaInsets,
 } from "nitro-ui-renderer";
-import type { Corner, ViewRef } from "nitro-ui-renderer";
+import type { ViewRef } from "nitro-ui-renderer";
 import WordmarkLight from "../../assets/ui/Wordmark.svg.qrnow";
 import WordmarkDark from "../../assets/ui/WordmarkDark.svg.qrnow";
+import { spring, springs } from "../../theme/motion";
 import { useTheme } from "../../theme/ThemeProvider";
-import { Dialog } from "../primitives/Dialog";
+import { radii, shape, space, spacing } from "../../theme/tokens";
+import { MenuListRow } from "../primitives/MenuListRow";
+import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import { EmptyState } from "../primitives/EmptyState";
 import type { EmptyStateProps } from "../primitives/EmptyState";
 import { ReducedMotion } from "../primitives/MotionPreference";
-import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import {
   Avatar,
   Button,
   Glyph,
-  IconButton,
+  IconButtonGroup,
   Label,
   ListGroup,
-  ListRow,
   Spinner,
   Tap,
   row,
@@ -87,21 +89,25 @@ function Header({
 }: LibraryScreenProps["headerActions"]) {
   const Wordmark = useTheme().dark ? WordmarkDark : WordmarkLight;
   return (
-    <View layout={{ ...row, gap: 9, marginBottom: 14 }}>
+    <View layout={{ ...row, gap: spacing.md, marginBottom: 14 }}>
       <View layout={{ flex: 1 }}>
         <Wordmark width={118} height={28} />
       </View>
-      <IconButton
-        icon="History"
-        label={recentLabel}
-        on={onOpenRecent}
-        testID="open-recent"
-      />
-      <IconButton
-        icon="Settings"
-        label={settingsLabel}
-        on={onOpenSettings}
-        testID="open-settings"
+      <IconButtonGroup
+        items={[
+          {
+            icon: "History",
+            label: recentLabel,
+            testID: "open-recent",
+            on: onOpenRecent,
+          },
+          {
+            icon: "Settings",
+            label: settingsLabel,
+            testID: "open-settings",
+            on: onOpenSettings,
+          },
+        ]}
       />
     </View>
   );
@@ -118,8 +124,8 @@ function SearchSection({
   return (
     <>
       {banner && (
-        <View layout={{ gap: 4, marginBottom: 16 }}>
-          <Label font="brand">{banner.title}</Label>
+        <View layout={{ gap: spacing.xs, marginBottom: spacing.lg }}>
+          <Label font="headlineSmallEmphasized">{banner.title}</Label>
           <Label muted>{banner.subtitle}</Label>
         </View>
       )}
@@ -128,24 +134,34 @@ function SearchSection({
         placeholder={search.placeholder}
         onSubmit={search.onSubmit}
         onChangeText={search.onQueryChange}
-        marginBottom={12}
-        leading={<Glyph name="Search" />}
+        marginBottom={spacing.md}
+        style={{ cornerRadius: shape.full }}
+        leading={<Glyph name="Search" color={c.onSurfaceVariant} />}
         trailing={
           <Tap
+            feedback="pill"
             on={search.onOpenFilters}
             label={search.filtersLabel}
             testID="open-filters"
-            layout={{ padding: 14 }}
+            layout={{
+              width: 48,
+              height: 48,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            style={{ cornerRadius: 24 }}
           >
             <Glyph
               name="SlidersHorizontal"
-              color={search.activeFilterLabel ? c.blue : c.secondary}
+              color={search.activeFilterLabel ? c.primary : c.onSurfaceVariant}
             />
           </Tap>
         }
       />
       {search.activeFilterLabel ? (
         <Tap
+          feedback="pill"
+          stateLayerColor={c.onSecondaryContainer}
           on={search.onClearFilters}
           label={`${search.clearFiltersLabel}, ${search.activeFilterLabel}`}
           testID="clear-filters"
@@ -154,23 +170,23 @@ function SearchSection({
             alignSelf: "flex-start",
             maxWidth: "100%",
             minHeight: 48,
-            marginBottom: 8,
-            paddingHorizontal: 16,
+            marginBottom: spacing.sm,
+            paddingHorizontal: spacing.lg,
             paddingVertical: 10,
           }}
           style={{
-            cornerRadius: 24,
-            background: c.selected,
+            cornerRadius: shape.full,
+            background: c.secondaryContainer,
           }}
         >
-          <Label font="item" color={c.blue}>
+          <Label font="labelLargeEmphasized" color={c.onSecondaryContainer}>
             {search.activeFilterLabel}
           </Label>
-          <Glyph name="X" size={18} color={c.blue} />
+          <Glyph name="X" size={18} color={c.onSecondaryContainer} />
         </Tap>
       ) : null}
       {search.submitLabel && search.onSubmit && (
-        <View layout={row}>
+        <View layout={{ ...row, gap: spacing.sm }}>
           <View layout={{ flex: 1 }}>
             <Button label={search.submitLabel} on={search.onSubmit} />
           </View>
@@ -190,24 +206,6 @@ function SearchSection({
   );
 }
 
-function directoryRowCorners(
-  index: number,
-  total: number,
-): { cornerRadius: number; maskedCorners?: Array<Corner> } {
-  const isFirst = index === 0;
-  const isLast = index === total - 1;
-  if (isFirst && isLast) {
-    return { cornerRadius: 20 };
-  }
-  if (isFirst) {
-    return { cornerRadius: 20, maskedCorners: ["topLeft", "topRight"] };
-  }
-  if (isLast) {
-    return { cornerRadius: 20, maskedCorners: ["bottomLeft", "bottomRight"] };
-  }
-  return { cornerRadius: 4 };
-}
-
 export function LibraryScreen({
   scrollKey,
   bottomPadding,
@@ -220,12 +218,11 @@ export function LibraryScreen({
   emptyState,
 }: LibraryScreenProps) {
   const safe = useSafeAreaInsets();
-  const { dark, colors: c } = useTheme();
+  const keyboardInset = useKeyboardInset();
+  const { colors: c } = useTheme();
   const reduced = useContext(ReducedMotion);
-  const [menuItem, setMenuItem] = useState<EntityRowData>();
   const listAnimRef = useRef<ViewRef>(null);
   const lastScrollKeyRef = useRef(scrollKey);
-  const onContainer = dark ? "#B6CDFF" : "#123F9D";
 
   useLayoutEffect(() => {
     const previous = lastScrollKeyRef.current;
@@ -236,13 +233,13 @@ export function LibraryScreen({
     }
     node.opacity = 0.65;
     node.setTranslation(0, 14, 0);
-    node
-      .animateSpring(0.34, 0.74, () => {
-        node.opacity = 1;
-        node.setTranslation(0, 0, 0);
-      })
-      .startAnimation();
+    const anim = spring(node, springs.defaultSpatial, false, () => {
+      node.opacity = 1;
+      node.setTranslation(0, 0, 0);
+    });
+    return () => anim?.stopAnimation(true);
   }, [scrollKey, reduced]);
+
   return (
     <View
       layout={{
@@ -251,31 +248,33 @@ export function LibraryScreen({
         paddingLeft: safe.left,
         paddingRight: safe.right,
       }}
-      style={{ background: c.paper }}
+      style={{ background: c.surface }}
     >
-      <View layout={{ paddingHorizontal: 20, paddingTop: 12 }}>
+      <View layout={{ paddingHorizontal: space.screen, paddingTop: spacing.md }}>
         <Header {...headerActions} />
         <SearchSection key={scrollKey} banner={banner} search={search} />
         {attention && (
           <Tap
+            feedback="row"
+            stateLayerColor={c.onPrimaryContainer}
             on={attention.onPress}
             layout={{
               ...row,
               paddingHorizontal: 14,
-              paddingVertical: 12,
+              paddingVertical: spacing.md,
               minHeight: 48,
-              marginBottom: 12,
+              marginBottom: spacing.md,
             }}
             style={{
-              background: c.selected,
-              cornerRadius: 14,
+              background: c.primaryContainer,
+              cornerRadius: shape.large,
             }}
           >
-            <Glyph name="ScanLine" color={c.blue} />
-            <Label grow color={c.blue} weight="semibold">
+            <Glyph name="ScanLine" color={c.onPrimaryContainer} />
+            <Label grow color={c.onPrimaryContainer} weight="semibold">
               {attention.title}
             </Label>
-            <Glyph name="ChevronRight" size={18} color={c.blue} />
+            <Glyph name="ChevronRight" size={18} color={c.onPrimaryContainer} />
           </Tap>
         )}
       </View>
@@ -287,68 +286,73 @@ export function LibraryScreen({
         >
           <ScrollViewContent
             layout={{
-              paddingHorizontal: 20,
-              paddingBottom: 8,
-              gap: 2,
+              paddingHorizontal: space.screen,
+              paddingBottom: spacing.sm,
             }}
           >
             <View layout={row}>
-              <Label font="heading" grow layout={{ paddingVertical: 12 }}>
+              <Label
+                font="titleMediumEmphasized"
+                grow
+                layout={{ paddingVertical: spacing.md }}
+              >
                 {list.heading}
               </Label>
               {list.toggle && !list.loading && (
                 <Tap
+                  feedback="pill"
                   on={list.toggle.onPress}
-                  layout={{ ...row, minHeight: 48, gap: 6 }}
+                  layout={{
+                    ...row,
+                    minHeight: 48,
+                    gap: 6,
+                    paddingHorizontal: spacing.sm,
+                  }}
+                  style={{ cornerRadius: shape.full }}
                 >
-                  <Glyph name="Compass" size={16} color={c.blue} />
-                  <Label color={c.blue} font="item">
+                  <Glyph name="Compass" size={16} color={c.primary} />
+                  <Label color={c.primary} font="labelLargeEmphasized">
                     {list.toggle.label}
                   </Label>
                 </Tap>
               )}
             </View>
-            {list.items.map((item, index) => (
-              <Tap
-                key={item.key}
-                feedback="row"
-                on={item.onPress}
-                layout={{
-                  ...row,
-                  gap: 12,
-                  padding: 14,
-                }}
-                style={{
-                  ...directoryRowCorners(index, list.items.length),
-                  background: c.surface,
-                }}
-              >
-                <Avatar label={item.avatarText} />
-                <View layout={{ flex: 1, gap: 3 }}>
-                  <Label font="item">{item.title}</Label>
-                  {item.subtitle ? (
-                    <Label muted font="meta">
-                      {item.subtitle}
+            <ListGroup>
+              {list.items.map((item) => (
+                <MenuListRow key={item.key} item={item}>
+                  <Avatar label={item.avatarText} />
+                  <View layout={{ flex: 1, gap: 3 }}>
+                    <Label font="bodyLarge">{item.title}</Label>
+                    {item.subtitle ? (
+                      <Label muted font="bodySmall">
+                        {item.subtitle}
+                      </Label>
+                    ) : null}
+                  </View>
+                  {item.distance ? (
+                    <Label font="labelMedium" color={c.primary}>
+                      {item.distance}
                     </Label>
-                  ) : null}
-                </View>
-                {item.distance ? (
-                  <Label font="meta" color={c.blue}>
-                    {item.distance}
-                  </Label>
-                ) : (
-                  <Glyph name="ChevronRight" size={18} color={c.secondary} />
-                )}
-              </Tap>
-            ))}
+                  ) : (
+                    <Glyph
+                      name="ChevronRight"
+                      size={18}
+                      color={c.onSurfaceVariant}
+                    />
+                  )}
+                </MenuListRow>
+              ))}
+            </ListGroup>
             {list.loading ? (
-              <Spinner color={c.blue} layout={{ padding: 20 }} />
+              <Spinner color={c.primary} layout={{ padding: spacing.xl }} />
             ) : list.more ? (
-              <Button
-                variant="ghost"
-                label={list.more.label}
-                on={list.more.onPress}
-              />
+              <View layout={{ marginTop: spacing.sm }}>
+                <Button
+                  variant="ghost"
+                  label={list.more.label}
+                  on={list.more.onPress}
+                />
+              </View>
             ) : null}
           </ScrollViewContent>
         </ScrollView>
@@ -361,31 +365,37 @@ export function LibraryScreen({
           <ScrollViewContent
             ref={listAnimRef}
             layout={{
-              paddingHorizontal: 20,
+              paddingHorizontal: space.screen,
               paddingBottom: bottomPadding + safe.bottom,
-              gap: 2,
             }}
           >
             {favorites && favorites.items.length > 0 && (
-              <View layout={{ marginBottom: 4 }}>
-                <Label font="heading" layout={{ paddingTop: 4, paddingBottom: 8 }}>
+              <View layout={{ marginBottom: spacing.xs }}>
+                <Label
+                  font="titleMediumEmphasized"
+                  layout={{ paddingTop: spacing.xs, paddingBottom: spacing.sm }}
+                >
                   {favorites.title}
                 </Label>
                 <ScrollView
                   showsHorizontalScrollIndicator={false}
                   contentInsetAdjustmentBehavior="never"
-                  layout={{ flex: 0, flexDirection: "row", marginHorizontal: -20 }}
+                  layout={{
+                    flex: 0,
+                    flexDirection: "row",
+                    marginHorizontal: -space.screen,
+                  }}
                 >
                   <ScrollViewContent
                     layout={{
                       width:
-                        40 +
+                        space.screen * 2 +
                         favorites.items.length * 180 +
                         Math.max(0, favorites.items.length - 1) * 10,
                       flexDirection: "row",
                       flexShrink: 0,
-                      paddingHorizontal: 20,
-                      paddingVertical: 4,
+                      paddingHorizontal: space.screen,
+                      paddingVertical: spacing.xs,
                       gap: 10,
                     }}
                   >
@@ -393,22 +403,27 @@ export function LibraryScreen({
                       <Tap
                         key={tile.key}
                         feedback="tile"
+                        stateLayerColor={c.onPrimaryContainer}
                         on={tile.onPress}
                         layout={{
                           width: 180,
                           minHeight: 100,
-                          padding: 16,
+                          padding: spacing.lg,
                           justifyContent: "space-between",
                           gap: 10,
                         }}
                         style={{
-                          cornerRadius: 22,
-                          background: c.selected,
+                          cornerRadius: radii.tile,
+                          background: c.primaryContainer,
                         }}
                       >
                         <View layout={row}>
                           {tile.avatarText ? (
-                            <Label font="copy" grow color={onContainer} weight="semibold">
+                            <Label
+                              font="labelLargeEmphasized"
+                              grow
+                              color={c.onPrimaryContainer}
+                            >
                               {tile.avatarText}
                             </Label>
                           ) : (
@@ -416,19 +431,31 @@ export function LibraryScreen({
                               <Glyph
                                 name={tile.avatarIcon ?? "Bookmark"}
                                 size={18}
-                                color={onContainer}
+                                color={c.onPrimaryContainer}
                               />
                             </View>
                           )}
                           {tile.badge ? (
-                            <Label font="meta" color={onContainer} weight="semibold">
+                            <Label
+                              font="labelMedium"
+                              color={c.onPrimaryContainer}
+                              weight="semibold"
+                            >
                               {tile.badge}
                             </Label>
                           ) : (
-                            <Glyph name="Star" size={18} color={onContainer} />
+                            <Glyph
+                              name="Star"
+                              size={18}
+                              color={c.onPrimaryContainer}
+                            />
                           )}
                         </View>
-                        <Label font="item" lines={2} color={onContainer} weight="semibold">
+                        <Label
+                          font="titleMediumEmphasized"
+                          lines={2}
+                          color={c.onPrimaryContainer}
+                        >
                           {tile.title}
                         </Label>
                       </Tap>
@@ -438,7 +465,7 @@ export function LibraryScreen({
               </View>
             )}
             <View layout={{ ...row, minHeight: 48 }}>
-              <Label font="heading" grow>
+              <Label font="titleMediumEmphasized" grow>
                 {list.heading}
               </Label>
               {list.sort && (
@@ -447,61 +474,56 @@ export function LibraryScreen({
                   on={list.sort.onPress}
                   label={list.sort.label}
                   testID="open-sort"
-                  layout={{ ...row, minHeight: 48, gap: 6, paddingHorizontal: 6 }}
+                  layout={{
+                    ...row,
+                    minHeight: 48,
+                    gap: 6,
+                    paddingHorizontal: spacing.sm,
+                  }}
+                  style={{ cornerRadius: shape.full }}
                 >
-                  <Glyph name="ArrowDownUp" size={16} color={c.secondary} />
-                  <Label font="copy" color={c.secondary} weight="medium">
+                  <Glyph
+                    name="ArrowDownUp"
+                    size={16}
+                    color={c.onSurfaceVariant}
+                  />
+                  <Label font="labelLarge" color={c.onSurfaceVariant}>
                     {list.sort.label}
                   </Label>
                 </Tap>
               )}
             </View>
-            {list.items.map((item, index) => (
-              <Tap
-                key={item.key}
-                feedback="row"
-                testID={item.testID}
-                on={item.onPress}
-                onLongPress={
-                  item.actions?.length ? () => setMenuItem(item) : undefined
-                }
-                layout={{
-                  ...row,
-                  gap: 12,
-                  paddingHorizontal: 16,
-                  paddingVertical: 14,
-                  minHeight: 68,
-                }}
-                style={{
-                  ...directoryRowCorners(index, list.items.length),
-                  background: c.surface,
-                }}
-              >
-                <Avatar
-                  size={42}
-                  radius={21}
-                  icon={item.avatarIcon}
-                  label={item.avatarText}
-                  background={c.selected}
-                  color={onContainer}
-                />
-                <View layout={{ flex: 1, gap: 2 }}>
-                  <Label font="item" lines={1}>
-                    {item.title}
-                  </Label>
-                  {item.subtitle ? (
-                    <Label muted font="meta" lines={1}>
-                      {item.subtitle}
+            <ListGroup>
+              {list.items.map((item) => (
+                <MenuListRow key={item.key} item={item}>
+                  <Avatar
+                    size={42}
+                    radius={21}
+                    icon={item.avatarIcon}
+                    label={item.avatarText}
+                    background={c.primaryContainer}
+                    color={c.onPrimaryContainer}
+                  />
+                  <View layout={{ flex: 1, gap: 2 }}>
+                    <Label font="bodyLarge" lines={1}>
+                      {item.title}
                     </Label>
-                  ) : null}
-                </View>
-                <Glyph
-                  name={item.trailingAccent ? "Star" : "ChevronRight"}
-                  size={19}
-                  color={item.trailingAccent ? onContainer : c.secondary}
-                />
-              </Tap>
-            ))}
+                    {item.subtitle ? (
+                      <Label muted font="bodySmall" lines={1}>
+                        {item.subtitle}
+                      </Label>
+                    ) : null}
+                  </View>
+                  <Glyph
+                    name={item.trailingAccent ? "Star" : "ChevronRight"}
+                    size={19}
+                    color={
+                      item.trailingAccent ? c.primary : c.onSurfaceVariant
+                    }
+                  />
+                </MenuListRow>
+              ))}
+            </ListGroup>
           </ScrollViewContent>
         </ScrollView>
       ) : list.loading || emptyState ? (
@@ -509,13 +531,17 @@ export function LibraryScreen({
           <ScrollViewContent
             layout={{
               flexGrow: 1,
-              justifyContent: "center",
-              paddingHorizontal: 20,
-              paddingBottom: bottomPadding + safe.bottom,
+              justifyContent: keyboardInset ? "flex-start" : "center",
+              paddingHorizontal: space.screen,
+              paddingBottom: keyboardInset || bottomPadding + safe.bottom,
             }}
           >
             {list.loading && (
-              <Spinner size="large" color={c.blue} layout={{ padding: 20 }} />
+              <Spinner
+                size="large"
+                color={c.primary}
+                layout={{ padding: spacing.xl }}
+              />
             )}
             {emptyState && <EmptyState {...emptyState} />}
           </ScrollViewContent>
@@ -523,26 +549,6 @@ export function LibraryScreen({
       ) : (
         <View layout={{ flex: 1 }} />
       )}
-      {menuItem?.actions?.length ? (
-        <Dialog
-          title={menuItem.title}
-          icon="EllipsisVertical"
-          onDismiss={() => setMenuItem(undefined)}
-        >
-          <ListGroup>
-            {menuItem.actions.map((action) => (
-              <ListRow
-                key={action.label}
-                label={action.label}
-                on={() => {
-                  setMenuItem(undefined);
-                  action.onPress();
-                }}
-              />
-            ))}
-          </ListGroup>
-        </Dialog>
-      ) : null}
     </View>
   );
 }

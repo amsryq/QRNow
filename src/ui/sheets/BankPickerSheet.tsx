@@ -4,10 +4,10 @@ import { PROVIDERS } from "../../domain/banks";
 import type { Provider, ProviderId } from "../../domain/banks";
 import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
-import { space } from "../../theme/tokens";
+import { shape, space, spacing } from "../../theme/tokens";
 import { ProviderIcon } from "../primitives/ProviderBadge";
 import { TextField } from "../primitives/TextField";
-import { Button, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
+import { Avatar, Button, Glyph, Label, Tap, row, useColors } from "../primitives/kit";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 export type BankPickerResult =
@@ -69,12 +69,18 @@ export function BankPickerSheet({
       onDidDismiss={onDidDismiss}
       portal
       headerExtra={
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12, gap: 8 }}>
+        <View
+          layout={{
+            paddingHorizontal: spacing.lg,
+            paddingBottom: spacing.md,
+            gap: spacing.sm,
+          }}
+        >
           <TextField
             value={query}
             onChangeText={setQuery}
             placeholder={pickersCopy.bankSearch}
-            leading={<Glyph name="Search" size={18} />}
+            leading={<Glyph name="Search" size={18} color={c.onSurfaceVariant} />}
             trailing={
               query.length > 0 ? (
                 <Tap
@@ -88,12 +94,12 @@ export function BankPickerSheet({
                     justifyContent: "center",
                   }}
                 >
-                  <Glyph name="X" size={18} />
+                  <Glyph name="X" size={18} color={c.onSurfaceVariant} />
                 </Tap>
               ) : undefined
             }
           />
-          <Label muted font="meta">
+          <Label color={c.onSurfaceVariant} font="bodySmall" layout={{ paddingHorizontal: spacing.xs }}>
             {editorCopy.bankHint}
           </Label>
         </View>
@@ -106,111 +112,144 @@ export function BankPickerSheet({
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
-            paddingBottom: 20,
-            gap: space.seam,
+            paddingHorizontal: spacing.lg,
+            paddingBottom: spacing.xl,
             flexGrow: 1,
           }}
         >
           {options.length > 0 ? (
-            options.map((item) => {
-              if (item.kind === "detected") {
-                const isSelected = selectedProviderId === undefined;
+            <View
+              layout={{ overflow: "hidden", gap: space.seam }}
+              style={{ cornerRadius: shape.large }}
+            >
+              {options.map((item) => {
+                if (item.kind === "detected") {
+                  const isSelected = selectedProviderId === undefined;
+                  return (
+                    <Tap
+                      key="detected"
+                      testID="bank-option-detected"
+                      feedback="row"
+                      label={editorCopy.detected}
+                      on={() => finish({ kind: "picked", providerId: undefined })}
+                      layout={{
+                        ...row,
+                        gap: spacing.md,
+                        minHeight: 56,
+                        paddingHorizontal: spacing.md + 2,
+                        paddingVertical: spacing.sm + 2,
+                      }}
+                      style={{
+                        background: isSelected ? c.primaryContainer : c.card,
+                        cornerRadius: isSelected ? shape.large : space.inner,
+                      }}
+                    >
+                      <ProviderIcon
+                        provider={detectedProvider}
+                        size={38}
+                        radius={shape.medium}
+                      />
+                      <View layout={{ flex: 1, minWidth: 0, gap: spacing.xxs }}>
+                        <Label
+                          font="titleMedium"
+                          color={isSelected ? c.onPrimaryContainer : c.onSurface}
+                          lines={1}
+                        >
+                          {editorCopy.detected}
+                        </Label>
+                        {detectedProvider && (
+                          <Label
+                            font="bodySmall"
+                            color={
+                              isSelected
+                                ? c.onPrimaryContainer
+                                : c.onSurfaceVariant
+                            }
+                            lines={1}
+                          >
+                            {detectedProvider.name}
+                          </Label>
+                        )}
+                      </View>
+                      {isSelected && (
+                        <Glyph name="Check" color={c.onPrimaryContainer} />
+                      )}
+                    </Tap>
+                  );
+                }
+
+                const { provider } = item;
+                const isSelected = selectedProviderId === provider.id;
+
                 return (
                   <Tap
-                    key="detected"
-                    testID="bank-option-detected"
-                    label={editorCopy.detected}
-                    on={() => finish({ kind: "picked", providerId: undefined })}
+                    key={provider.id}
+                    testID={`bank-option-${provider.id}`}
+                    feedback="row"
+                    label={provider.name}
+                    on={() =>
+                      finish({
+                        kind: "picked",
+                        providerId:
+                          provider.id === detectedProvider?.id
+                            ? undefined
+                            : provider.id,
+                      })
+                    }
                     layout={{
                       ...row,
-                      gap: 12,
+                      gap: spacing.md,
                       minHeight: 56,
-                      paddingHorizontal: 14,
-                      paddingVertical: 10,
+                      paddingHorizontal: spacing.md + 2,
+                      paddingVertical: spacing.sm + 2,
                     }}
                     style={{
-                      background: isSelected ? c.selected : c.surface,
-                      cornerRadius: space.corner,
+                      background: isSelected ? c.primaryContainer : c.card,
+                      cornerRadius: isSelected ? shape.large : space.inner,
                     }}
                   >
                     <ProviderIcon
-                      provider={detectedProvider}
-                      size={36}
-                      radius={10}
+                      provider={provider}
+                      size={38}
+                      radius={shape.medium}
                     />
-                    <View layout={{ flex: 1, minWidth: 0, gap: 2 }}>
-                      <Label
-                        font="item"
-                        color={isSelected ? c.blue : c.ink}
-                        lines={1}
-                      >
-                        {editorCopy.detected}
-                      </Label>
-                      {detectedProvider && (
-                        <Label font="meta" muted lines={1}>
-                          {detectedProvider.name}
-                        </Label>
-                      )}
-                    </View>
-                    {isSelected && <Glyph name="Check" color={c.blue} />}
+                    <Label
+                      font="titleMedium"
+                      grow
+                      color={isSelected ? c.onPrimaryContainer : c.onSurface}
+                      lines={1}
+                    >
+                      {provider.name}
+                    </Label>
+                    {isSelected && (
+                      <Glyph name="Check" color={c.onPrimaryContainer} />
+                    )}
                   </Tap>
                 );
-              }
-
-              const { provider } = item;
-              const isSelected = selectedProviderId === provider.id;
-
-              return (
-                <Tap
-                  key={provider.id}
-                  testID={`bank-option-${provider.id}`}
-                  label={provider.name}
-                  on={() =>
-                    finish({
-                      kind: "picked",
-                      providerId:
-                        provider.id === detectedProvider?.id
-                          ? undefined
-                          : provider.id,
-                    })
-                  }
-                  layout={{
-                    ...row,
-                    gap: 12,
-                    minHeight: 56,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                  }}
-                  style={{
-                    background: isSelected ? c.selected : c.surface,
-                    cornerRadius: space.corner,
-                  }}
-                >
-                  <ProviderIcon provider={provider} size={36} radius={10} />
-                  <Label
-                    font="item"
-                    grow
-                    color={isSelected ? c.blue : c.ink}
-                    lines={1}
-                  >
-                    {provider.name}
-                  </Label>
-                  {isSelected && <Glyph name="Check" color={c.blue} />}
-                </Tap>
-              );
-            })
+              })}
+            </View>
           ) : (
             <View
               layout={{
                 flex: 1,
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 12,
-                paddingHorizontal: 20,
+                gap: spacing.md,
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.xxxl,
               }}
             >
-              <Label muted>{pickersCopy.bankEmpty}</Label>
+              <Avatar
+                icon="Search"
+                size={56}
+                radius={shape.largeIncreased}
+                iconSize={26}
+                background={c.surfaceContainerHigh}
+                color={c.onSurfaceVariant}
+              />
+              <Label font="bodyMedium" color={c.onSurfaceVariant} align="center">
+                {pickersCopy.bankEmpty}
+              </Label>
               {query.trim().length > 0 && (
                 <Button
                   variant="secondary"

@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: library
 ---
 - tapOn:
@@ -29,6 +29,7 @@ name: library
     id: add-qr
 - assertVisible: "Scan QR"
 - assertVisible: "Choose photo"
+- waitForAnimationToEnd
 - assertNotVisible:
     id: close-sheet
 - runFlow:
@@ -40,14 +41,32 @@ name: library
 - assertNotVisible: "Choose photo"
 - tapOn: "Search saved QRs"
 - inputText: "Ali"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: search-keyboard
 - pressKey: Enter
 - assertVisible: "No matches"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: search-empty
 - tapOn:
     id: open-filters
 - tapOn: "Multiple QRs"
 - tapOn: "Apply filters"
 - assertVisible: "Clear filters"
 - assertVisible: "Clear filters, Multiple QRs"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: filters-applied
 - tapOn:
     id: clear-filters
 - assertNotVisible:

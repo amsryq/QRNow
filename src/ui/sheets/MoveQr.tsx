@@ -1,14 +1,25 @@
 import { useState } from "react";
+import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { inspectQrPayload } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { Button, Label, ListGroup, ListRow } from "../primitives/kit";
+import { shape, spacing } from "../../theme/tokens";
+import { ProviderIcon } from "../primitives/ProviderBadge";
+import {
+  Button,
+  HAIRLINE,
+  Label,
+  ListGroup,
+  ListRow,
+  useColors,
+} from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
 
 export function MoveQr({ qr }: { readonly qr: SavedQr }) {
   const { state, engine, sheets, tell } = useApp();
+  const c = useColors();
   const { sheets: copy, library } = useMessages();
   const [target, setTarget] = useState<string | null>();
   const [name, setName] = useState("");
@@ -48,17 +59,45 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
     }
   }
 
+  const summarySubtitle = [owner && payeeDisplayName(owner), providerInfo?.name]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <>
-      <Label font="name">
-        {qr.qrNameOverride || code?.qrName || library.unavailableQr}
+      <View
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: spacing.md,
+          padding: spacing.lg,
+          borderWidth: HAIRLINE,
+        }}
+        style={{
+          background: c.card,
+          cornerRadius: shape.large,
+          borderColor: c.outlineVariant,
+        }}
+      >
+        <ProviderIcon provider={providerInfo} size={40} radius={shape.medium} />
+        <View layout={{ flex: 1, minWidth: 0, gap: spacing.xxs }}>
+          <Label font="titleMediumEmphasized" color={c.onSurface} lines={2}>
+            {qr.qrNameOverride || code?.qrName || library.unavailableQr}
+          </Label>
+          {!!summarySubtitle && (
+            <Label font="bodySmall" color={c.onSurfaceVariant} lines={1}>
+              {summarySubtitle}
+            </Label>
+          )}
+        </View>
+      </View>
+      <Label
+        font="titleSmall"
+        color={c.onSurfaceVariant}
+        layout={{ marginTop: spacing.xs, paddingHorizontal: spacing.xs }}
+      >
+        {copy.payee.destination}
       </Label>
-      <Label muted>
-        {[owner && payeeDisplayName(owner), providerInfo?.name]
-          .filter(Boolean)
-          .join(" · ")}
-      </Label>
-      <Label font="name">{copy.payee.destination}</Label>
       <ListGroup>
         <ListRow
           icon="Plus"
@@ -95,11 +134,13 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
         />
       )}
       {target !== undefined && (
-        <Button
-          variant="primary"
-          label={copy.titles.move}
-          on={() => void move()}
-        />
+        <View layout={{ marginTop: spacing.xs }}>
+          <Button
+            variant="primary"
+            label={copy.titles.move}
+            on={() => void move()}
+          />
+        </View>
       )}
     </>
   );

@@ -16,7 +16,7 @@ Consult when saving ad-hoc full-res PNG artifacts, resetting or seeding a dispos
 
 ## 2. Use a synthetic library on a disposable emulator
 
-Run `bun run test:maestro --device <serial> --deploy --capture` for a fresh fixture journey. The debug fixture uses `dev.amsryq.qrnow.maestro` and seeds the multi-QR payee from [MaestroApp](../../../../tests/MaestroApp.tsx). Keep the regular app and its encrypted library intact.
+Run `bun run test:maestro --device <serial> --deploy --capture` for a fresh fixture journey. The debug fixture uses `dev.amsryq.qrnow` and seeds the multi-QR payee from [MaestroApp](../../../../tests/MaestroApp.tsx). Use a dedicated emulator without a regular install. The runner resets only builds marked with the `-maestro` version suffix.
 
 ## 3. Animation timing & easing verification (motion clips + frame sampling)
 

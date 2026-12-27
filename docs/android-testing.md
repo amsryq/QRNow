@@ -40,9 +40,9 @@ These tests exercise rendering and a temporary gallery copy. Test bank scanner c
 
 Install the [Maestro CLI](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli) and boot one disposable Android emulator with synthetic data.
 
-1. Close any active T3 Device panel session. Run `bun run test:maestro --deploy` to build and install a standalone debug APK and run all journeys. The [test entry](../tests/MaestroApp.tsx) seeds an isolated SQLCipher library with two fixture QRs for one payee and empty scan history. Rebuild after edits.
+1. Close any active T3 Device panel session. Run `bun run test:maestro --deploy` to build and install a standalone debug APK and run all journeys. The [test entry](../tests/MaestroApp.tsx) seeds the emulator SQLCipher library with two fixture QRs for one payee and empty scan history. The screenshot fixture supplies synthetic gallery results and a local charity listing. These journeys exercise the UI without testing native photo decoding or live directory requests. Rebuild after edits.
 2. For repeat runs without rebuilding, run `bun run test:maestro` for all journeys or `bun run test:maestro recent settings` for selected flows. Use `--help` to list flows and `--device emulator-5554` when multiple emulators are connected. A missing synthetic multi-QR payee fails the run.
-3. The fixture package `dev.amsryq.qrnow.maestro` is cleared at the start of each journey. Never distribute the fixture build.
+3. Use a dedicated emulator without a regular QRNow install. The fixture shares `dev.amsryq.qrnow` with the app. The runner checks the `-maestro` version suffix before replacing an install or clearing its data once per invocation. Maestro also installs its own Android automation helpers. Never distribute the fixture build.
 
 ## Optional visual checks
 

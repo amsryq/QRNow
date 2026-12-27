@@ -1,0 +1,5 @@
+appId: dev.amsryq.qrnow
+name: reviews
+---
+- runFlow: ../steps/launch.yaml
+- runFlow: ../steps/reviews.yaml

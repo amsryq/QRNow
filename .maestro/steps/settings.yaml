@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: settings
 ---
 - tapOn:
@@ -21,3 +21,19 @@ name: settings
       - takeScreenshot: settings-malay
 - tapOn: English
 - assertVisible: Settings
+- tapOn: Dark
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: settings-dark
+- tapOn: Light
+- waitForAnimationToEnd
+- assertVisible: "Temporary QR image"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: settings-light
+- tapOn: System

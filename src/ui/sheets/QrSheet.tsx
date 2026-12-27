@@ -8,6 +8,7 @@ import { payeeDisplayName } from "../../domain/model";
 import { entryInitials } from "../presenters/libraryView";
 import { MoveQr } from "./MoveQr";
 import { useMessages } from "../../theme/Localization";
+import { shape, space, spacing } from "../../theme/tokens";
 import {
   Avatar,
   Glyph,
@@ -109,6 +110,7 @@ export function QrSheet({
           <Tap
             label={messages.sheets.payee.edit + ", " + name}
             testID="edit-payee"
+            feedback="row"
             on={() =>
               sheets.openSheet({
                 kind: "payee",
@@ -119,19 +121,43 @@ export function QrSheet({
             layout={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 12,
-              padding: 14,
+              gap: spacing.md,
+              minHeight: 64,
+              paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.md,
             }}
-            style={{ background: colors.surface }}
+            style={{
+              background: colors.card,
+              cornerRadius: space.inner,
+            }}
           >
-            <Avatar label={entryInitials(name)} />
-            <View layout={{ flex: 1, minWidth: 0 }}>
-              <Label font="name">{name}</Label>
-              <Label font="meta" muted>
+            <Avatar
+              label={entryInitials(name)}
+              background={colors.primaryContainer}
+              color={colors.onPrimaryContainer}
+            />
+            <View layout={{ flex: 1, minWidth: 0, gap: spacing.xxs }}>
+              <Label font="titleMediumEmphasized" color={colors.onSurface}>
+                {name}
+              </Label>
+              <Label font="bodySmall" color={colors.onSurfaceVariant}>
                 {messages.sheets.titles.payee}
               </Label>
             </View>
-            <Glyph name="Pencil" size={18} color={colors.blue} />
+            <View
+              layout={{
+                width: 36,
+                height: 36,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              style={{
+                background: colors.primaryContainer,
+                cornerRadius: shape.full,
+              }}
+            >
+              <Glyph name="Pencil" size={16} color={colors.onPrimaryContainer} />
+            </View>
           </Tap>
           {multiple && (
             <ListRow
@@ -154,7 +180,7 @@ export function QrSheet({
           }
         />
         <ListRow
-          icon="ArrowDownUp"
+          icon="ArrowRightLeft"
           chevron
           label={messages.sheets.payee.move}
           on={() =>
@@ -170,7 +196,7 @@ export function QrSheet({
           }
         />
         <ListRow
-          icon="SlidersHorizontal"
+          icon="Info"
           chevron
           label={messages.sheets.entry.qrInfo}
           on={() =>
@@ -189,6 +215,7 @@ function DeleteQrRow({ qrId }: { readonly qrId: string }) {
   return (
     <>
       <ListRow
+        testID="open-delete-qr"
         variant="destructive"
         icon="Trash2"
         label={entry.deleteConfirm}

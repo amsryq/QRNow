@@ -49,6 +49,7 @@
     "nitro-networking@0.8.0": "patches/nitro-networking@0.8.0.patch",
     "nitro-ui-cli@0.8.0": "patches/nitro-ui-cli@0.8.0.patch",
     "nitro-ui-navigation@0.8.0": "patches/nitro-ui-navigation@0.8.0.patch",
-    "nitro-ui-runtime@0.8.0": "patches/nitro-ui-runtime@0.8.0.patch"
+    "nitro-ui-runtime@0.8.0": "patches/nitro-ui-runtime@0.8.0.patch",
+    "nitro-ui-renderer@0.8.0": "patches/nitro-ui-renderer@0.8.0.patch"
   }
 }

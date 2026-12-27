@@ -1,0 +1,5 @@
+appId: dev.amsryq.qrnow
+name: sources
+---
+- runFlow: ../steps/launch.yaml
+- runFlow: ../steps/sources.yaml

@@ -6,6 +6,7 @@ import {
   prepareScreenshot,
   visualRegression,
 } from "./visual-regression.mjs";
+import { assertFixtureTarget } from "./android-dev.mjs";
 import sharp from "sharp";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -85,6 +86,12 @@ if (deploy) {
     },
   );
 }
+const adb = (...args) =>
+  execFileSync("adb", ["-s", device, ...args], { encoding: "utf8" }).trim();
+assertFixtureTarget(adb);
+if (adb("shell", "pm", "clear", "dev.amsryq.qrnow") !== "Success") {
+  throw new Error("Could not reset the Maestro fixture");
+}
 // A sleeping emulator returns an empty accessibility tree even when the app starts.
 execFileSync("adb", [
   "-s",
@@ -95,12 +102,12 @@ execFileSync("adb", [
   "KEYCODE_WAKEUP",
 ]);
 const visual = capture || baseline || compare;
+// The review journey records scans. Run it last so focused flows start empty.
 const targets = requested.length
-  ? requested.map((name) => ".maestro/flows/" + name + ".yaml")
+  ? requested
+      .sort((a, b) => Number(a === "reviews") - Number(b === "reviews"))
+      .map((name) => ".maestro/flows/" + name + ".yaml")
   : [".maestro/android-ui-screenshots.yaml"];
-if (visual) {
-  await rm(latestScreenshots, { recursive: true, force: true });
-}
 await mkdir(resultsRoot, { recursive: true });
 const previousRuns = new Set(await readdir(resultsRoot));
 
@@ -188,6 +195,7 @@ const display = execFileSync(
   ["-s", device, "shell", "dumpsys", "window", "displays"],
   { encoding: "utf8" },
 );
+await rm(latestScreenshots, { recursive: true, force: true });
 const paths = [];
 for (const sourcePath of screenshots.sort()) {
   const outputPath = join(latestScreenshots, relative(latestRun, sourcePath));

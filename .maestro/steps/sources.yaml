@@ -1,0 +1,34 @@
+appId: dev.amsryq.qrnow
+name: capture sources
+---
+- tapOn:
+    id: add-qr
+- tapOn: "Choose photo"
+- assertVisible:
+    id: close-sheet
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: photo-picker
+- tapOn:
+    id: close-sheet
+- assertNotVisible:
+    id: close-sheet
+- tapOn:
+    id: add-qr
+- tapOn: "Scan QR"
+- extendedWaitUntil:
+    visible: "Point the camera at a DuitNow QR"
+    timeout: 15000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: scanner
+- tapOn:
+    id: close-sheet
+- assertNotVisible:
+    id: close-sheet

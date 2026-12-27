@@ -26,6 +26,9 @@ import Download from "../assets/ui/Download.svg.qrnow";
 import Maximize2 from "../assets/ui/Maximize2.svg.qrnow";
 import Clock from "../assets/ui/Clock.svg.qrnow";
 import Cloud from "../assets/ui/Cloud.svg.qrnow";
+import ArrowRightLeft from "../assets/ui/ArrowRightLeft.svg.qrnow";
+import ChevronDown from "../assets/ui/ChevronDown.svg.qrnow";
+import ExternalLink from "../assets/ui/ExternalLink.svg.qrnow";
 export const icons = {
   History,
   Settings,
@@ -55,4 +58,7 @@ export const icons = {
   Maximize2,
   Clock,
   Cloud,
+  ArrowRightLeft,
+  ChevronDown,
+  ExternalLink,
 };

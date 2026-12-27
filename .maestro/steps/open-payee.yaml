@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: open-payee
 ---
 - longPressOn:
@@ -6,6 +6,8 @@ name: open-payee
     index: 0
 - assertVisible: "Edit payee"
 - assertVisible: "View payee"
+- assertNotVisible: "Got it"
+- waitForAnimationToEnd
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
@@ -13,10 +15,10 @@ name: open-payee
       - takeScreenshot: payee-actions
 - back
 - assertNotVisible: "Edit payee"
-- tapOn:
+- longPressOn:
     id: multi-qr-payee
     index: 0
-    retryTapIfNoChange: true
+- tapOn: "View payee"
 - assertVisible:
     id: payee-code
 - waitForAnimationToEnd

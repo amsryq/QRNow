@@ -78,8 +78,8 @@ test("shares a card labeled with the assigned payee", async () => {
     expect(renderQr).toHaveBeenCalledTimes(1);
     expect(renderQr).toHaveBeenCalledWith(cases[0].raw);
     expect(allText(screen.root)).toContain("Assigned name");
-    expect(findButton(screen.root, "Share")).toBeDefined();
-    expect(findButton(screen.root, "Save image")).toBeDefined();
+    expect(findButton(screen.root, "Share").props.lines).toBe(1);
+    expect(findButton(screen.root, "Save image").props.lines).toBe(1);
   } finally {
     await screen.unmount();
     jest.useRealTimers();

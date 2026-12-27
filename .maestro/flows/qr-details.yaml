@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: qr-details
 ---
 - runFlow: ../steps/launch.yaml

@@ -1,4 +1,5 @@
 import {
+  Children,
   createContext,
   useCallback,
   useContext,
@@ -13,8 +14,10 @@ import {
   TapGestureRecognizer,
   Text,
   View,
+  processColor,
 } from "nitro-ui-renderer";
 import type {
+  Animator,
   FontWeight,
   SharedViewProps,
   StyleProps,
@@ -23,8 +26,15 @@ import type {
 } from "nitro-ui-renderer";
 import { libraryStore } from "../../host/store";
 import { icons } from "../../theme/icons";
+import { spring, springs, timed, tween } from "../../theme/motion";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
-import { space, type } from "../../theme/tokens";
+import {
+  shape,
+  space,
+  spacing,
+  stateLayer,
+  type,
+} from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
 import { ProgressRing } from "./ProgressRing";
 import { ReducedMotion } from "./MotionPreference";
@@ -51,6 +61,15 @@ export const row: LayoutProps = {
 
 export type IconName = keyof typeof icons;
 
+export type PressAnchor = {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly touchX?: number;
+  readonly touchY?: number;
+};
+
 export function Glyph({
   name,
   size = 21,
@@ -62,7 +81,7 @@ export function Glyph({
 }) {
   const c = useColors();
   const Icon = icons[name];
-  const tint = color ?? c.secondary;
+  const tint = color ?? c.onSurfaceVariant;
   return <Icon width={size} height={size} color={tint} stroke={tint} />;
 }
 
@@ -102,7 +121,7 @@ export function Label({
       fontSize={size ?? preset.fontSize}
       lineHeight={lineHeight ?? preset.lineHeight}
       fontWeight={weight ?? preset.fontWeight}
-      color={color ?? (muted ? c.secondary : c.ink)}
+      color={color ?? (muted ? c.onSurfaceVariant : c.onSurface)}
       textAlign={align}
       layout={{
         flexShrink: 1,
@@ -116,7 +135,12 @@ export function Label({
   );
 }
 
-function useControl(label: string, id: string, on?: () => void) {
+function useControl(
+  label: string,
+  id: string,
+  on: (() => void) | undefined,
+  nodeRef: { current: ViewRef | null },
+) {
   const action = useRef(on);
   useLayoutEffect(() => {
     action.current = on;
@@ -124,6 +148,7 @@ function useControl(label: string, id: string, on?: () => void) {
   const enabled = Boolean(on);
   return useCallback(
     (view: ViewRef | null) => {
+      nodeRef.current = view;
       if (
         view &&
         (label || id) &&
@@ -134,14 +159,46 @@ function useControl(label: string, id: string, on?: () => void) {
         );
       }
     },
-    [label, id, enabled],
+    [label, id, enabled, nodeRef],
   );
+}
+
+function resolvePressAnchor(
+  recognizer: LongPressGestureRecognizer,
+  view: ViewRef,
+): PressAnchor {
+  const frame = view.getFrameInWindow();
+  const point =
+    typeof recognizer.location === "function"
+      ? recognizer.location(view)
+      : undefined;
+  const hasPoint =
+    point !== undefined &&
+    Number.isFinite(point.x) &&
+    Number.isFinite(point.y) &&
+    (point.x !== 0 || point.y !== 0 || frame.width === 0);
+  const touchX = hasPoint
+    ? Math.max(frame.x, Math.min(frame.x + frame.width, frame.x + point.x))
+    : frame.x + frame.width / 2;
+  const touchY = hasPoint
+    ? Math.max(frame.y, Math.min(frame.y + frame.height, frame.y + point.y))
+    : frame.y + frame.height / 2;
+  return {
+    x: frame.x,
+    y: frame.y,
+    width: frame.width,
+    height: frame.height,
+    touchX,
+    touchY,
+  };
 }
 
 export function Tap({
   on,
   onLongPress,
   feedback,
+  stateLayerColor,
+  active = false,
   label = "",
   testID = "",
   disabled,
@@ -150,8 +207,10 @@ export function Tap({
   children,
 }: {
   on?: () => void;
-  onLongPress?: () => void;
-  feedback?: "row" | "tile" | "pill";
+  onLongPress?: (anchor: PressAnchor) => void;
+  feedback?: "row" | "tile" | "pill" | "button";
+  stateLayerColor?: string;
+  active?: boolean;
   label?: string;
   testID?: string;
   disabled?: boolean;
@@ -159,106 +218,279 @@ export function Tap({
   style?: StyleProps;
   children?: ReactNode;
 }) {
+  const c = useColors();
   const reduced = useContext(ReducedMotion);
   const onRef = useRef(on);
   const longPressRef = useRef(onLongPress);
+  const styleRef = useRef(style);
+  const activeRef = useRef(active);
+  const viewRef = useRef<ViewRef | null>(null);
+  const layerRef = useRef<ViewRef>(null);
+  const holdingRef = useRef(false);
+  const animRef = useRef<Animator | undefined>(undefined);
+  const layerAnimRef = useRef<Animator | undefined>(undefined);
+  const pressOriginRef = useRef<{ x: number; y: number } | undefined>(undefined);
   useLayoutEffect(() => {
     onRef.current = on;
     longPressRef.current = onLongPress;
+    styleRef.current = style;
+    activeRef.current = active;
   });
 
   const interactive = !disabled && Boolean(on);
   const hasLongPress = !disabled && Boolean(onLongPress);
-  const control = useControl(label, testID, disabled ? undefined : on);
+  const showLayer = Boolean(feedback) && (interactive || hasLongPress);
+  const control = useControl(label, testID, disabled ? undefined : on, viewRef);
+
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer || !showLayer) {
+      return;
+    }
+    const targetOpacity = active ? stateLayer.dragged : 0;
+    layerAnimRef.current?.stopAnimation(true);
+    if (reduced) {
+      layer.opacity = targetOpacity;
+      return;
+    }
+    layerAnimRef.current = tween(layer, timed.stateFade, false, () => {
+      layer.opacity = targetOpacity;
+    });
+  }, [active, reduced, showLayer]);
+
   const gestures = useMemo(() => {
-    type AnimatableView = Pick<
-      ViewRef,
-      "setScale" | "cornerRadius" | "animateSpring"
-    >;
-    const animateTap = (view: AnimatableView) => {
-      if (reduced || !feedback) {
-        return;
+    const holdScaleFor = () => {
+      if (hasLongPress) {
+        return 0.975;
       }
       if (feedback === "tile") {
-        view.setScale(0.94, 0.94, 1);
-        view.cornerRadius = 14;
-        view
-          .animateSpring(0.34, 0.62, () => {
-            view.setScale(1, 1, 1);
-            view.cornerRadius = 22;
-          })
-          .startAnimation();
-      } else if (feedback === "pill") {
-        view.setScale(0.94, 0.94, 1);
-        view
-          .animateSpring(0.3, 0.66, () => {
-            view.setScale(1, 1, 1);
-          })
-          .startAnimation();
-      } else {
-        view.setScale(0.975, 0.975, 1);
-        view
-          .animateSpring(0.28, 0.7, () => {
-            view.setScale(1, 1, 1);
-          })
-          .startAnimation();
+        return 0.96;
       }
+      if (feedback === "pill" || feedback === "button") {
+        return 0.95;
+      }
+      return 0.98;
     };
-    const animateLongPress = (view: AnimatableView) => {
+
+    const morphsRadius = feedback === "tile" || feedback === "row";
+
+    const pressedRadiusFor = (rest: number | undefined) => {
+      if (!morphsRadius || rest === undefined) {
+        return undefined;
+      }
+      if (feedback === "tile") {
+        return Math.max(shape.medium, rest - 6);
+      }
+      // Detach grouped inner rows (4dp) to full 16dp when scaled so corners
+      // stay cleanly rounded inside ListGroup; keep 16dp single rows at 16dp.
+      return Math.max(rest, shape.large);
+    };
+
+    const beginHold = (recognizer: LongPressGestureRecognizer) => {
+      holdingRef.current = true;
+      const view = viewRef.current;
+      const layer = layerRef.current;
+      if (view && typeof recognizer.location === "function") {
+        pressOriginRef.current = recognizer.location(view);
+      } else {
+        pressOriginRef.current = undefined;
+      }
+      const targetOpacity = hasLongPress
+        ? stateLayer.dragged
+        : stateLayer.pressed;
+      layerAnimRef.current?.stopAnimation(true);
       if (reduced) {
+        if (layer) {
+          layer.opacity = targetOpacity;
+        }
         return;
       }
-      view.setScale(0.96, 0.96, 1);
-      view
-        .animateSpring(0.32, 0.62, () => {
-          view.setScale(1, 1, 1);
-        })
-        .startAnimation();
+      if (layer) {
+        layerAnimRef.current = spring(layer, springs.fastEffects, false, () => {
+          layer.opacity = targetOpacity;
+        });
+      }
+      if (!view || !feedback) {
+        return;
+      }
+      const nextScale = holdScaleFor();
+      const nextRadius = pressedRadiusFor(styleRef.current?.cornerRadius);
+      animRef.current?.stopAnimation(true);
+      animRef.current = spring(view, springs.fastSpatial, false, () => {
+        view.setScale(nextScale, nextScale, 1);
+        if (nextRadius !== undefined) {
+          view.cornerRadius = nextRadius;
+        }
+      });
     };
-    if (interactive && hasLongPress) {
+
+    const endHold = (keepHighlight: boolean) => {
+      if (!holdingRef.current) {
+        return;
+      }
+      holdingRef.current = false;
+      pressOriginRef.current = undefined;
+      const view = viewRef.current;
+      const layer = layerRef.current;
+      const targetOpacity =
+        keepHighlight || activeRef.current ? stateLayer.dragged : 0;
+      const restRadius = styleRef.current?.cornerRadius;
+      layerAnimRef.current?.stopAnimation(true);
+      if (reduced) {
+        if (layer) {
+          layer.opacity = targetOpacity;
+        }
+        return;
+      }
+      if (layer) {
+        layerAnimRef.current = tween(layer, timed.stateFade, false, () => {
+          layer.opacity = targetOpacity;
+        });
+      }
+      if (view && feedback) {
+        animRef.current?.stopAnimation(true);
+        animRef.current = spring(view, springs.fastSpatial, false, () => {
+          view.setScale(1, 1, 1);
+          if (morphsRadius && restRadius !== undefined) {
+            view.cornerRadius = restRadius;
+          }
+        });
+      }
+    };
+
+    const animateTap = () => {
+      const wasHolding = holdingRef.current;
+      endHold(false);
+      const view = viewRef.current;
+      if (reduced || !feedback || !view || wasHolding) {
+        return;
+      }
+      const layer = layerRef.current;
+      if (layer) {
+        layerAnimRef.current?.stopAnimation(true);
+        layer.opacity = stateLayer.pressed;
+        layerAnimRef.current = tween(layer, timed.stateFade, false, () => {
+          layer.opacity = 0;
+        });
+      }
+      const nextScale = holdScaleFor();
+      const restRadius = styleRef.current?.cornerRadius;
+      const nextRadius = pressedRadiusFor(restRadius);
+      animRef.current?.stopAnimation(true);
+      view.setScale(nextScale, nextScale, 1);
+      if (nextRadius !== undefined) {
+        view.cornerRadius = nextRadius;
+      }
+      animRef.current = spring(view, springs.fastSpatial, false, () => {
+        view.setScale(1, 1, 1);
+        if (morphsRadius && restRadius !== undefined) {
+          view.cornerRadius = restRadius;
+        }
+      });
+    };
+
+    const handleLongPress = (recognizer: LongPressGestureRecognizer) => {
+      if (recognizer.state !== GestureRecognizerState.Began) {
+        return;
+      }
+      endHold(true);
+      const view = viewRef.current;
+      if (view) {
+        const layer = layerRef.current;
+        if (layer) {
+          layerAnimRef.current?.stopAnimation(true);
+          layer.opacity = stateLayer.dragged;
+        }
+        longPressRef.current?.(resolvePressAnchor(recognizer, view));
+      }
+    };
+
+    const makeTap = () => {
       const tap = new TapGestureRecognizer();
-      tap.onTap = (_recognizer, view) => {
-        animateTap(view);
+      tap.onTap = () => {
+        animateTap();
         onRef.current?.();
       };
+      return tap;
+    };
+
+    const makeLongPress = () => {
       const longPress = new LongPressGestureRecognizer();
-      longPress.onLongPress = (recognizer, view) => {
+      longPress.minimumPressDuration = 0.45;
+      longPress.onLongPress = (recognizer) => {
+        handleLongPress(recognizer);
+      };
+      return longPress;
+    };
+
+    const makeHold = () => {
+      // 40ms threshold avoids accessibility onClick hijack (which triggers at 0)
+      // and quick scroll-start flashes while giving immediate hold feedback.
+      const press = new LongPressGestureRecognizer();
+      press.minimumPressDuration = 0.04;
+      press.allowableMovement = 10;
+      press.shouldRecognizeSimultaneouslyWith = () => true;
+      press.onLongPress = (recognizer) => {
         if (recognizer.state === GestureRecognizerState.Began) {
-          animateLongPress(view);
-          longPressRef.current?.();
+          beginHold(recognizer);
+        } else if (
+          recognizer.state === GestureRecognizerState.Changed &&
+          holdingRef.current &&
+          pressOriginRef.current &&
+          viewRef.current &&
+          typeof recognizer.location === "function"
+        ) {
+          const pt = recognizer.location(viewRef.current);
+          const dx = pt.x - pressOriginRef.current.x;
+          const dy = pt.y - pressOriginRef.current.y;
+          if (dx * dx + dy * dy > 144) {
+            endHold(false);
+          }
+        } else if (
+          recognizer.state === GestureRecognizerState.Ended ||
+          recognizer.state === GestureRecognizerState.Cancelled
+        ) {
+          endHold(false);
         }
       };
-      return [tap, longPress];
+      return press;
+    };
+
+    if (interactive && hasLongPress) {
+      const tap = makeTap();
+      const longPress = makeLongPress();
+      return showLayer ? [tap, longPress, makeHold()] : [tap, longPress];
     }
     if (interactive) {
-      const tap = new TapGestureRecognizer();
-      tap.onTap = (_recognizer, view) => {
-        animateTap(view);
-        onRef.current?.();
-      };
-      return [tap];
+      const tap = makeTap();
+      return showLayer ? [tap, makeHold()] : [tap];
     }
     if (hasLongPress) {
-      const longPress = new LongPressGestureRecognizer();
-      longPress.onLongPress = (recognizer, view) => {
-        if (recognizer.state === GestureRecognizerState.Began) {
-          animateLongPress(view);
-          longPressRef.current?.();
-        }
-      };
-      return [longPress];
+      const longPress = makeLongPress();
+      return showLayer ? [longPress, makeHold()] : [longPress];
     }
     return [];
-  }, [interactive, hasLongPress, feedback, reduced]);
+  }, [interactive, hasLongPress, feedback, reduced, showLayer]);
 
   return (
     <View
       ref={control}
-      layout={layout}
+      layout={showLayer ? { overflow: "hidden", ...layout } : layout}
       style={style}
       gestureRecognizers={gestures}
     >
       {children}
+      {showLayer && (
+        <View
+          ref={layerRef}
+          isUserInteractionEnabled={false}
+          layout={fillLayout}
+          style={{
+            background: stateLayerColor ?? c.onSurface,
+            opacity: 0,
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -280,7 +512,7 @@ export function Spinner({
       <ProgressRing
         layout={{ width: dimension, height: dimension }}
         diameter={dimension}
-        tint={color ?? c.blue}
+        tint={color ?? c.primary}
         reduced={reduced}
       />
     </View>
@@ -305,7 +537,7 @@ export function Avatar({
   color?: string;
 }) {
   const c = useColors();
-  const fg = color ?? c.blue;
+  const fg = color ?? c.onPrimaryContainer;
   return (
     <View
       layout={{
@@ -316,13 +548,13 @@ export function Avatar({
       }}
       style={{
         cornerRadius: radius,
-        background: background ?? c.selected,
+        background: background ?? c.primaryContainer,
       }}
     >
       {icon ? (
         <Glyph name={icon} size={iconSize} color={fg} />
       ) : (
-        <Label font="name" color={fg}>
+        <Label font="titleMediumEmphasized" color={fg}>
           {label ?? ""}
         </Label>
       )}
@@ -330,11 +562,16 @@ export function Avatar({
   );
 }
 
-const Grouped = createContext(false);
+const Grouped = createContext<{ grouped: boolean; single: boolean }>({
+  grouped: false,
+  single: false,
+});
 
 export function ListGroup({ children }: { children: ReactNode }) {
+  const count = Children.toArray(children).length;
+  const value = useMemo(() => ({ grouped: true, single: count <= 1 }), [count]);
   return (
-    <Grouped.Provider value>
+    <Grouped.Provider value={value}>
       <View
         layout={{
           overflow: "hidden",
@@ -351,14 +588,23 @@ export function ListGroup({ children }: { children: ReactNode }) {
   );
 }
 
-type ButtonProps = {
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "tonal"
+  | "danger"
+  | "ghost";
+
+export type ButtonProps = {
   label: string;
   testID?: string;
   icon?: IconName;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: ButtonVariant;
   on: () => void;
-  segment?: "start" | "end";
+  segment?: "start" | "middle" | "end";
   iconOnly?: boolean;
+  innerRadius?: number;
+  lines?: number;
 };
 
 export function Button({
@@ -369,50 +615,150 @@ export function Button({
   on,
   segment,
   iconOnly,
+  innerRadius,
+  lines,
 }: ButtonProps) {
-  const control = useControl(label, testID, on);
+  const viewRef = useRef<ViewRef | null>(null);
+  const control = useControl(label, testID, on, viewRef);
   const c = useColors();
   const reduced = useContext(ReducedMotion);
   const onRef = useRef(on);
+  const layerRef = useRef<ViewRef>(null);
   useLayoutEffect(() => {
     onRef.current = on;
   });
 
+  const restRadius = segment
+    ? (innerRadius ?? (iconOnly ? shape.small : shape.extraSmall))
+    : iconOnly
+      ? 24
+      : 26;
+  const holdingRef = useRef(false);
+  const animRef = useRef<Animator | undefined>(undefined);
+  const layerAnimRef = useRef<Animator | undefined>(undefined);
+
   const gestures = useMemo(() => {
-    const tap = new TapGestureRecognizer();
-    tap.onTap = (_recognizer, view) => {
-      if (!reduced) {
-        const scale = iconOnly ? 0.92 : 0.97;
-        view.setScale(scale, scale, 1);
-        if (segment) {
-          view.cornerRadius = 16;
+    const pressScale = iconOnly ? 0.94 : 0.97;
+
+    const beginHold = () => {
+      holdingRef.current = true;
+      const view = viewRef.current;
+      const layer = layerRef.current;
+      layerAnimRef.current?.stopAnimation(true);
+      if (reduced) {
+        if (layer) {
+          layer.opacity = stateLayer.pressed;
         }
-        view
-          .animateSpring(0.22, 0.78, () => {
-            view.setScale(1, 1, 1);
-            if (segment) {
-              view.cornerRadius = 10;
-            }
-          })
-          .startAnimation();
+        return;
+      }
+      if (layer) {
+        layerAnimRef.current = spring(layer, springs.fastEffects, false, () => {
+          layer.opacity = stateLayer.pressed;
+        });
+      }
+      if (view) {
+        animRef.current?.stopAnimation(true);
+        animRef.current = spring(view, springs.fastSpatial, false, () => {
+          view.setScale(pressScale, pressScale, 1);
+        });
+      }
+    };
+
+    const endHold = () => {
+      if (!holdingRef.current) {
+        return;
+      }
+      holdingRef.current = false;
+      const view = viewRef.current;
+      const layer = layerRef.current;
+      layerAnimRef.current?.stopAnimation(true);
+      if (reduced) {
+        if (layer) {
+          layer.opacity = 0;
+        }
+        return;
+      }
+      if (layer) {
+        layerAnimRef.current = tween(layer, timed.stateFade, false, () => {
+          layer.opacity = 0;
+        });
+      }
+      if (view) {
+        animRef.current?.stopAnimation(true);
+        animRef.current = spring(view, springs.fastSpatial, false, () => {
+          view.setScale(1, 1, 1);
+        });
+      }
+    };
+
+    const tap = new TapGestureRecognizer();
+    tap.onTap = () => {
+      const wasHolding = holdingRef.current;
+      endHold();
+      const view = viewRef.current;
+      if (!reduced && view && !wasHolding) {
+        const layer = layerRef.current;
+        if (layer) {
+          layerAnimRef.current?.stopAnimation(true);
+          layer.opacity = stateLayer.pressed;
+          layerAnimRef.current = tween(layer, timed.stateFade, false, () => {
+            layer.opacity = 0;
+          });
+        }
+        animRef.current?.stopAnimation(true);
+        view.setScale(pressScale, pressScale, 1);
+        animRef.current = spring(view, springs.fastSpatial, false, () => {
+          view.setScale(1, 1, 1);
+        });
       }
       onRef.current();
     };
-    return [tap];
-  }, [iconOnly, reduced, segment]);
+
+    const press = new LongPressGestureRecognizer();
+    press.minimumPressDuration = 0.04;
+    press.allowableMovement = 10;
+    press.shouldRecognizeSimultaneouslyWith = () => true;
+    press.onLongPress = (recognizer) => {
+      if (recognizer.state === GestureRecognizerState.Began) {
+        beginHold();
+      } else if (
+        recognizer.state === GestureRecognizerState.Ended ||
+        recognizer.state === GestureRecognizerState.Cancelled
+      ) {
+        endHold();
+      }
+    };
+    return [tap, press];
+  }, [iconOnly, reduced]);
 
   const background = {
-    primary: c.fill,
-    secondary: c.surface,
-    danger: c.danger,
+    primary: c.primary,
+    secondary: c.secondaryContainer,
+    tonal: c.surfaceContainerHigh,
+    danger: c.error,
     ghost: undefined,
   }[variant];
-  const color =
-    variant === "ghost"
-      ? c.secondary
-      : variant === "secondary"
-        ? c.ink
-        : c.onFill;
+  const color = {
+    primary: c.onPrimary,
+    secondary: c.onSecondaryContainer,
+    tonal: c.onSurfaceVariant,
+    danger: c.onError,
+    ghost: iconOnly ? c.onSurfaceVariant : c.primary,
+  }[variant];
+
+  const outerCorners =
+    segment === "start"
+      ? (["topLeft", "bottomLeft"] as const)
+      : segment === "end"
+        ? (["topRight", "bottomRight"] as const)
+        : ([] as const);
+
+  const iconOffset =
+    iconOnly && segment === "start"
+      ? { paddingLeft: 2 }
+      : iconOnly && segment === "end"
+        ? { paddingRight: 2 }
+        : undefined;
 
   return (
     <View
@@ -421,34 +767,58 @@ export function Button({
       layout={{
         ...row,
         justifyContent: "center",
-        gap: 8,
+        gap: spacing.sm,
         minHeight: segment || iconOnly ? 48 : 52,
-        overflow: segment ? "hidden" : undefined,
-        width: iconOnly ? (segment ? 40 : 48) : undefined,
-        paddingHorizontal: iconOnly ? 0 : segment ? 16 : 12,
-        paddingVertical: iconOnly ? 0 : segment ? 8 : 12,
-        ...(segment === "end" ? { paddingRight: 4 } : undefined),
+        overflow: "hidden",
+        width: iconOnly ? (segment ? 52 : 48) : undefined,
+        minWidth: segment && !iconOnly ? 108 : undefined,
+        paddingHorizontal: iconOnly ? 0 : segment ? spacing.lg : spacing.xl,
+        paddingVertical: iconOnly ? 0 : segment ? spacing.sm : spacing.md,
+        ...iconOffset,
+        ...(segment === "start" && !iconOnly
+          ? { paddingLeft: 20, paddingRight: 14 }
+          : undefined),
+        ...(segment === "end" && !iconOnly
+          ? { paddingLeft: 14, paddingRight: 20 }
+          : undefined),
       }}
       style={{
-        cornerRadius: segment ? 10 : iconOnly ? 24 : space.corner,
+        cornerRadius: restRadius,
         background: segment ? undefined : background,
       }}
     >
       {segment && (
         <View
+          isUserInteractionEnabled={false}
           layout={fillLayout}
           style={{
             background,
             cornerRadius: 24,
-            maskedCorners: segment === "start"
-              ? ["topLeft", "bottomLeft"]
-              : ["topRight", "bottomRight"],
+            maskedCorners: [...outerCorners],
           }}
         />
       )}
+      <View
+        ref={layerRef}
+        isUserInteractionEnabled={false}
+        layout={fillLayout}
+        style={{
+          background: color,
+          opacity: 0,
+          cornerRadius: segment ? 24 : undefined,
+          maskedCorners: segment ? [...outerCorners] : undefined,
+        }}
+      />
       {icon && <Glyph name={icon} size={20} color={color} />}
       {!iconOnly && (
-        <Label font="item" color={color} align="center">
+        <Label
+          font="labelLargeEmphasized"
+          size={segment ? 14 : 15}
+          color={color}
+          align="center"
+          lines={lines}
+          layout={segment ? { flexShrink: 0, paddingHorizontal: 2 } : undefined}
+        >
           {label}
         </Label>
       )}
@@ -462,32 +832,137 @@ export function IconButton(
   return <Button variant="ghost" {...props} iconOnly />;
 }
 
-type ListRowVariant = "row" | "destructive" | "accent";
+export type ConnectedIconAction = {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly testID?: string;
+  readonly on: () => void;
+};
 
-function ToggleSwitch({ value }: { value: boolean }) {
-  const { dark, colors: c } = useTheme();
+/** M3 Expressive connected icon button group (pill outer corners, 8dp inner corners, 2dp seam). */
+export function IconButtonGroup({
+  items,
+  variant = "tonal",
+}: {
+  readonly items: ReadonlyArray<ConnectedIconAction>;
+  readonly variant?: "tonal" | "secondary" | "primary";
+}) {
   return (
     <View
       layout={{
-        width: 40,
-        height: 22,
-        padding: 2,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xxs,
+      }}
+    >
+      {items.map((item, index) => {
+        const segment =
+          items.length <= 1
+            ? undefined
+            : index === 0
+              ? "start"
+              : index === items.length - 1
+                ? "end"
+                : "middle";
+        return (
+          <IconButton
+            key={item.testID ?? item.label}
+            variant={variant}
+            segment={segment}
+            innerRadius={shape.small}
+            icon={item.icon}
+            label={item.label}
+            testID={item.testID}
+            on={item.on}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+export type ListRowVariant = "row" | "destructive" | "accent";
+
+function ToggleSwitch({ value }: { value: boolean }) {
+  const c = useColors();
+  const reduced = useContext(ReducedMotion);
+  const trackRef = useRef<ViewRef>(null);
+  const thumbRef = useRef<ViewRef>(null);
+  const mountedRef = useRef<boolean | null>(null);
+
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    const thumb = thumbRef.current;
+    const previous = mountedRef.current;
+    mountedRef.current = value;
+    const immediate = previous === null || previous === value || reduced;
+    const targetX = value ? 20 : 0;
+    const targetScale = value ? 1 : 0.72;
+    const trackBg = processColor(
+      value ? c.primary : c.surfaceContainerHighest,
+    );
+    const borderCol = processColor(value ? c.primary : c.outline);
+    const thumbBg = processColor(value ? c.onPrimary : c.outline);
+
+    const setBorder = (target: ViewRef) => {
+      if (typeof target.setBorderColor === "function") {
+        target.setBorderColor(borderCol);
+      }
+    };
+
+    if (track) {
+      if (immediate) {
+        track.setBackgroundColor(trackBg);
+        setBorder(track);
+      } else {
+        spring(track, springs.fastEffects, false, () => {
+          track.setBackgroundColor(trackBg);
+          setBorder(track);
+        });
+      }
+    }
+    if (thumb) {
+      if (immediate) {
+        thumb.setTranslation(targetX, 0, 0);
+        thumb.setScale(targetScale, targetScale, 1);
+        thumb.setBackgroundColor(thumbBg);
+      } else {
+        spring(thumb, springs.fastSpatial, false, () => {
+          thumb.setTranslation(targetX, 0, 0);
+          thumb.setScale(targetScale, targetScale, 1);
+          thumb.setBackgroundColor(thumbBg);
+        });
+      }
+    }
+  }, [value, reduced, c.primary, c.surfaceContainerHighest, c.outline, c.onPrimary]);
+
+  return (
+    <View
+      ref={trackRef}
+      isUserInteractionEnabled={false}
+      layout={{
+        width: 52,
+        height: 32,
+        padding: 4,
         justifyContent: "center",
-        alignItems: value ? "flex-end" : "flex-start",
+        alignItems: "flex-start",
+        borderWidth: 2,
       }}
       style={{
-        cornerRadius: 11,
-        background: value ? c.fill : dark ? c.line : "#D5D8E1",
+        cornerRadius: 16,
+        background: value ? c.primary : c.surfaceContainerHighest,
+        borderColor: value ? c.primary : c.outline,
       }}
     >
       <View
+        ref={thumbRef}
         layout={{
-          width: 18,
-          height: 18,
+          width: 24,
+          height: 24,
         }}
         style={{
-          cornerRadius: 9,
-          background: c.onFill,
+          cornerRadius: 12,
+          background: value ? c.onPrimary : c.outline,
         }}
       />
     </View>
@@ -498,58 +973,91 @@ function resolveRowAppearance(
   variant: ListRowVariant,
   selected: boolean,
   grouped: boolean,
+  single: boolean,
   c: PaletteColors,
 ) {
   return {
     minHeight: 52,
     justifyContent: "flex-start" as const,
-    background: selected ? c.selected : c.surface,
-    cornerRadius: grouped ? space.inner : space.corner,
-    font: "item" as const,
+    background: selected ? c.primaryContainer : c.card,
+    cornerRadius: grouped && !single ? space.inner : space.corner,
+    font: "bodyLarge" as const,
     grow: true,
     labelColor:
       variant === "destructive"
         ? c.error
-        : selected || variant === "accent"
-          ? c.blue
-          : c.ink,
+        : selected
+          ? c.onPrimaryContainer
+          : variant === "accent"
+            ? c.primary
+            : c.onSurface,
   };
 }
 
 export function ListRow({
+  children,
   icon,
   label,
   testID,
   on,
+  onLongPress,
+  active = false,
   variant = "row",
   selected = false,
   chevron = false,
   checked,
 }: {
+  children?: ReactNode;
   icon?: IconName;
   label: string;
   testID?: string;
   on: () => void;
+  onLongPress?: (anchor: PressAnchor) => void;
+  active?: boolean;
   variant?: ListRowVariant;
   selected?: boolean;
   chevron?: boolean;
   checked?: boolean;
 }) {
   const c = useColors();
-  const grouped = useContext(Grouped);
-  const appearance = resolveRowAppearance(variant, selected, grouped, c);
+  const { grouped, single } = useContext(Grouped);
+  const reduced = useContext(ReducedMotion);
+  const checkRef = useRef<ViewRef>(null);
+  const wasSelectedRef = useRef(selected);
+  const appearance = resolveRowAppearance(variant, selected, grouped, single, c);
   const isSwitch = checked !== undefined;
+
+  useLayoutEffect(() => {
+    const wasSelected = wasSelectedRef.current;
+    wasSelectedRef.current = selected;
+    const node = checkRef.current;
+    if (!node || !selected || wasSelected || reduced) {
+      return;
+    }
+    node.opacity = 0;
+    node.setScale(0.5, 0.5, 1);
+    spring(node, springs.fastSpatial, false, () => {
+      node.opacity = 1;
+      node.setScale(1, 1, 1);
+    });
+  }, [selected, reduced]);
+
   return (
     <Tap
       on={on}
+      onLongPress={onLongPress}
+      active={active}
+      feedback="row"
+      stateLayerColor={appearance.labelColor}
       label={label}
       testID={testID}
       layout={{
         ...row,
-        minHeight: appearance.minHeight,
+        minHeight: children ? 68 : appearance.minHeight,
+        gap: children ? spacing.md : row.gap,
         justifyContent: appearance.justifyContent,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: children ? 14 : 10,
         marginVertical: grouped ? 0 : 6,
       }}
       style={{
@@ -557,22 +1065,28 @@ export function ListRow({
         cornerRadius: appearance.cornerRadius,
       }}
     >
-      {icon && <Glyph name={icon} color={appearance.labelColor} />}
-      <Label
-        font={appearance.font}
-        grow={appearance.grow}
-        color={appearance.labelColor}
-        weight={variant === "accent" ? "semibold" : undefined}
-      >
-        {label}
-      </Label>
-      {isSwitch ? (
-        <ToggleSwitch value={checked} />
-      ) : selected ? (
-        <Glyph name="Check" color={c.blue} />
-      ) : chevron ? (
-        <Glyph name="ChevronRight" size={18} color={c.secondary} />
-      ) : null}
+      {children ?? (
+        <>
+          {icon && <Glyph name={icon} color={appearance.labelColor} />}
+          <Label
+            font={appearance.font}
+            grow={appearance.grow}
+            color={appearance.labelColor}
+            weight={variant === "accent" || selected ? "semibold" : undefined}
+          >
+            {label}
+          </Label>
+          {isSwitch ? (
+            <ToggleSwitch value={checked} />
+          ) : selected ? (
+            <View ref={checkRef}>
+              <Glyph name="Check" color={c.onPrimaryContainer} />
+            </View>
+          ) : chevron ? (
+            <Glyph name="ChevronRight" size={18} color={c.onSurfaceVariant} />
+          ) : null}
+        </>
+      )}
     </Tap>
   );
 }

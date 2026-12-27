@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -10,6 +10,21 @@ const apk = resolve(android, "app/build/outputs/apk/debug/app-debug.apk");
 
 function printLine(...parts) {
   process.stdout.write(parts.join(" ") + "\n");
+}
+
+export function assertFixtureTarget(adb, allowMissing = false) {
+  const id = "dev.amsryq.qrnow";
+  const packages = adb("shell", "pm", "list", "packages", id).split(/\r?\n/);
+  if (!packages.includes("package:" + id)) {
+    if (allowMissing) {
+      return;
+    }
+  } else if (/^\s*versionName=\S+-maestro\s*$/m.test(
+    adb("shell", "dumpsys", "package", id),
+  )) {
+    return;
+  }
+  throw new Error("Maestro needs a dedicated emulator. Use --deploy on one without a regular QRNow install.");
 }
 
 export function selectAbi(abis) {
@@ -130,9 +145,21 @@ function main() {
     );
   }
   if (action === "deploy") {
+    if (values["no-build"]) {
+      const metadata = JSON.parse(
+        readFileSync(resolve(apk, "../output-metadata.json"), "utf8"),
+      );
+      const marked = metadata.elements[0].versionName.endsWith("-maestro");
+      if (fixture !== marked || metadata.applicationId !== "dev.amsryq.qrnow") {
+        throw new Error("Cached APK does not match this deployment. Rebuild first.");
+      }
+    }
+    if (fixture) {
+      assertFixtureTarget(adb, true);
+    }
     printLine(adb("install", "-r", apk));
     if (values.launch) {
-      const id = "dev.amsryq.qrnow" + (fixture ? ".maestro" : "");
+      const id = "dev.amsryq.qrnow";
       printLine(
         adb(
           "shell",

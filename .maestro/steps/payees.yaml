@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: payees
 ---
 - runFlow:
@@ -21,6 +21,16 @@ name: payees
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: edit-payee
+- tapOn: "Link phone contact"
+- assertVisible: "Choose contact"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: contact-picker
+- back
+- assertVisible: "Save changes"
 - tapOn:
     id: close-sheet
 - assertVisible:

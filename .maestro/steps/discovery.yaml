@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: discovery
 ---
 - tapOn:
@@ -22,3 +22,33 @@ name: discovery
     id: close-sheet
 - assertNotVisible:
     id: close-sheet
+- tapOn: "Browse all"
+- assertVisible: ".*Masjid TEST ONLY.*"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: charity-results
+- tapOn: ".*Masjid TEST ONLY.*"
+- assertVisible: "Expand QR"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: charity-details
+- tapOn: "Expand QR"
+- assertVisible: "DuitNow QR"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: charity-preview
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd
+- tapOn:
+    id: close-sheet
+- waitForAnimationToEnd

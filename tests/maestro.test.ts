@@ -25,3 +25,12 @@ test("every focused Maestro journey runs unconditionally in the full suite", asy
     expect(focused).toContainEqual({ runFlow: "../steps/" + file });
   }
 });
+
+test("journeys use QRNow and leave data resets to the guarded runner", async () => {
+  const root = join(import.meta.dirname, "..", ".maestro");
+  for await (const file of new Bun.Glob("**/*.yaml").scan(root)) {
+    const yaml = await readFile(join(root, file), "utf8");
+    expect(yaml).toMatch(/^appId: dev\.amsryq\.qrnow\r?\n/);
+    expect(yaml).not.toContain("clearState");
+  }
+});

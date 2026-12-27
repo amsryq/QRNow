@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { delimiter, join } from "node:path";
-import { gradleEnv, selectAbi } from "../scripts/android-dev.mjs";
+import { assertFixtureTarget, gradleEnv, selectAbi } from "../scripts/android-dev.mjs";
 
 test("selects the first supported NitroUI ABI reported by Android", () => {
   expect(selectAbi("x86_64,x86,arm64-v8a")).toBe("x86_64");
@@ -34,4 +34,17 @@ test("auto-detects ccache or sccache without overriding explicit launcher env va
   expect(
     gradleEnv(explicit, "linux", (p) => p === join(dir, "ccache")),
   ).toBe(explicit);
+});
+
+const installed = (version) => (...args) =>
+  args.includes("dumpsys")
+    ? "  versionName=" + version
+    : "package:dev.amsryq.qrnow";
+
+test("Maestro only replaces or resets a marked fixture", () => {
+  expect(() => assertFixtureTarget(installed("0.1.0"), true)).toThrow();
+  expect(() => assertFixtureTarget(installed("0.1.0"))).toThrow();
+  expect(() => assertFixtureTarget(installed("0.1.0-maestro"))).not.toThrow();
+  expect(() => assertFixtureTarget(() => "")).toThrow();
+  expect(() => assertFixtureTarget(() => "", true)).not.toThrow();
 });

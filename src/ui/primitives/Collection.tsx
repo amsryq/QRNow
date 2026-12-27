@@ -1,9 +1,14 @@
-import type { IconName } from "./kit";
+import type { IconName, ListRowVariant } from "./kit";
 
 export type EntityRowData = {
   key: string;
   testID?: string;
-  actions?: Array<{ label: string; onPress: () => void }>;
+  actions?: Array<{
+    label: string;
+    icon?: IconName;
+    variant?: ListRowVariant;
+    onPress: () => void;
+  }>;
   title: string;
   subtitle?: string;
   distance?: string;

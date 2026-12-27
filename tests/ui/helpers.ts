@@ -225,6 +225,14 @@ export async function press(node: ReactTestInstance) {
   });
 }
 
+function isRealLongPressRecognizer(
+  value: unknown,
+): value is LongPressGestureRecognizer {
+  return (
+    isLongPressGestureRecognizer(value) && value.minimumPressDuration >= 0.2
+  );
+}
+
 export function findLongPressRecognizer(
   node: ReactTestInstance,
 ): LongPressGestureRecognizer | undefined {
@@ -232,7 +240,7 @@ export function findLongPressRecognizer(
     (item) =>
       isHostType(item.type, "nitro-view") &&
       Array.isArray(item.props.gestureRecognizers) &&
-      item.props.gestureRecognizers.some(isLongPressGestureRecognizer),
+      item.props.gestureRecognizers.some(isRealLongPressRecognizer),
   );
   const target = candidates[0];
   if (!target) {
@@ -242,16 +250,22 @@ export function findLongPressRecognizer(
   if (!Array.isArray(recognizers)) {
     return undefined;
   }
-  return recognizers.find(isLongPressGestureRecognizer);
+  return recognizers.find(isRealLongPressRecognizer);
 }
 
-export async function longPress(node: ReactTestInstance) {
+export async function longPress(
+  node: ReactTestInstance,
+  point?: { x: number; y: number },
+) {
   const gesture = findLongPressRecognizer(node);
   if (!gesture?.onLongPress) {
     throw new Error("Expected a NitroUI node with LongPressGestureRecognizer");
   }
   await act(async () => {
     gesture.state = GestureRecognizerState.Began;
+    if (point) {
+      gesture.location = () => point;
+    }
     gesture.onLongPress?.(gesture, createMockViewRef());
   });
 }

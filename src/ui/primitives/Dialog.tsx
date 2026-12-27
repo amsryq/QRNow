@@ -1,7 +1,13 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import {
-  AnimationCurve,
   ScrollView,
   ScrollViewContent,
   View,
@@ -10,8 +16,9 @@ import {
 import type { ViewRef } from "nitro-ui-renderer";
 import { useBackPress } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
-import { radii } from "../../theme/tokens";
-import { Button, Glyph, HAIRLINE, Label, Tap, fillLayout, useColors } from "./kit";
+import { exitMs, spring, springs, timed, tween } from "../../theme/motion";
+import { radii, spacing } from "../../theme/tokens";
+import { Button, Glyph, Label, Tap, fillLayout, useColors } from "./kit";
 import type { IconName } from "./kit";
 import { ReducedMotion } from "./MotionPreference";
 import { Overlay } from "./Overlay";
@@ -27,7 +34,7 @@ type DialogProps = {
   readonly dismissLabel?: string;
 };
 
-const EXIT_MS = 155;
+const SCRIM_OPACITY = 0.32;
 
 function DialogSurface({
   title,
@@ -47,6 +54,14 @@ function DialogSurface({
   const closingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { ref: bodySizeRef, size: bodySize } = useViewSize();
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const measuredBodyHeight = bodySize?.height ? Math.ceil(bodySize.height) : 0;
+  if (
+    measuredBodyHeight > 0 &&
+    Math.abs(measuredBodyHeight - bodyHeight) >= 2
+  ) {
+    setBodyHeight(measuredBodyHeight);
+  }
 
   useLayoutEffect(() => {
     const scrim = scrimRef.current;
@@ -55,7 +70,7 @@ function DialogSurface({
       return;
     }
     if (reduced) {
-      scrim.opacity = 0.52;
+      scrim.opacity = SCRIM_OPACITY;
       card.opacity = 1;
       card.setTranslation(0, 0, 0);
       card.setScale(1, 1, 1);
@@ -65,18 +80,14 @@ function DialogSurface({
     card.opacity = 0;
     card.setTranslation(0, 28, 0);
     card.setScale(0.9, 0.9, 1);
-    scrim
-      .animate(0.24, AnimationCurve.EaseOut, () => {
-        scrim.opacity = 0.52;
-      })
-      .startAnimation();
-    card
-      .animateSpring(0.36, 0.86, () => {
-        card.opacity = 1;
-        card.setTranslation(0, 0, 0);
-        card.setScale(1, 1, 1);
-      })
-      .startAnimation();
+    tween(scrim, timed.scrimIn, false, () => {
+      scrim.opacity = SCRIM_OPACITY;
+    });
+    spring(card, springs.defaultSpatial, false, () => {
+      card.opacity = 1;
+      card.setTranslation(0, 0, 0);
+      card.setScale(1, 1, 1);
+    });
   }, [reduced]);
 
   useEffect(() => {
@@ -100,25 +111,21 @@ function DialogSurface({
       const scrim = scrimRef.current;
       const card = cardRef.current;
       if (scrim) {
-        scrim
-          .animate(EXIT_MS / 1000, AnimationCurve.EaseIn, () => {
-            scrim.opacity = 0;
-          })
-          .startAnimation();
+        tween(scrim, timed.exitFast, false, () => {
+          scrim.opacity = 0;
+        });
       }
       if (card) {
-        card
-          .animate(EXIT_MS / 1000, AnimationCurve.EaseIn, () => {
-            card.opacity = 0;
-            card.setTranslation(0, 8, 0);
-            card.setScale(0.95, 0.95, 1);
-          })
-          .startAnimation();
+        tween(card, timed.exitFast, false, () => {
+          card.opacity = 0;
+          card.setTranslation(0, 8, 0);
+          card.setScale(0.95, 0.95, 1);
+        });
       }
       timerRef.current = setTimeout(() => {
         timerRef.current = undefined;
         action();
-      }, EXIT_MS + 10);
+      }, exitMs(timed.exitFast));
     },
     [reduced],
   );
@@ -132,19 +139,21 @@ function DialogSurface({
     return true;
   });
 
+  const scrollHeight = bodyHeight > 0 ? bodyHeight : 1;
+
   return (
     <View
       layout={{
         ...fillLayout,
         alignItems: "center",
         justifyContent: "center",
-        padding: 24,
+        padding: spacing.xxl,
       }}
     >
       <View
         ref={scrimRef}
         layout={fillLayout}
-        style={{ background: "#000000", opacity: reduced ? 0.52 : 0 }}
+        style={{ background: c.scrim, opacity: reduced ? SCRIM_OPACITY : 0 }}
       >
         {dismissible && <Tap layout={fillLayout} on={close} />}
       </View>
@@ -152,23 +161,20 @@ function DialogSurface({
         ref={cardRef}
         layout={{
           width: "100%",
-          maxWidth: 400,
+          maxWidth: 360,
           maxHeight: "80%",
-          borderWidth: HAIRLINE,
-          padding: 24,
-          paddingBottom: confirm ? 10 : 24,
-          gap: 22,
+          padding: spacing.xxl,
+          gap: spacing.xxl,
         }}
         style={{
-          background: c.surface,
-          borderColor: c.line,
+          background: c.surfaceContainerHigh,
           cornerRadius: radii.sheet,
           opacity: reduced ? 1 : 0,
           boxShadow: [
             {
               offsetX: 0,
-              offsetY: 12,
-              blurRadius: 24,
+              offsetY: 8,
+              blurRadius: 20,
               color: "rgba(0,0,0,0.22)",
             },
           ],
@@ -179,19 +185,17 @@ function DialogSurface({
           layout={{
             flex: 0,
             flexShrink: 1,
-            height: bodySize?.height ? bodySize.height : 1,
-            margin: -3,
+            height: scrollHeight,
           }}
         >
           <ScrollViewContent
             ref={bodySizeRef}
-            layout={{ flexShrink: 0, gap: 16, padding: 3 }}
+            layout={{ flexShrink: 0, gap: spacing.lg }}
           >
             <View
               layout={{
-                flexDirection: "row",
                 alignItems: "center",
-                gap: 12,
+                gap: spacing.md,
               }}
             >
               <View
@@ -207,33 +211,53 @@ function DialogSurface({
                   size={24}
                   color={
                     tone === "danger"
-                      ? c.danger
+                      ? c.error
                       : tone === "warning"
-                        ? c.warnIcon
-                        : c.blue
+                        ? c.warning
+                        : c.secondary
                   }
                 />
               </View>
-              <View layout={{ flexShrink: 1 }}>
-                <Label font="heading">{title}</Label>
-              </View>
+              <Label
+                font="headlineSmallEmphasized"
+                color={c.onSurface}
+                align="center"
+              >
+                {title}
+              </Label>
             </View>
-            <View layout={{ gap: 12 }}>{children}</View>
+            <View layout={{ gap: spacing.md }}>{children}</View>
           </ScrollViewContent>
         </ScrollView>
-        <View layout={{ gap: 6 }}>
+        <View
+          layout={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "flex-end",
+            alignItems: "center",
+            gap: spacing.sm,
+          }}
+        >
           {confirm && (
+            <Button
+              variant="ghost"
+              label={dismissLabel ?? gotIt}
+              on={close}
+            />
+          )}
+          {confirm ? (
             <Button
               variant={tone === "danger" ? "danger" : "primary"}
               label={confirm.label}
               on={() => leave(confirm.onPress)}
             />
+          ) : (
+            <Button
+              variant="primary"
+              label={dismissLabel ?? gotIt}
+              on={close}
+            />
           )}
-          <Button
-            variant={confirm ? "ghost" : "primary"}
-            label={dismissLabel ?? gotIt}
-            on={close}
-          />
         </View>
       </View>
     </View>

@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View, useSafeAreaInsets } from "nitro-ui-renderer";
-import { radii } from "../../theme/tokens";
+import type { ViewRef } from "nitro-ui-renderer";
+import { spring, springs } from "../../theme/motion";
+import { radii, shape } from "../../theme/tokens";
 import { Label, Tap, row, useColors } from "./kit";
+import { ReducedMotion } from "./MotionPreference";
 
 export function useNotice(durationMs = 4500) {
   const [message, tell] = useState("");
@@ -24,11 +27,29 @@ export function StatusNotice({
 }) {
   const safe = useSafeAreaInsets();
   const c = useColors();
+  const reduced = useContext(ReducedMotion);
+  const viewRef = useRef<ViewRef>(null);
+
+  useLayoutEffect(() => {
+    const node = viewRef.current;
+    if (!text || !node || reduced) {
+      return;
+    }
+    node.opacity = 0;
+    node.setTranslation(0, 12, 0);
+    const anim = spring(node, springs.fastSpatial, false, () => {
+      node.opacity = 1;
+      node.setTranslation(0, 0, 0);
+    });
+    return () => anim?.stopAnimation(true);
+  }, [text, reduced]);
+
   if (!text) {
     return null;
   }
   return (
     <View
+      ref={viewRef}
       isUserInteractionEnabled={Boolean(action)}
       layout={{
         position: "absolute",
@@ -40,7 +61,7 @@ export function StatusNotice({
         maxWidth: "90%",
       }}
       style={{
-        background: c.toastBackground,
+        background: c.inverseSurface,
         cornerRadius: radii.toast,
         boxShadow: [
           {
@@ -52,19 +73,22 @@ export function StatusNotice({
         ],
       }}
     >
-      <Label color={c.toastInk} layout={{ flexShrink: 1 }}>
+      <Label color={c.inverseOnSurface} layout={{ flexShrink: 1 }}>
         {text}
       </Label>
       {action && (
         <Tap
+          feedback="pill"
+          stateLayerColor={c.inversePrimary}
           on={action.on}
           layout={{
             minHeight: 48,
             justifyContent: "center",
             paddingHorizontal: 6,
           }}
+          style={{ cornerRadius: shape.full }}
         >
-          <Label color={c.toastInk} font="item">
+          <Label color={c.inversePrimary} font="labelLargeEmphasized">
             {action.label}
           </Label>
         </Tap>

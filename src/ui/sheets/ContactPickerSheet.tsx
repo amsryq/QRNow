@@ -3,7 +3,7 @@ import { ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
 import type { ContactRecord } from "../../domain/ports";
 import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
-import { space } from "../../theme/tokens";
+import { shape, space, spacing } from "../../theme/tokens";
 import { entryInitials } from "../presenters/libraryView";
 import { TextField } from "../primitives/TextField";
 import {
@@ -127,12 +127,12 @@ export function ContactPickerSheet({
       onClose={close}
       onDidDismiss={onDidDismiss}
       headerExtra={
-        <View layout={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <View layout={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
           <TextField
             value={query}
             onChangeText={updateQuery}
             placeholder={pickersCopy.contactSearch}
-            leading={<Glyph name="Search" size={18} />}
+            leading={<Glyph name="Search" size={18} color={c.onSurfaceVariant} />}
             trailing={
               query.length > 0 ? (
                 <Tap
@@ -146,7 +146,7 @@ export function ContactPickerSheet({
                     justifyContent: "center",
                   }}
                 >
-                  <Glyph name="X" size={18} />
+                  <Glyph name="X" size={18} color={c.onSurfaceVariant} />
                 </Tap>
               ) : undefined
             }
@@ -161,51 +161,74 @@ export function ContactPickerSheet({
       >
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
-            paddingBottom: 20,
-            gap: space.seam,
+            paddingHorizontal: spacing.lg,
+            paddingBottom: spacing.xl,
             flexGrow: 1,
           }}
         >
           {contacts.length > 0 ? (
-            contacts.map((item) => (
-              <Tap
-                key={item.lookupKey}
-                testID="contact-row"
-                label={item.displayName}
-                on={() => selectContact(item)}
-                layout={{
-                  ...row,
-                  gap: 12,
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                }}
-                style={{
-                  background: c.surface,
-                  cornerRadius: space.inner,
-                }}
-              >
-                <Avatar label={entryInitials(item.displayName)} />
-                <View layout={{ flex: 1 }}>
-                  <Label font="item">{item.displayName}</Label>
-                </View>
-              </Tap>
-            ))
+            <View
+              layout={{ overflow: "hidden", gap: space.seam }}
+              style={{ cornerRadius: shape.large }}
+            >
+              {contacts.map((item) => (
+                <Tap
+                  key={item.lookupKey}
+                  testID="contact-row"
+                  feedback="row"
+                  label={item.displayName}
+                  on={() => selectContact(item)}
+                  layout={{
+                    ...row,
+                    gap: spacing.md,
+                    minHeight: 60,
+                    paddingHorizontal: spacing.lg,
+                    paddingVertical: spacing.md,
+                  }}
+                  style={{
+                    background: c.card,
+                    cornerRadius: space.inner,
+                  }}
+                >
+                  <Avatar
+                    label={entryInitials(item.displayName)}
+                    background={c.primaryContainer}
+                    color={c.onPrimaryContainer}
+                  />
+                  <View layout={{ flex: 1, minWidth: 0 }}>
+                    <Label font="titleMedium" color={c.onSurface} lines={1}>
+                      {item.displayName}
+                    </Label>
+                  </View>
+                </Tap>
+              ))}
+            </View>
           ) : (
             <View
               layout={{
                 flex: 1,
                 alignItems: "center",
                 justifyContent: "center",
-                paddingVertical: 32,
-                gap: 12,
+                paddingVertical: spacing.xxxl,
+                paddingHorizontal: spacing.lg,
+                gap: spacing.md,
               }}
             >
               {loading ? (
-                <Spinner color={c.blue} />
+                <Spinner color={c.primary} />
               ) : error ? (
                 <>
-                  <Label muted>{messages.sheets.payee.contactFailed}</Label>
+                  <Avatar
+                    icon="Info"
+                    size={56}
+                    radius={shape.largeIncreased}
+                    iconSize={26}
+                    background={c.errorContainer}
+                    color={c.onErrorContainer}
+                  />
+                  <Label font="bodyMedium" color={c.onSurfaceVariant} align="center">
+                    {messages.sheets.payee.contactFailed}
+                  </Label>
                   <Button
                     variant="secondary"
                     label={pickersCopy.retry}
@@ -214,7 +237,17 @@ export function ContactPickerSheet({
                 </>
               ) : (
                 <>
-                  <Label muted>{pickersCopy.contactEmpty}</Label>
+                  <Avatar
+                    icon="Contact"
+                    size={56}
+                    radius={shape.largeIncreased}
+                    iconSize={26}
+                    background={c.surfaceContainerHigh}
+                    color={c.onSurfaceVariant}
+                  />
+                  <Label font="bodyMedium" color={c.onSurfaceVariant} align="center">
+                    {pickersCopy.contactEmpty}
+                  </Label>
                   {query.trim().length > 0 && (
                     <Button
                       variant="secondary"

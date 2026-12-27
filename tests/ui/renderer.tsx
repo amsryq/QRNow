@@ -129,6 +129,12 @@ export class PanGestureRecognizer extends GestureRecognizer {
 
 export class LongPressGestureRecognizer extends GestureRecognizer {
   readonly kind = "longPress";
+  minimumPressDuration = 0.5;
+  allowableMovement = 10;
+  shouldRecognizeSimultaneouslyWith?: (
+    recognizer: LongPressGestureRecognizer,
+    other: GestureRecognizer,
+  ) => boolean;
   onLongPress?: (
     recognizer: LongPressGestureRecognizer,
     view: MockViewRef,

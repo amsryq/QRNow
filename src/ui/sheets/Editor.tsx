@@ -5,7 +5,7 @@ import { findProviderById } from "../../domain/banks";
 import { inspectQrPayload } from "../../domain/library";
 import type { SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
-import { radii } from "../../theme/tokens";
+import { radii, spacing } from "../../theme/tokens";
 import { Dialog } from "../primitives/Dialog";
 import { Button, Glyph, Label, Tap, useColors } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
@@ -31,9 +31,16 @@ export function Editor({
   const selected = findProviderById(bank) ?? providerInfo;
   return (
     <>
-      <View layout={{ gap: 8 }}>
-        <Label font="name">{sheets.editor.bank}</Label>
+      <View layout={{ gap: spacing.sm }}>
+        <Label
+          font="titleSmall"
+          color={c.onSurfaceVariant}
+          layout={{ paddingHorizontal: spacing.xs }}
+        >
+          {sheets.editor.bank}
+        </Label>
         <Tap
+          feedback="row"
           label={
             sheets.editor.bank +
             ", " +
@@ -47,14 +54,14 @@ export function Editor({
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            paddingHorizontal: 14,
-            height: 50,
+            paddingHorizontal: spacing.lg,
+            minHeight: 56,
             borderWidth: 1,
           }}
           style={{
-            background: c.mist,
+            background: c.card,
             cornerRadius: radii.field,
-            borderColor: c.line,
+            borderColor: c.outlineVariant,
           }}
         >
           <ProviderWordmark
@@ -63,17 +70,27 @@ export function Editor({
             maxWidth={180}
             fallbackLabel={messages.library.unknownProvider}
           />
-          <Glyph name="ChevronRight" color={c.secondary} size={18} />
+          <Glyph name="ChevronRight" color={c.onSurfaceVariant} size={18} />
         </Tap>
         {bank && (
-          <Label muted font="meta">
+          <Label
+            color={c.onSurfaceVariant}
+            font="bodySmall"
+            layout={{ paddingHorizontal: spacing.xs }}
+          >
             {sheets.editor.bankHint}
           </Label>
         )}
       </View>
-      <View layout={{ gap: 8 }}>
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Label font="name">{sheets.editor.qrName}</Label>
+      <View layout={{ gap: spacing.xs }}>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+          <Label
+            font="titleSmall"
+            color={c.onSurfaceVariant}
+            layout={{ paddingLeft: spacing.xs }}
+          >
+            {sheets.editor.qrName}
+          </Label>
           <Tap
             label={sheets.editor.qrNameInfo}
             layout={{
@@ -90,7 +107,7 @@ export function Editor({
               setShowHint(true);
             }}
           >
-            <Glyph name="Info" size={16} color={c.secondary} />
+            <Glyph name="Info" size={18} color={c.onSurfaceVariant} />
           </Tap>
         </View>
         {showHint && (
@@ -98,7 +115,9 @@ export function Editor({
             title={sheets.editor.qrName}
             onDismiss={() => setShowHint(false)}
           >
-            <Label muted>{sheets.editor.qrNameHint}</Label>
+            <Label font="bodyMedium" color={c.onSurfaceVariant}>
+              {sheets.editor.qrNameHint}
+            </Label>
           </Dialog>
         )}
         <TextField
@@ -107,28 +126,30 @@ export function Editor({
           placeholder={code?.qrName}
           onChangeText={setQrName}
           layout={{ borderWidth: 1 }}
-          style={{ borderColor: c.line }}
+          style={{ borderColor: c.outlineVariant }}
         />
       </View>
-      <Button
-        variant="primary"
-        label={sheets.editor.saveChanges}
-        on={() => {
-          const displayName = qrName.trim();
-          onSave({
-            existingQrId: qr.id,
-            payload: qr.payload,
-            qrType: qr.qrType,
-            providerOverride: bank,
-            qrNameOverride:
-              displayName && displayName !== code?.qrName.trim()
-                ? displayName
-                : undefined,
-            name: code?.qrName ?? "",
-            payeeId: qr.payeeId,
-          });
-        }}
-      />
+      <View layout={{ marginTop: spacing.xs }}>
+        <Button
+          variant="primary"
+          label={sheets.editor.saveChanges}
+          on={() => {
+            const displayName = qrName.trim();
+            onSave({
+              existingQrId: qr.id,
+              payload: qr.payload,
+              qrType: qr.qrType,
+              providerOverride: bank,
+              qrNameOverride:
+                displayName && displayName !== code?.qrName.trim()
+                  ? displayName
+                  : undefined,
+              name: code?.qrName ?? "",
+              payeeId: qr.payeeId,
+            });
+          }}
+        />
+      </View>
       {bankPickerOpen && (
         <BankPickerSheet
           selectedProviderId={bank}

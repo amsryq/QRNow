@@ -1,6 +1,6 @@
 <resources>
   <style name="LaunchTheme" parent="Theme.SplashScreen">
-    <item name="windowSplashScreenBackground">#101114</item>
+    <item name="windowSplashScreenBackground">@color/paper</item>
     <item name="windowSplashScreenAnimatedIcon">@drawable/qrnow_mark</item>
     <item name="postSplashScreenTheme">@style/AppTheme</item>
   </style>
@@ -12,7 +12,7 @@
     <item name="android:editTextStyle">@style/QRNowEditText</item>
   </style>
   <style name="QRNowEditText" parent="@android:style/Widget.Material.EditText">
-    <item name="android:textColor">#F1F6FF</item>
-    <item name="android:textColorHint">#B3C2D9</item>
+    <item name="android:textColor">#E3E6EE</item>
+    <item name="android:textColorHint">#B8C7E5</item>
   </style>
 </resources>

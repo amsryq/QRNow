@@ -53,7 +53,7 @@ export type LibraryScreenProps = {
   readonly search: {
     readonly query: string;
     readonly placeholder: string;
-    readonly chips: ReadonlyArray<FilterChipProps>;
+    readonly chips?: ReadonlyArray<FilterChipProps>;
     readonly onQueryChange: (text: string) => void;
     readonly source?: {
       readonly credit: string;
@@ -131,7 +131,7 @@ function SearchSection({
         placeholder={search.placeholder}
         onSubmit={search.onSubmit}
         onChangeText={search.onQueryChange}
-        marginBottom={spacing.xs}
+        marginBottom={search.chips?.length ? spacing.xs : spacing.md}
         style={{ cornerRadius: shape.full }}
         leading={<Glyph name="Search" color={c.onSurfaceVariant} />}
         trailing={search.onSubmit && (
@@ -148,11 +148,13 @@ function SearchSection({
           </Tap>
         )}
       />
-      <View layout={{ ...row, flexWrap: "wrap", gap: spacing.sm, rowGap: 0 }}>
-        {search.chips.map((chip) => (
-          <FilterChip key={chip.testID} {...chip} />
-        ))}
-      </View>
+      {!!search.chips?.length && (
+        <View layout={{ ...row, flexWrap: "wrap", gap: spacing.sm, rowGap: 0 }}>
+          {search.chips.map((chip) => (
+            <FilterChip key={chip.testID} {...chip} />
+          ))}
+        </View>
+      )}
       {search.source && (
         <View layout={{ ...row, justifyContent: "flex-end" }}>
           <InfoDialog

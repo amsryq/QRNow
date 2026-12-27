@@ -277,12 +277,6 @@ function SavedTabScreen({
           placeholder: messages.library.searchSavedPlaceholder,
           query: saved.query,
           onQueryChange: saved.setQuery,
-          chips: messages.sheets.filters.savedGroups.map((group) => ({
-            testID: group === "One QR" ? "filter-single" : "filter-multiple",
-            label: messages.sheets.filters.groupLabel(group),
-            selected: saved.group === group,
-            onPress: () => saved.setGroup(saved.group === group ? "All" : group),
-          })),
         }}
         favorites={{
           title: messages.library.favorites,

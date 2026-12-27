@@ -273,7 +273,7 @@ test.each([false, true])("chip selection and disclosure respect reduced motion (
   }
 });
 
-test("Saved filters payees by QR count and clears the selection", async () => {
+test("Saved shows all QR counts without filter controls", async () => {
   const { adapters } = createFakeAdapters({
     payees: [makePayee("a", "Ali"), makePayee("b", "Bo")],
     items: [
@@ -285,11 +285,10 @@ test("Saved filters payees by QR count and clears the selection", async () => {
   const screen = await renderScreen(<App adapters={adapters} />);
   const library = () => propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
   try {
-    await press(findTapByTestId(screen.root, "filter-multiple"));
-    expect(library().search.chips[1].selected).toBe(true);
-    expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
-    await press(findTapByTestId(screen.root, "filter-multiple"));
+    expect(library().search.chips).toBeUndefined();
     expect(library().list.items).toHaveLength(2);
+    await act(async () => library().search.onQueryChange("Bo"));
+    expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
   } finally {
     await screen.unmount();
   }

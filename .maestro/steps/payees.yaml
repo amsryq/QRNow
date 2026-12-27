@@ -13,8 +13,8 @@ name: payees
     when:
       visible: "Unlink contact"
     commands:
-      - assertNotVisible: "Save name"
-      - assertNotVisible: "Name when unlinked"
+      - assertVisible: "Payee name"
+      - assertVisible: "Save changes"
 - waitForAnimationToEnd
 - runFlow:
     when:

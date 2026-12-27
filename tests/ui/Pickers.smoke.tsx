@@ -6,16 +6,16 @@ import type {
   CaptureResult,
   ContactRecord,
   PhotoPage,
+  SaveQrCommand,
 } from "../../src/domain/ports";
 import { LocalizationProvider } from "../../src/theme/Localization";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import { lightTheme } from "../../src/theme/tokens";
 import { MotionPreference } from "../../src/ui/primitives/MotionPreference";
-import { Glyph, IconButton, Tap } from "../../src/ui/primitives/kit";
+import { IconButton, Tap } from "../../src/ui/primitives/kit";
 import { TextField } from "../../src/ui/primitives/TextField";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { ContactPickerSheet } from "../../src/ui/sheets/ContactPickerSheet";
-import { Editor } from "../../src/ui/sheets/Editor";
 import { PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
 import { PhotoPickerSheet } from "../../src/ui/sheets/PhotoPickerSheet";
 import { makePayee, makeQr } from "../factories";
@@ -69,10 +69,10 @@ function createPickerAdapters(options?: {
 }) {
   const { adapters: base, openRepository } = createFakeAdapters(options);
   const scans: Array<ScanEvent> = [];
-  const linkPayeeContact = jest.fn(async () => null);
-  const saveQr = jest.fn(async () => {
-    throw new Error("not_used");
-  });
+  const renamePayee = jest.fn(async () => makePayee("p1", "Original Payee"));
+  const saveQr = jest.fn(async (command: SaveQrCommand) =>
+    makeQr(command.id, command.payee.id, command.payload),
+  );
 
   const adapters: AppAdapters = {
     ...base,
@@ -86,7 +86,7 @@ function createPickerAdapters(options?: {
         }),
         listScans: async () => scans,
         saveQr,
-        linkPayeeContact,
+        renamePayee,
         recordScan: async (payload) => {
           const event: ScanEvent = {
             id: scans.length + 1,
@@ -119,7 +119,7 @@ function createPickerAdapters(options?: {
     },
   };
 
-  return { adapters, linkPayeeContact, saveQr };
+  return { adapters, renamePayee, saveQr };
 }
 
 test("PhotoPickerSheet pages once per cursor, guards duplicate decode taps, and ignores late decode after cancel", async () => {
@@ -290,13 +290,13 @@ test("photo permission denial keeps Add QR open with notice without mounting Pho
   }
 });
 
-test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet drafts, and selection stages/links properly", async () => {
+test("cancelling ContactPickerSheet preserves the unsaved payee name, and selection stages/links properly", async () => {
   const payee = makePayee("p1", "Original Payee");
   const qr = makeQr("q1", payee.id, cases[0].raw);
   const searchContacts = jest.fn(async () => [
     { lookupKey: "k-syn", displayName: "Synthetic Contact" },
   ]);
-  const { adapters, linkPayeeContact } = createPickerAdapters({
+  const { adapters, renamePayee } = createPickerAdapters({
     items: [qr],
     payees: [payee],
     searchContacts,
@@ -312,35 +312,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
       libProps.list.items[0].onPress();
     });
 
-    await press(findListRow(screen.root, "Edit details"));
-    const payeeField = () => {
-      const match = screen.root
-        .findByType(Editor)
-        .findAllByType(TextField)
-        .find((field) => propsOf(field, TextField).placeholder === undefined);
-      if (!match) {
-        throw new Error("Missing Editor Payee field");
-      }
-      return match;
-    };
-    const contactTrigger = () => {
-      const match = screen.root
-        .findByType(Editor)
-        .findAllByType(Tap)
-        .find((node) =>
-          node
-            .findAllByType(Glyph)
-            .some((glyph) => propsOf(glyph, Glyph).name === "Contact"),
-        );
-      if (!match) {
-        throw new Error("Missing Editor contact trigger");
-      }
-      return match;
-    };
-
-    await typeText(payeeField(), "Unsaved Draft Name");
-    await press(contactTrigger());
-    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
+    await press(findTapByTestId(screen.root, "edit-payee"));
     const closeButtons = () =>
       screen.root
         .findAllByType(IconButton)
@@ -357,12 +329,6 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
         });
       });
     };
-    await closeTopSheet();
-    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(0);
-    expect(getInputValue(payeeField())).toBe("Unsaved Draft Name");
-
-    await press(contactTrigger());
-    expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
     const findContactRow = () => {
       const match = screen.root
         .findAllByType(Tap)
@@ -372,19 +338,6 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
       }
       return match;
     };
-    await press(findContactRow());
-    await act(async () => {
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 260);
-      });
-    });
-    expect(getInputValue(payeeField())).toBe("Synthetic Contact");
-    expect(linkPayeeContact).not.toHaveBeenCalled();
-
-    await closeTopSheet();
-    await press(findListRow(screen.root, "View payee"));
-    await press(findListRow(screen.root, "Edit payee"));
-
     const editingPayeeSheet = () => {
       const sheet = screen.root
         .findAllByType(PayeeSheet)
@@ -405,7 +358,7 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
     expect(getInputValue(editingPayeeSheet().findByType(TextField))).toBe(
       "Unsaved Payee Rename",
     );
-    expect(linkPayeeContact).not.toHaveBeenCalled();
+    expect(renamePayee).not.toHaveBeenCalled();
 
     await press(findListRow(editingPayeeSheet(), "Link phone contact"));
     expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
@@ -415,12 +368,47 @@ test("cancelling ContactPickerSheet preserves unsaved Editor and PayeeSheet draf
         setTimeout(resolve, 260);
       });
     });
-    expect(linkPayeeContact).toHaveBeenCalledWith(
-      "p1",
-      "k-syn",
-      "Synthetic Contact",
-    );
+    const field = editingPayeeSheet().findByType(TextField);
+    expect(getInputValue(field)).toBe("");
+    expect(propsOf(field, TextField).placeholder).toBe("Synthetic Contact");
+    expect(renamePayee).not.toHaveBeenCalled();
+    await typeText(field, "My label");
+    await press(findButton(editingPayeeSheet(), "Save changes"));
+    expect(renamePayee).toHaveBeenCalledWith("p1", "My label", {
+      lookupKey: "k-syn", displayName: "Synthetic Contact",
+    });
   } finally {
     await screen.unmount();
   }
 }, 60_000);
+
+test("Move QR waits for confirmation and keeps the QR overrides", async () => {
+  const qr = makeQr("q1", "p1", cases[0].raw, {
+    providerOverride: "maybank",
+    qrNameOverride: "Stall",
+  });
+  const { adapters, saveQr } = createPickerAdapters({
+    items: [qr, makeQr("q2", "p2", cases[1].raw)],
+    payees: [makePayee("p1", "First"), makePayee("p2", "Second")],
+  });
+  const screen = await renderScreen(<App adapters={adapters} />);
+  try {
+    await act(async () => {
+      propsOf(screen.root.findByType(LibraryScreen), LibraryScreen).list.items[0].onPress();
+    });
+    await press(findListRow(screen.root, "Move to another payee"));
+    await press(findListRow(screen.root, "Second · 1 QR"));
+    expect(saveQr).not.toHaveBeenCalled();
+    await press(findButton(screen.root, "Move QR"));
+    expect(saveQr).toHaveBeenCalledWith(expect.objectContaining({
+      id: qr.id,
+      payload: qr.payload,
+      previousPayeeId: "p1",
+      payee: makePayee("p2", "Second"),
+      providerOverride: "maybank",
+      qrNameOverride: "Stall",
+    }));
+  } finally {
+    await screen.unmount();
+  }
+});

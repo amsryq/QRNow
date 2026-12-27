@@ -48,7 +48,7 @@ export type LibraryRepository = {
     limit?: number,
     offset?: number,
   ) => Promise<Array<ScanEvent>>;
-  readonly renamePayee: (payeeId: string, manualName: string) => Promise<Payee>;
+  readonly renamePayee: (payeeId: string, manualName: string, contact?: ContactRecord | null) => Promise<Payee>;
   readonly linkPayeeContact: (
     payeeId: string,
     lookupKey: string,

@@ -202,7 +202,3 @@ export async function handoff(
   }
   return open(checked.raw);
 }
-
-export function formatQrTag(raw: string): string {
-  return "QR #" + raw.slice(-4);
-}

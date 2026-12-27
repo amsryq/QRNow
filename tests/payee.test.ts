@@ -1,6 +1,6 @@
 import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
-import { createPayee, parseListingUrl } from "../src/domain/model";
+import { createPayee, parseListingUrl, payeeDisplayName } from "../src/domain/model";
 import type { DirectoryListing } from "../src/domain/model";
 import { createSqliteLibraryRepository } from "../src/storage/sqliteLibraryRepository";
 import { createInMemoryConnection } from "./sqliteHelper";
@@ -204,4 +204,35 @@ test("bank and display name edits persist and reset without changing the QR payl
   const entry = (await repo.loadSnapshot()).items[0];
   expect(entry.kind === "qr" && entry.qrNameOverride).toBeUndefined();
   expect(entry.kind === "qr" && entry.providerOverride).toBeUndefined();
+});
+
+test("linked names follow contacts until overridden and revert when cleared", async () => {
+  const db = createInMemoryConnection();
+  const repo = createSqliteLibraryRepository(db);
+  const payee = createPayee("Original");
+  await repo.saveQr({ id: "qr", payload: "a", qrType: "Personal", payee });
+  await repo.renamePayee(payee.id, "", { lookupKey: "a", displayName: "Ali" });
+  const current = async () => (await repo.loadSnapshot()).payees[0];
+  expect(payeeDisplayName(await current())).toBe("Ali");
+  await repo.renamePayee(payee.id, " Abang ");
+  await repo.linkPayeeContact(payee.id, "b", "Ali Hassan", "a");
+  expect(payeeDisplayName(await current())).toBe("Abang");
+  expect((await current()).cachedName).toBe("Ali Hassan");
+  await repo.renamePayee(payee.id, "");
+  expect(payeeDisplayName(await current())).toBe("Ali Hassan");
+  await repo.renamePayee(payee.id, "Original", null);
+  expect(await current()).toEqual(payee);
+});
+
+test("upgrading a linked v1 payee keeps its contact and original name", async () => {
+  const db = createInMemoryConnection();
+  const repo = createSqliteLibraryRepository(db);
+  const payee = createPayee("Original", "contact", "Ali");
+  await repo.saveQr({ id: "legacy", payload: "a", qrType: "Personal", payee });
+  await db.execute("DROP TABLE payee_name_overrides");
+  await db.execute("PRAGMA user_version = 1");
+  const upgraded = createSqliteLibraryRepository(db);
+  expect((await upgraded.loadSnapshot()).payees).toEqual([payee]);
+  await upgraded.renamePayee(payee.id, "Abang");
+  expect(payeeDisplayName((await upgraded.loadSnapshot()).payees[0])).toBe("Abang");
 });

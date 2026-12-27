@@ -5,6 +5,7 @@ export type QrSheetView =
   | "details"
   | "duplicate"
   | "edit"
+  | "move"
   | "preview"
   | "info";
 

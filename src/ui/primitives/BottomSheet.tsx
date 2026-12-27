@@ -441,6 +441,7 @@ export function SheetHeader({
   title,
   subtitle,
   subtitleNode,
+  headerAction,
   closeLabel,
   onClose,
   onHeightChange,
@@ -449,6 +450,7 @@ export function SheetHeader({
   readonly title: string;
   readonly subtitle?: string;
   readonly subtitleNode?: ReactNode;
+  readonly headerAction?: ReactNode;
   readonly closeLabel: string;
   readonly onClose: () => void;
   readonly onHeightChange?: (height: number) => void;
@@ -486,6 +488,7 @@ export function SheetHeader({
           </Label>
         ) : null}
       </View>
+      {headerAction}
       <IconButton
         icon="X"
         on={onClose}
@@ -506,6 +509,7 @@ type BottomSheetProps = {
   title: string;
   subtitle?: string;
   subtitleNode?: ReactNode;
+  headerAction?: ReactNode;
   closeLabel: string;
   closing: boolean;
   onClose: (id: number) => void;
@@ -525,6 +529,7 @@ export function BottomSheet({
   title,
   subtitle,
   subtitleNode,
+  headerAction,
   closeLabel,
   closing,
   onClose,
@@ -596,6 +601,7 @@ export function BottomSheet({
           title={title}
           subtitle={subtitle}
           subtitleNode={subtitleNode}
+          headerAction={headerAction}
           closeLabel={closeLabel}
           onClose={() => onClose(sheetId)}
           onHeightChange={centerQr ? setHeaderHeight : undefined}

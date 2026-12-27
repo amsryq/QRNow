@@ -693,7 +693,7 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
       propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("maybank");
-    expect(rows[0].findAllByType(Label).length).toBeGreaterThan(0);
+    expect(rows[0].findAllByType(Label)).toHaveLength(0);
     expect(
       rows[0].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
     ).toEqual(["Star", "ChevronRight"]);
@@ -773,7 +773,7 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
       propsOf(rows[2].findByType(ProviderWordmark), ProviderWordmark).provider
         ?.id,
     ).toBe("tng");
-    expect(rows[2].findAllByType(Label).length).toBeGreaterThan(0);
+    expect(rows[2].findAllByType(Label)).toHaveLength(0);
   } finally {
     await screen.unmount();
   }

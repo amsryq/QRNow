@@ -64,6 +64,13 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
       .join(" · ");
     return { entry, meta, title, detail };
   });
+  const providerCounts = new Map<string, number>();
+  for (const item of inspected) {
+    const id = item.meta.providerInfo?.id;
+    if (id) {
+      providerCounts.set(id, (providerCounts.get(id) ?? 0) + 1);
+    }
+  }
   return (
     <>
       {entries.length > 0 ? (
@@ -78,6 +85,9 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
           <ListGroup>
             {inspected.map(({ entry, meta, title, detail }) => {
               const providerInfo = meta.providerInfo;
+              const duplicateProvider =
+                providerInfo !== null &&
+                (providerCounts.get(providerInfo.id) ?? 0) > 1;
               const favorite =
                 state.pendingFavoriteId === entry.id
                   ? !entry.favorite
@@ -106,7 +116,7 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                     flexDirection: "row",
                     alignItems: "center",
                     gap: spacing.md,
-                    minHeight: 64,
+                    minHeight: 56,
                     paddingVertical: spacing.md + 2,
                     paddingHorizontal: spacing.lg,
                   }}
@@ -116,20 +126,21 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
                   }}
                 >
                   <View layout={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
-                    <Label font="titleMediumEmphasized" color={c.onSurface}>
-                      {title}
-                    </Label>
-                    {providerInfo && (
+                    {providerInfo ? (
                       <ProviderWordmark
                         provider={providerInfo}
-                        height={22}
+                        height={24}
                         maxWidth={180}
                         fallbackLabel={providerInfo.name}
                       />
+                    ) : (
+                      <Label font="titleMediumEmphasized" color={c.onSurface}>
+                        {title}
+                      </Label>
                     )}
-                    {detail && (
+                    {duplicateProvider && (
                       <Label font="bodySmall" color={c.onSurfaceVariant}>
-                        {detail}
+                        {title}
                       </Label>
                     )}
                   </View>

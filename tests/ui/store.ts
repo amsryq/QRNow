@@ -3,7 +3,6 @@ export const mockLibraryStore = {
   requestPermissions: jest.fn(async (permissions: ReadonlyArray<string>) =>
     JSON.stringify(Object.fromEntries(permissions.map((p) => [p, true]))),
   ),
-  openAppSettings: jest.fn<void, []>(),
   describeControl: jest.fn(
     (
       _view: unknown,
@@ -23,9 +22,11 @@ export function resetStoreMocks() {
     async (permissions: ReadonlyArray<string>) =>
       JSON.stringify(Object.fromEntries(permissions.map((p) => [p, true]))),
   );
-  mockLibraryStore.openAppSettings.mockReset();
+  Linking.openSettings.mockClear();
   mockLibraryStore.describeControl.mockReset();
 }
+
+export const Linking = { openSettings: jest.fn(async () => {}) };
 
 export class CameraScanner {
   active = false;
@@ -33,12 +34,15 @@ export class CameraScanner {
   onError: () => void = () => {};
 }
 
-export class MaterialHost {
-  model = "";
-  onAction: (action: string, key: string) => void = () => {};
+export class ProgressRing {
+  tint = "";
+  diameter = 0;
+  reduced = false;
 }
 
 export class LibraryStore {
+  setAccessibilityHidden = jest.fn();
+  focusPopup = jest.fn();
   configureInput = jest.fn();
   reducedMotion() { return true; }
   async photoThumbnail() { return new ArrayBuffer(0); }
@@ -47,9 +51,6 @@ export class LibraryStore {
   }
   requestPermissions(permissions: ReadonlyArray<string>) {
     return mockLibraryStore.requestPermissions(permissions);
-  }
-  openAppSettings() {
-    mockLibraryStore.openAppSettings();
   }
   describeControl(
     view: unknown,

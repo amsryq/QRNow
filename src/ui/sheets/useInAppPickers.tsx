@@ -82,7 +82,7 @@ export function useInAppPickers(adapters: AppAdapters) {
     }
     const { listPhotos, decodePhoto, ensurePhotoAccess } = adapters.qrMedia;
     if (!listPhotos || !decodePhoto) {
-      return adapters.qrMedia.captureQr();
+      return adapters.qrMedia.captureQr?.() ?? { kind: "cancelled" };
     }
     openingRef.current = true;
     const generation = cancelledAt.current;

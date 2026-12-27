@@ -81,7 +81,7 @@ export type RenderedQr = {
   readonly uri: string;
   readonly exportImage: (
     mode: "save" | "share",
-    card?: ViewRef,
+    card: ViewRef,
   ) => Promise<boolean>;
   readonly release: () => void;
 };
@@ -95,7 +95,7 @@ export type SharedPhotosPort = {
 
 export type QrMediaPort = {
   readonly sharedPhotos?: SharedPhotosPort;
-  readonly captureQr: () => Promise<CaptureResult>;
+  readonly captureQr?: () => Promise<CaptureResult>;
   readonly ensurePhotoAccess?: () => Promise<boolean>;
   readonly isPartialPhotoAccess?: () => Promise<boolean>;
   readonly listPhotos?: (cursor?: string) => Promise<PhotoPage>;
@@ -120,7 +120,7 @@ export type ContactsPort = {
   readonly searchContacts?: (
     query: string,
   ) => Promise<ReadonlyArray<ContactRecord>>;
-  readonly resolveContact: (lookupKey: string) => Promise<ContactRecord | null>;
+  readonly resolveContacts: (keys: ReadonlyArray<string>) => Promise<ReadonlyArray<ContactRecord | null>>;
   readonly hasReadAccess: () => Promise<boolean>;
   readonly ensureReadAccess: () => Promise<boolean>;
   readonly syncConnectedApps: (

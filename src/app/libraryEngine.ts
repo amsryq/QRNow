@@ -166,28 +166,33 @@ export function createLibraryEngine(
       : [];
     if (linked.length > 0) {
       const merges: Array<{ previous: string; owner: string }> = [];
-      await Promise.all(
-        linked.map(async (payee) => {
-          try {
-            const resolved = await adapters.contacts.resolveContact(
-              payee.lookupKey,
-            );
-            if (resolved) {
-              const owner = await repo.linkPayeeContact(
-                payee.id,
-                resolved.lookupKey,
-                resolved.displayName,
-                payee.lookupKey,
-              );
-              if (owner && owner !== payee.id) {
-                merges.push({ previous: payee.id, owner });
-              }
-            }
-          } catch {
-            // Keep the last cached contact name when the provider is unavailable.
+      const rows = await adapters.contacts
+        .resolveContacts(linked.map((payee) => payee.lookupKey))
+        .catch(() => []);
+      // Repository writes are serialized. Skip unchanged contacts on resume.
+      for (const [index, payee] of linked.entries()) {
+        const resolved = rows[index];
+        if (
+          !resolved ||
+          (resolved.lookupKey === payee.lookupKey &&
+            resolved.displayName === payee.cachedName)
+        ) {
+          continue;
+        }
+        try {
+          const owner = await repo.linkPayeeContact(
+            payee.id,
+            resolved.lookupKey,
+            resolved.displayName,
+            payee.lookupKey,
+          );
+          if (owner && owner !== payee.id) {
+            merges.push({ previous: payee.id, owner });
           }
-        }),
-      );
+        } catch {
+          // Keep the last cached contact name when the provider is unavailable.
+        }
+      }
       await refresh(repo);
       for (const merge of merges) {
         emitEvent({ type: "payeeMerged", ...merge });
@@ -414,7 +419,7 @@ export function createLibraryEngine(
         try {
           const capture =
             source === "photo"
-              ? await adapters.qrMedia.captureQr()
+              ? (await adapters.qrMedia.captureQr?.()) ?? { kind: "cancelled" as const }
               : "payloads" in source
                 ? { kind: "multiple" as const, payloads: source.payloads }
                 : { kind: "captured" as const, payload: source.payload };

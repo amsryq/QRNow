@@ -26,7 +26,7 @@ import { icons } from "../../theme/icons";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
 import { space, type } from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
-import { MaterialControl } from "./MaterialControl";
+import { ProgressRing } from "./ProgressRing";
 import { ReducedMotion } from "./MotionPreference";
 
 export { useColors, useTheme };
@@ -277,10 +277,11 @@ export function Spinner({
   const reduced = useContext(ReducedMotion);
   return (
     <View layout={{ alignItems: "center", justifyContent: "center", ...layout }}>
-      <MaterialControl
+      <ProgressRing
         layout={{ width: dimension, height: dimension }}
-        model={{ kind: "progress", color: color ?? c.blue, reduced }}
-        onAction={() => {}}
+        diameter={dimension}
+        tint={color ?? c.blue}
+        reduced={reduced}
       />
     </View>
   );
@@ -383,16 +384,22 @@ export function Button({
       if (!reduced) {
         const scale = iconOnly ? 0.92 : 0.97;
         view.setScale(scale, scale, 1);
+        if (segment) {
+          view.cornerRadius = 16;
+        }
         view
           .animateSpring(0.22, 0.78, () => {
             view.setScale(1, 1, 1);
+            if (segment) {
+              view.cornerRadius = 10;
+            }
           })
           .startAnimation();
       }
       onRef.current();
     };
     return [tap];
-  }, [iconOnly, reduced]);
+  }, [iconOnly, reduced, segment]);
 
   const background = {
     primary: c.fill,
@@ -416,16 +423,29 @@ export function Button({
         justifyContent: "center",
         gap: 8,
         minHeight: segment || iconOnly ? 48 : 52,
+        overflow: segment ? "hidden" : undefined,
         width: iconOnly ? (segment ? 40 : 48) : undefined,
         paddingHorizontal: iconOnly ? 0 : segment ? 16 : 12,
         paddingVertical: iconOnly ? 0 : segment ? 8 : 12,
         ...(segment === "end" ? { paddingRight: 4 } : undefined),
       }}
       style={{
-        cornerRadius: segment || iconOnly ? 24 : space.corner,
-        background,
+        cornerRadius: segment ? 10 : iconOnly ? 24 : space.corner,
+        background: segment ? undefined : background,
       }}
     >
+      {segment && (
+        <View
+          layout={fillLayout}
+          style={{
+            background,
+            cornerRadius: 24,
+            maskedCorners: segment === "start"
+              ? ["topLeft", "bottomLeft"]
+              : ["topRight", "bottomRight"],
+          }}
+        />
+      )}
       {icon && <Glyph name={icon} size={20} color={color} />}
       {!iconOnly && (
         <Label font="item" color={color} align="center">

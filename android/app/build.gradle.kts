@@ -2,7 +2,6 @@ plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
   id("com.margelo.nitroui")
-  id("org.jetbrains.kotlin.plugin.compose")
 }
 
 val fixture = providers.environmentVariable("QRNOW_MAESTRO").orNull == "1"
@@ -11,7 +10,6 @@ val skipNative = providers.gradleProperty("qrnow.skipNative").orNull == "true"
 android {
   namespace = "dev.amsryq.qrnow"
   compileSdk = 37
-  buildFeatures.compose = true
   buildFeatures.buildConfig = true
   if (!skipNative) ndkVersion = "29.0.14206865"
   defaultConfig {
@@ -53,7 +51,6 @@ android {
 }
 
 dependencies {
-  implementation("androidx.compose.material3:material3:1.5.0-beta01")
   implementation("androidx.core:core-splashscreen:1.2.0")
   implementation(project(":runtime"))
   implementation("com.google.zxing:core:3.5.4")

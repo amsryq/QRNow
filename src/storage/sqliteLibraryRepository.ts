@@ -10,6 +10,13 @@ import type {
   ThemePreference,
 } from "../domain/model";
 import type { LibraryRepository, SaveQrCommand } from "../domain/ports";
+import {
+  DEFAULT_HISTORY_LIMIT,
+  DEFAULT_THEME,
+  ITEM_SELECT_SQL,
+  SCHEMA_VERSION,
+  STARTUP_SNAPSHOT_QUERIES,
+} from "./startupSnapshot";
 
 export type SqlScalar =
   string | number | boolean | null | ArrayBuffer | ArrayBufferView;
@@ -107,17 +114,14 @@ export function createSqliteLibraryRepository(
   }
 
   return {
-    loadSnapshot: (historyLimit = 100) =>
+    loadSnapshot: (historyLimit = DEFAULT_HISTORY_LIMIT) =>
       transaction(async (tx) => {
         const [theme, payees, items, unhandledRow, history] = await Promise.all(
           [
             readTheme(tx),
             readPrivatePayees(tx),
             readLibraryItems(tx),
-            queryOne(
-              tx,
-              "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'",
-            ),
+            queryOne(tx, STARTUP_SNAPSHOT_QUERIES.unhandledScanCount),
             readScanPage(tx, historyLimit, 0),
           ],
         );
@@ -262,15 +266,10 @@ export function createSqliteLibraryRepository(
 
     resolveSavedScans: () =>
       transaction(async (tx) => {
-        await tx.execute(
-          `UPDATE scan_history SET status = 'SAVED',
-             payee_id = (SELECT payee_id FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL LIMIT 1)
-           WHERE status = 'UNHANDLED'
-             AND EXISTS (SELECT 1 FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL)`,
-        );
+        await tx.execute(STARTUP_SNAPSHOT_QUERIES.reconcileSavedScans);
       }),
 
-    listScans: (limit = 100, offset = 0) =>
+    listScans: (limit = DEFAULT_HISTORY_LIMIT, offset = 0) =>
       transaction((tx) => readScanPage(tx, limit, offset)),
 
     renamePayee: (payeeId, manualName) =>
@@ -345,8 +344,6 @@ export function createSqliteLibraryRepository(
   };
 }
 
-const SCHEMA_VERSION = 1;
-
 async function initialize(connection: SqlConnection): Promise<void> {
   await connection.execute("PRAGMA foreign_keys = ON");
   const foreignKeys = await queryOne(connection, "PRAGMA foreign_keys");
@@ -354,7 +351,10 @@ async function initialize(connection: SqlConnection): Promise<void> {
     connection.close?.();
     throw new Error("foreign_keys_unavailable");
   }
-  const version = await queryOne(connection, "PRAGMA user_version");
+  const version = await queryOne(
+    connection,
+    STARTUP_SNAPSHOT_QUERIES.userVersion,
+  );
   if (Number(version?.user_version) === SCHEMA_VERSION) {
     return;
   }
@@ -366,7 +366,8 @@ async function initialize(connection: SqlConnection): Promise<void> {
       "DELETE FROM payees WHERE NOT EXISTS (SELECT 1 FROM qr_entries WHERE payee_id = payees.id)",
     );
     await tx.execute(
-      "INSERT OR IGNORE INTO library_settings (key, value) VALUES ('theme', 'System')",
+      "INSERT OR IGNORE INTO library_settings (key, value) VALUES ('theme', ?)",
+      [DEFAULT_THEME],
     );
     await tx.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
@@ -381,12 +382,7 @@ async function queryOne(
 }
 
 async function readPrivatePayees(executor: SqlExecutor): Promise<Array<Payee>> {
-  const { rows } = await executor.execute(
-    `SELECT id, manual_name, lookup_key, cached_name
-     FROM payees
-     WHERE EXISTS (SELECT 1 FROM qr_entries q WHERE q.payee_id = payees.id AND q.url IS NULL)
-     ORDER BY manual_name COLLATE NOCASE, id`,
-  );
+  const { rows } = await executor.execute(STARTUP_SNAPSHOT_QUERIES.payees);
   return rows.map(mapPayee);
 }
 
@@ -433,15 +429,10 @@ async function syncPayeeQrNames(
   );
 }
 
-const ITEM_SELECT =
-  "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id, display_name FROM qr_entries LEFT JOIN qr_provider_overrides ON qr_provider_overrides.qr_id = qr_entries.id LEFT JOIN qr_name_overrides ON qr_name_overrides.qr_id = qr_entries.id";
-
 async function readLibraryItems(
   executor: SqlExecutor,
 ): Promise<Array<LibraryItem>> {
-  const { rows } = await executor.execute(
-    `${ITEM_SELECT} ORDER BY position, id`,
-  );
+  const { rows } = await executor.execute(STARTUP_SNAPSHOT_QUERIES.items);
   return rows.map(mapLibraryItem);
 }
 
@@ -451,7 +442,7 @@ async function selectQrByPayload(
 ): Promise<SavedQr | null> {
   const row = await queryOne(
     executor,
-    `${ITEM_SELECT} WHERE payload = ? AND url IS NULL LIMIT 1`,
+    `${ITEM_SELECT_SQL} WHERE payload = ? AND url IS NULL LIMIT 1`,
     [payload],
   );
   if (!row) {
@@ -615,11 +606,10 @@ async function readScanPage(
   offset: number,
 ): Promise<Array<ScanEvent>> {
   validatePage(limit, offset);
-  const { rows } = await executor.execute(
-    `SELECT id, payload, timestamp, payee_id, status FROM scan_history
-     ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT ? OFFSET ?`,
-    [limit, offset],
-  );
+  const { rows } = await executor.execute(STARTUP_SNAPSHOT_QUERIES.history, [
+    limit,
+    offset,
+  ]);
   return rows.map(mapScanEvent);
 }
 
@@ -639,14 +629,11 @@ function parseThemeValue(value: unknown): ThemePreference {
   if (value === "System" || value === "Light" || value === "Dark") {
     return value;
   }
-  return "System";
+  return DEFAULT_THEME;
 }
 
 async function readTheme(executor: SqlExecutor): Promise<ThemePreference> {
-  const row = await queryOne(
-    executor,
-    "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1",
-  );
+  const row = await queryOne(executor, STARTUP_SNAPSHOT_QUERIES.theme);
   return parseThemeValue(row?.value);
 }
 

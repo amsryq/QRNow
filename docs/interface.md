@@ -8,13 +8,17 @@ Keep favorites easy to reach. When two QRs belong to one payee, show enough deta
 
 ## Sheets and pickers
 
-Use the [shared bottom sheet](../src/ui/primitives/BottomSheet.tsx) for review and actions. Request camera, photo or contact access when the user chooses that source. Keep the editor mounted while the contact picker is open so cancellation preserves unsaved edits.
+Use the [shared bottom sheet](../src/ui/primitives/BottomSheet.tsx) for review and actions. Request camera, photo or contact access when the user chooses that source. Keep the editor mounted while the contact picker is open so cancellation preserves unsaved edits. Hide covered sheets from accessibility traversal and expose the `close-sheet` ID only on the top sheet.
 
 Keep the QR background white in both themes. Use [useRenderedQr](../src/app/useRenderedQr.ts) for preview ownership. Release the previous preview when replacing it or closing the view. Never expose the raw payload as a spoken label.
 
 Distinguish the recipient's provider badge from the payer app icon. Show a label with each icon. Follow the [bank app guide](bank-apps.md) when adding a shortcut.
 
 ## Appearance and language
+
+Build controls with NitroUI. The [split button](../src/ui/primitives/SplitButton.tsx) places the menu in the overlay host and uses native spring interpolation. The [progress ring](../src/ui/primitives/ProgressRing.tsx) uses Android Material's retreat animation and switches to a static arc for reduced motion. Keep the language preference key `malay` in the existing appearance preferences so upgrades preserve the selection.
+
+Android fragment transitions require animation resources. Edit [stack motion](../src/theme/navigationMotion.ts) and run `bun scripts/sync-navigation.mjs` to regenerate them. Predictive back uses the stack transition callback.
 
 Use [theme tokens](../src/theme/tokens.ts) for colors, type and spacing. System follows device appearance. Check explicit Light and Dark overrides as well. Respect the [motion preference](../src/ui/primitives/MotionPreference.tsx) when adding transitions.
 

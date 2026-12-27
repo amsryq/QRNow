@@ -3,28 +3,16 @@ package dev.amsryq.qrnow
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
-import java.util.Locale
+import com.margelo.nitro.app.qrtools.QrSpec
 
 // Keep temporary grants on Android. A remounted review can reread the current
 // batch, and a late read or cancellation can never consume the next share.
 internal object SharedPhotos {
-  private val supportedMimeTypes = setOf(
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.oasis.opendocument.text",
-    "application/vnd.oasis.opendocument.presentation",
-    "application/vnd.oasis.opendocument.spreadsheet",
-    "application/zip",
-    "application/x-zip-compressed",
-  )
-
   private fun isSupportedShare(action: String?, mimeType: String?): Boolean {
-    val normalized = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT) ?: return false
-    if (normalized.startsWith("image/")) return true
-    if (normalized in supportedMimeTypes) return true
-    return action == Intent.ACTION_SEND_MULTIPLE && normalized == "*/*"
+    val normalized = QrSpec.normalizeMimeType(mimeType) ?: return false
+    if (normalized.startsWith(QrSpec.IMAGE_MIME_PREFIX)) return true
+    if (normalized in QrSpec.SUPPORTED_SHARE_MIME_TYPES) return true
+    return action == Intent.ACTION_SEND_MULTIPLE && normalized == QrSpec.WILDCARD_MIME_TYPE
   }
 
   data class Batch(val id: String, val photos: List<Uri?>)

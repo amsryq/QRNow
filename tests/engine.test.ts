@@ -44,7 +44,7 @@ function createTestAdapters(overrides?: {
       hasReadAccess: async () => true,
       ensureReadAccess: async () => true,
       pickContact: async () => ({ lookupKey: "k1", displayName: "Contact A" }),
-      resolveContact: async () => null,
+      resolveContacts: async () => [],
       syncConnectedApps: async (links) => {
         syncedLinks.push(links.length);
         return true;
@@ -330,8 +330,8 @@ test("engine routes connected app launch to PayeeSheet without triggering stashe
     ...adapters,
     contacts: {
       ...adapters.contacts,
-      resolveContact: async (key) =>
-        key === "lookup-1" ? { lookupKey: "lookup-2", displayName: "Ali" } : null,
+      resolveContacts: async (keys) => keys.map(key =>
+        key === "lookup-1" ? { lookupKey: "lookup-2", displayName: "Ali" } : null),
       hasReadAccess: async () => {
         openedBeforeRefresh = events.some((event) => event.type === "openPayee");
         return true;

@@ -161,6 +161,7 @@ export function AppSheet({
           <BottomSheet
             key={entry.id}
             sheetId={entry.id}
+            covered={!isTop}
             centerQr={centerQr}
             initialFraction={active.kind === "recent" ? 0.6 : active.kind === "listing" && !active.listing.sourceOnly ? 0.88 : undefined}
             animated={entry.animated}

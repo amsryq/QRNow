@@ -23,6 +23,7 @@ import {
   useViewSize,
 } from "nitro-ui-renderer";
 import type { ViewRef } from "nitro-ui-renderer";
+import { libraryStore } from "../../host/store";
 import { useBackPress, useWindowSize } from "../../host/native";
 import { radii } from "../../theme/tokens";
 import { IconButton, Label, fillLayout, row, useColors } from "./kit";
@@ -54,11 +55,13 @@ type SheetContainerProps = {
   readonly expectedContentHeight?: number;
   readonly scrollOffsetRef?: RefObject<number>;
   readonly animated?: boolean;
+  readonly covered?: boolean;
   readonly portal?: boolean;
 };
 
 function SheetSurface({
   sheetRef: handleRef,
+  covered = false,
   children,
   header,
   onDidDismiss,
@@ -85,6 +88,12 @@ function SheetSurface({
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onDismissRef = useRef(onDidDismiss);
   const [revealFallback, setRevealFallback] = useState(false);
+
+  useLayoutEffect(() => {
+    if (sheetRef.current) {
+      libraryStore.setAccessibilityHidden(sheetRef.current, covered);
+    }
+  }, [covered]);
 
   const attachSheetRef = useCallback(
     (view: ViewRef | null) => {
@@ -428,6 +437,7 @@ export function SheetContainer({ portal = false, ...props }: SheetContainerProps
 }
 
 export function SheetHeader({
+  covered,
   title,
   subtitle,
   subtitleNode,
@@ -435,6 +445,7 @@ export function SheetHeader({
   onClose,
   onHeightChange,
 }: {
+  readonly covered?: boolean;
   readonly title: string;
   readonly subtitle?: string;
   readonly subtitleNode?: ReactNode;
@@ -479,13 +490,14 @@ export function SheetHeader({
         icon="X"
         on={onClose}
         label={closeLabel}
-        testID="close-sheet"
+        testID={covered ? undefined : "close-sheet"}
       />
     </View>
   );
 }
 
 type BottomSheetProps = {
+  covered?: boolean;
   sheetId: number;
   animated?: boolean;
   centerQr?: boolean;
@@ -504,6 +516,7 @@ type BottomSheetProps = {
 };
 
 export function BottomSheet({
+  covered,
   sheetId,
   animated = true,
   centerQr = false,
@@ -568,6 +581,7 @@ export function BottomSheet({
   return (
     <SheetContainer
       sheetRef={sheet}
+      covered={covered}
       animated={animated}
       detent={detent}
       ready={layoutReady}
@@ -578,6 +592,7 @@ export function BottomSheet({
       onDidDismiss={() => onDismiss(sheetId)}
       header={
         <SheetHeader
+          covered={covered}
           title={title}
           subtitle={subtitle}
           subtitleNode={subtitleNode}

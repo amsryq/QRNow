@@ -1,6 +1,6 @@
 import { rejects } from "node:assert/strict";
 import { expect, mock, test } from "bun:test";
-import { eligibility } from "../src/domain/duitnow";
+import type { ViewRef } from "nitro-ui-renderer";
 import {
   ANDROID_PERMISSIONS,
   createAndroidAdapters,
@@ -20,22 +20,23 @@ function createMocks(overrides: Partial<NitroLibraryStore> = {}) {
   const store: NitroLibraryStore = {
     execute: async () => JSON.stringify({ rows: [] }),
     sdkVersion: () => sdk,
-    isMalay: () => false,
-    setMalay: mock(() => undefined),
+    deviceLanguage: () => "en",
+    booleanPreference: (_, fallback) => fallback,
+    setBooleanPreference: mock(() => undefined),
     hasPermission: async (perm) => permissions.has(perm),
     requestPermissions: mock(async () => JSON.stringify({})),
     shareText: mock(async () => undefined),
     shareQr: mock(async () => true),
     saveQrToGallery: mock(async () => true),
     renderQr: mock(async () => new ArrayBuffer(8)),
-    listPhotos: mock(async () => JSON.stringify({ items: [], hasMore: false })),
+    listPhotos: mock(async () => JSON.stringify([])),
     importPhoto: mock(async () => []),
-    importQr: mock(async () => undefined),
     availableBankPackages: async () => [],
     openBank: mock(async () => "opened"),
     removeCopy: mock(async () => true),
     searchContacts: mock(async () => JSON.stringify([])),
-    resolveContact: mock(async () => undefined),
+    resolveContacts: mock(async () => "[]"),
+    ownedContactIds: async () => [],
     syncConnectedApps: mock(async () => true),
     consumeConnectedAppLink: async () => undefined,
     sharedPhotoBatch: async () => undefined,
@@ -91,14 +92,10 @@ function createMocks(overrides: Partial<NitroLibraryStore> = {}) {
 test("createAndroidAdapters pages photos, decodes via Nitro, handles partial access, and maps contacts", async () => {
   const m = createMocks({
     listPhotos: mock(async () =>
-      JSON.stringify({
-        items: [
-          { id: "42", uri: "content://media/external/images/media/42" },
-          { id: "", uri: "ignored" },
-        ],
-        hasMore: true,
-        nextCursor: "60",
-      }),
+      JSON.stringify([
+        { id: "42", uri: "content://media/external/images/media/42" },
+        ...Array.from({ length: 60 }, () => ({ id: "", uri: "ignored" })),
+      ]),
     ),
     importPhoto: mock(async (uri: string) => {
       if (uri === "content://1") {
@@ -148,14 +145,14 @@ test("createAndroidAdapters pages photos, decodes via Nitro, handles partial acc
   expect(m.store.openBank).toHaveBeenCalledWith(
     "com.cimb.cimbocto",
     cases[0].raw,
-    "",
+    "DuitNow QR",
   );
 
   expect(await adapters.qrMedia.ensurePhotoAccess?.()).toBe(true);
   expect(await adapters.qrMedia.isPartialPhotoAccess?.()).toBe(true);
 
   const page = await adapters.qrMedia.listPhotos?.();
-  expect(m.store.listPhotos).toHaveBeenCalledWith(60, "");
+  expect(m.store.listPhotos).toHaveBeenCalledWith(61, 0);
   expect(page).toEqual({
     items: [{ id: "42", uri: "content://media/external/images/media/42" }],
     hasMore: true,
@@ -227,37 +224,26 @@ test("createAndroidAdapters enforces photo permissions across API levels and val
   await rejects(list());
 });
 
-test("createAndroidAdapters handles captureQr, renderQr export names, bank cleanup status, and contacts gating", async () => {
+test("createAndroidAdapters handles card exports, bank cleanup status, and contacts gating", async () => {
   const personal = cases.find((item) => item.id === "personal")!.raw;
-  const checked = eligibility(personal);
-  const expectedName =
-    "qrName" in checked ? checked.qrName.trim() : "DuitNow QR";
-
   const m = createMocks({
-    importQr: mock(async () => undefined),
     openBank: mock(async () => "cleanup"),
   });
   const adapters = createAndroidAdapters(m.store, m.host);
 
-  expect(await adapters.qrMedia.captureQr()).toEqual({ kind: "cancelled" });
   expect(await adapters.qrMedia.openBankApp("cimb", personal, "Payee")).toBe(
     "cleanup",
   );
 
   const rendered = await adapters.qrMedia.renderQr(personal);
   expect(rendered.uri).toBe("qrnow://preview/1");
-  expect(await rendered.exportImage("share")).toBe(true);
-  expect(m.store.shareQr).toHaveBeenCalledWith(
-    personal,
-    expectedName,
-    undefined,
-  );
-  expect(await rendered.exportImage("save")).toBe(true);
-  expect(m.store.saveQrToGallery).toHaveBeenCalledWith(
-    personal,
-    expectedName,
-    undefined,
-  );
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Opaque native handle, only forwarded by identity.
+  const card = {} as ViewRef;
+  expect(m.store.renderQr).toHaveBeenCalledWith(personal, true);
+  expect(await rendered.exportImage("share", card)).toBe(true);
+  expect(m.store.shareQr).toHaveBeenCalledWith(personal, card);
+  expect(await rendered.exportImage("save", card)).toBe(true);
+  expect(m.store.saveQrToGallery).toHaveBeenCalledWith(personal, card);
   rendered.release();
   expect(m.release).toHaveBeenCalledTimes(1);
 
@@ -277,18 +263,61 @@ test("createAndroidAdapters handles captureQr, renderQr export names, bank clean
     ]),
   ).toBe(true);
   expect(m.store.syncConnectedApps).toHaveBeenCalledTimes(1);
+});
 
-  const failingCapture = createMocks({
-    importQr: async () => {
-      throw new Error("decode");
-    },
+test("language overrides the device default and contact sync keeps only desired IDs", async () => {
+  const preferences = new Map<string, boolean>();
+  const m = createMocks({
+    deviceLanguage: () => "ms",
+    booleanPreference: (key, fallback) => preferences.get(key) ?? fallback,
+    setBooleanPreference: (key, value) => preferences.set(key, value),
+    ownedContactIds: async () => ["keep", "obsolete"],
+    resolveContacts: mock(async () =>
+      JSON.stringify([null, ["new", "  Updated  "]]),
+    ),
   });
-  expect(
-    await createAndroidAdapters(
-      failingCapture.store,
-      failingCapture.host,
-    ).qrMedia.captureQr(),
-  ).toEqual({ kind: "failed" });
+  const { system, contacts } = createAndroidAdapters(m.store, m.host);
+  expect(system.isMalay()).toBe(true);
+  m.permissions.add(ANDROID_PERMISSIONS.WRITE_CONTACTS);
+  const link = { payeeId: "keep", lookupKey: "key", displayName: "Test" };
+  expect(await contacts.syncConnectedApps([link, link])).toBe(false);
+  expect(await contacts.syncConnectedApps([{ ...link, lookupKey: " " }])).toBe(
+    false,
+  );
+  expect(m.store.syncConnectedApps).not.toHaveBeenCalled();
+  expect(await contacts.syncConnectedApps([link])).toBe(true);
+  expect(m.store.syncConnectedApps).toHaveBeenCalledWith(
+    JSON.stringify([link]),
+    ["obsolete"],
+    "Buka dalam QRNow",
+  );
+  system.setMalay(false);
+  expect(preferences.get("malay")).toBe(false);
+  expect(system.isMalay()).toBe(false);
+  expect(await contacts.resolveContacts(["gone", "key"])).toEqual([
+    null,
+    { lookupKey: "new", displayName: "Updated" },
+  ]);
+  expect(m.store.resolveContacts).toHaveBeenCalledTimes(1);
+});
+
+test("media policy uses numeric offsets and leaves wallet payloads unchanged", async () => {
+  const m = createMocks();
+  const { qrMedia } = createAndroidAdapters(m.store, m.host);
+  expect(await qrMedia.listPhotos?.("60")).toEqual({
+    items: [],
+    hasMore: false,
+  });
+  expect(m.store.listPhotos).toHaveBeenCalledWith(61, 60);
+  const raw = "https://example.invalid/test";
+  await qrMedia.renderQr(raw);
+  expect(m.store.renderQr).toHaveBeenCalledWith(raw, false);
+  await qrMedia.openBankApp("cimb", cases[0].raw, "  Test   QR  ");
+  expect(m.store.openBank).toHaveBeenCalledWith(
+    "com.cimb.cimbocto",
+    cases[0].raw,
+    "Test QR",
+  );
 });
 
 test("createAndroidAdapters validates location coordinates, suppresses false foreground during locate, and ref-counts shared photo listeners", async () => {
@@ -298,12 +327,12 @@ test("createAndroidAdapters validates location coordinates, suppresses false for
     locationStarted = resolve;
   });
   const m = createMocks({
-    currentLocation: () => {
+    currentLocation: mock(() => {
       locationStarted();
       return new Promise<string | undefined>((resolve) => {
         resolveLocation = resolve;
       });
-    },
+    }),
     sharedPhotoBatch: async () => JSON.stringify({ id: "7", total: 2 }),
   });
   m.permissions.add(ANDROID_PERMISSIONS.ACCESS_COARSE_LOCATION);
@@ -316,6 +345,7 @@ test("createAndroidAdapters validates location coordinates, suppresses false for
 
   const locatePromise = adapters.directory.locate?.();
   await started;
+  expect(m.store.currentLocation).toHaveBeenCalledWith(300_000, 10_000);
   m.emitState("background");
   m.emitState("active");
   resolveLocation(JSON.stringify({ latitude: 3.139, longitude: 101.6869 }));

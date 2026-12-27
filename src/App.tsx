@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   createNavigatorFactory,
@@ -50,7 +50,7 @@ import {
   presentSavedLibrary,
 } from "./ui/presenters/libraryView";
 import { LibraryDock } from "./ui/primitives/LibraryDock";
-import { MotionPreference } from "./ui/primitives/MotionPreference";
+import { MotionPreference, ReducedMotion } from "./ui/primitives/MotionPreference";
 import { OverlayHost } from "./ui/primitives/Overlay";
 import { StatusNotice, useNotice } from "./ui/primitives/StatusNotice";
 import { LibraryScreen } from "./ui/screens/LibraryScreen";
@@ -278,6 +278,7 @@ function SavedTabScreen({
         search={{
           placeholder: messages.library.searchSavedPlaceholder,
           filtersLabel: messages.sheets.titles.filters,
+          query: saved.query,
           onQueryChange: saved.setQuery,
           clearFiltersLabel: messages.library.clearFilters,
           activeFilterLabel: saved.filtered
@@ -382,6 +383,7 @@ function DiscoverTabScreen({
       search={{
         placeholder: messages.library.searchDiscoverPlaceholder,
         filtersLabel: messages.sheets.titles.filters,
+        query: discover.query,
         onQueryChange: discover.setQuery,
         clearFiltersLabel: messages.library.clearFilters,
         activeFilterLabel:
@@ -477,6 +479,10 @@ function DiscoverTabScreen({
   );
 }
 
+function stillBackTransition() {
+  return {};
+}
+
 function AppWorkspace({
   navigation,
   saved,
@@ -518,6 +524,7 @@ function AppWorkspace({
     onOpenSettings: () => navigation.current?.navigate("Settings"),
   };
 
+  const reduced = useContext(ReducedMotion);
   const handleBackPress = hasBack
     ? () => {
         dispatchBackPress();
@@ -532,7 +539,7 @@ function AppWorkspace({
             <RootStack.Navigator
               screenOptions={{
                 headerShown: false,
-                androidBackTransition: defaultBackTransition,
+                androidBackTransition: reduced ? stillBackTransition : defaultBackTransition,
                 onAndroidBackPress: handleBackPress,
               }}
             >
@@ -581,7 +588,7 @@ function AppWorkspace({
                   headerShown: true,
                   headerTintColor: theme.colors.ink,
                   title: messages.settings.title,
-                  androidBackTransition: defaultBackTransition,
+                  androidBackTransition: reduced ? stillBackTransition : defaultBackTransition,
                   onAndroidBackPress: handleBackPress,
                 }}
               >

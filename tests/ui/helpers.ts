@@ -4,10 +4,6 @@ import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
 import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
 import { Label, ListRow, Button, IconButton, Tap } from "../../src/ui/primitives/kit";
-import {
-  MaterialControl,
-} from "../../src/ui/primitives/MaterialControl";
-import type { MaterialControlModel } from "../../src/ui/primitives/MaterialControl";
 import { makePayee } from "../factories";
 import cases from "../fixtures/qr-cases.json";
 import {
@@ -108,7 +104,7 @@ export function createFakeAdapters(options?: {
       hasReadAccess: jest.fn(async () => false),
       ensureReadAccess: jest.fn(async () => false),
       pickContact: jest.fn(async () => null),
-      resolveContact: jest.fn(async () => null),
+      resolveContacts: jest.fn(async () => []),
       syncConnectedApps: jest.fn(async () => true),
       consumeLaunchPayeeId: jest.fn(async () => launchPayeeId),
     },
@@ -401,26 +397,6 @@ export function findListRow(
     .find((node) => propsOf(node, ListRow).label === label);
   if (!match) {
     throw new Error(`Missing ListRow with label "${label}"`);
-  }
-  return match;
-}
-
-export function findControls(
-  root: ReactTestInstance,
-  kind: MaterialControlModel["kind"],
-): Array<ReactTestInstance> {
-  return root
-    .findAllByType(MaterialControl)
-    .filter((node) => propsOf(node, MaterialControl).model.kind === kind);
-}
-
-export function findControl(
-  root: ReactTestInstance,
-  kind: MaterialControlModel["kind"],
-): ReactTestInstance {
-  const match = findControls(root, kind)[0];
-  if (!match) {
-    throw new Error(`Missing MaterialControl with kind "${kind}"`);
   }
   return match;
 }

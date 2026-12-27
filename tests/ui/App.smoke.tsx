@@ -20,7 +20,7 @@ import {
   ListRow,
   Tap,
 } from "../../src/ui/primitives/kit";
-import { MaterialControl } from "../../src/ui/primitives/MaterialControl";
+import { SplitButton } from "../../src/ui/primitives/SplitButton";
 import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
@@ -207,20 +207,16 @@ test.each([0, 1])(
       expect(labels).not.toContain("Dismissed");
       expect(screen.root.findAllByType(RecentScans)).toHaveLength(0);
       expect(labels).not.toContain("Maybe later");
-      const overflow = stashes
-        .findAllByType(MaterialControl)
-        .find(
-          (node) => propsOf(node, MaterialControl).model.kind === "overflow",
-        );
-      if (!overflow) {
-        throw new Error("Missing scan actions");
-      }
-      const overflowModel = propsOf(overflow, MaterialControl).model;
-      expect(overflowModel.kind).toBe("overflow");
-      if (overflowModel.kind === "overflow") {
-        expect(overflowModel.segmented).toBe(true);
-        expect(overflowModel.items).toEqual([{ label: "Dismiss", icon: "X" }]);
-      }
+      const split = stashes.findAllByType(SplitButton)[0];
+      const trigger = split.findByType(Tap);
+      expect(propsOf(trigger, Tap).label).toContain("Scan actions");
+      await press(trigger);
+      expect(allLabels(screen.root)).toContain("Dismiss");
+      await act(async () => { expect(dispatchBackPress()).toBe(true); });
+      expect(allLabels(screen.root)).not.toContain("Dismiss");
+      await press(trigger);
+      await press(findTapByText(screen.root, "Dismiss"));
+      expect(allLabels(screen.root)).not.toContain("Dismiss");
       expect(stashes.findAllByType(Dialog)).toHaveLength(0);
     } finally {
       await screen.unmount();
@@ -691,6 +687,16 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
         .findAllByType(PayeeSheet)
         .map((node) => propsOf(node, PayeeSheet).editing),
     ).toEqual([undefined, true]);
+    expect(
+      screen.root.findAllByType(BottomSheet).map((node) =>
+        propsOf(node, BottomSheet).covered,
+      ),
+    ).toEqual([true, false]);
+    expect(
+      findSheetCloseButtons(screen.root).map((node) =>
+        propsOf(node, IconButton).testID,
+      ),
+    ).toEqual([undefined, "close-sheet"]);
   } finally {
     await screen.unmount();
   }
@@ -783,6 +789,38 @@ test.each([undefined, "Cafe"])(
     }
   },
 );
+
+test("the split menu animates in and completes an interrupted exit exactly once", async () => {
+  jest.useFakeTimers();
+  const dismiss = jest.fn();
+  const screen = await renderScreen(
+    <ReducedMotion value={false}>
+      <SplitButton
+        primary={{ label: "Save", on: jest.fn() }}
+        menuLabel="More"
+        items={[{ label: "Dismiss", icon: "X", on: dismiss }]}
+      />
+    </ReducedMotion>,
+  );
+  try {
+    animationSpy.mockClear();
+    await press(screen.root.findByType(Tap));
+    expect(animationSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "spring", duration: 0.32 }),
+    );
+    const item = findTapByText(screen.root, "Dismiss");
+    await press(item);
+    await press(item);
+    await act(async () => { dispatchBackPress(); });
+    expect(dismiss).not.toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(160); });
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(allLabels(screen.root)).not.toContain("Dismiss");
+  } finally {
+    await screen.unmount();
+    jest.useRealTimers();
+  }
+});
 
 test("interrupted dialog exit delivers one explicit choice", async () => {
   jest.useFakeTimers();

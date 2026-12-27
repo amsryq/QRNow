@@ -48,6 +48,7 @@ export type LibraryScreenProps = {
     readonly onPress: () => void;
   };
   readonly search: {
+    readonly query: string;
     readonly placeholder: string;
     readonly filtersLabel: string;
     readonly onQueryChange: (text: string) => void;
@@ -123,6 +124,7 @@ function SearchSection({
         </View>
       )}
       <TextField
+        value={search.query}
         placeholder={search.placeholder}
         onSubmit={search.onSubmit}
         onChangeText={search.onQueryChange}
@@ -145,7 +147,7 @@ function SearchSection({
       {search.activeFilterLabel ? (
         <Tap
           on={search.onClearFilters}
-          label={search.clearFiltersLabel}
+          label={`${search.clearFiltersLabel}, ${search.activeFilterLabel}`}
           testID="clear-filters"
           layout={{
             ...row,

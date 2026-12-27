@@ -44,7 +44,6 @@ import { LocalizationProvider, useMessages } from "./theme/Localization";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { darkTheme, lightTheme } from "./theme/tokens";
 import {
-  entryInitials,
   listingLocation,
   presentDirectoryListingRow,
   presentSavedLibrary,
@@ -349,7 +348,6 @@ function DiscoverTabScreen({
         ...presentDirectoryListingRow(listing, (selected) =>
           openSheet({ kind: "listing", listing: selected }),
         ),
-        avatarText: entryInitials(listing.name),
         distance:
           listing.distanceKm === undefined
             ? undefined

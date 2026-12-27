@@ -13,7 +13,6 @@ export type EntityRowData = {
   subtitle?: string;
   distance?: string;
   avatarIcon?: IconName;
-  avatarText?: string;
   trailingIcon?: IconName;
   trailingAccent?: boolean;
   onPress: () => void;
@@ -24,7 +23,6 @@ export type TileItemData = {
   title: string;
   badge?: string;
   avatarIcon?: IconName;
-  avatarText?: string;
   trailingIcon?: IconName;
   onPress: () => void;
 };

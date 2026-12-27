@@ -83,7 +83,9 @@ const qrnow: BundlerPluginFactory = ({ mode, platform }) => {
         file.includes("Logo") ||
         file.includes("wordmarks")
           ? 700
-          : 192;
+          : resolve(file, "..") === resolve(root, "src/assets/winkfold")
+            ? 128
+            : 192;
       const helper = JSON.stringify(resolve(root, "src/host/assets.tsx"));
       const emitDrawable = (bytes: Buffer): string => {
         const name = resourceName(bytes);

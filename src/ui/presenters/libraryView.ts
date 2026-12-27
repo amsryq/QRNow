@@ -11,16 +11,6 @@ import type {
 import type { AppMessages } from "../../theme/messages";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 
-export function entryInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0])
-    .join("")
-    .toUpperCase();
-}
-
 export function formatQrSubtitle(
   payload: string,
   messages: AppMessages,
@@ -168,7 +158,6 @@ export function presentSavedLibrary({
               badge: amount
                 ? messages.format.currencyAmount(amount)
                 : undefined,
-              avatarText: entryInitials(title),
               trailingIcon: amount ? undefined : "Star",
               onPress: () => onOpenQr(qr.id),
             };
@@ -177,7 +166,6 @@ export function presentSavedLibrary({
             key: payeeId,
             title,
             badge: messages.library.qrCount(count),
-            avatarText: entryInitials(title),
             onPress: () => onOpenPayee(payeeId),
           }),
         )
@@ -193,7 +181,6 @@ export function presentSavedLibrary({
       key: qr.id,
       title,
       subtitle: formatQrSubtitle(qr.payload, messages, qr.providerOverride),
-      avatarText: entryInitials(title),
       trailingIcon: qr.favorite ? "Star" : "ChevronRight",
       trailingAccent: qr.favorite,
       actions: qrActions?.(qr),
@@ -205,7 +192,6 @@ export function presentSavedLibrary({
       actions: payeeActions?.(payeeId),
       title,
       subtitle: messages.library.qrCount(count),
-      avatarText: entryInitials(title),
       trailingIcon: "ChevronRight",
       onPress: () => onOpenPayee(payeeId),
     }),

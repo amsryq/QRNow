@@ -12,7 +12,8 @@ import { useApp } from "../../app/AppProvider";
 import { eligibility } from "../../domain/duitnow";
 import { libraryStore as store } from "../../host/store";
 import { useMessages } from "../../theme/Localization";
-import { Button, Label, fillLayout } from "../primitives/kit";
+import { radii, shape, spacing } from "../../theme/tokens";
+import { Avatar, Button, Label, fillLayout, useColors } from "../primitives/kit";
 
 const CAMERA_PERMISSION = "android.permission.CAMERA";
 
@@ -62,6 +63,7 @@ function parseGrant(json: string, permission: string): boolean {
 export function ScannerSheet() {
   const { engine, sheets } = useApp();
   const { t } = useMessages();
+  const c = useColors();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [deniedOnce, setDeniedOnce] = useState(false);
   const [active, setActive] = useState(Application.state === "active");
@@ -169,39 +171,77 @@ export function ScannerSheet() {
 
   if (failed) {
     return (
-      <Button
-        variant="secondary"
-        label={t(
-          "Camera unavailable. Try again",
-          "Kamera tidak tersedia. Cuba lagi",
-        )}
-        on={() => {
-          setFailed(false);
-          setRetryCount((count) => count + 1);
+      <View
+        layout={{
+          alignItems: "center",
+          paddingVertical: spacing.lg,
+          gap: spacing.md,
         }}
-      />
+      >
+        <Avatar
+          icon="Info"
+          size={64}
+          radius={radii.tile}
+          iconSize={28}
+          background={c.errorContainer}
+          color={c.onErrorContainer}
+        />
+        <View layout={{ width: "100%" }}>
+          <Button
+            variant="secondary"
+            label={t(
+              "Camera unavailable. Try again",
+              "Kamera tidak tersedia. Cuba lagi",
+            )}
+            on={() => {
+              setFailed(false);
+              setRetryCount((count) => count + 1);
+            }}
+          />
+        </View>
+      </View>
     );
   }
 
   if (hasPermission === false) {
-    return deniedOnce ? (
-      <Button
-        variant="secondary"
-        label={t(
-          "Allow camera access in settings",
-          "Benarkan akses kamera dalam tetapan",
-        )}
-        on={() => void Linking.openSettings().catch(() => setFailed(true))}
-      />
-    ) : (
-      <Button
-        variant="secondary"
-        label={t(
-          "Allow camera access to scan",
-          "Benarkan akses kamera untuk mengimbas",
-        )}
-        on={requestAgain}
-      />
+    return (
+      <View
+        layout={{
+          alignItems: "center",
+          paddingVertical: spacing.lg,
+          gap: spacing.md,
+        }}
+      >
+        <Avatar
+          icon="Camera"
+          size={64}
+          radius={radii.tile}
+          iconSize={28}
+          background={c.primaryContainer}
+          color={c.onPrimaryContainer}
+        />
+        <View layout={{ width: "100%" }}>
+          {deniedOnce ? (
+            <Button
+              variant="secondary"
+              label={t(
+                "Allow camera access in settings",
+                "Benarkan akses kamera dalam tetapan",
+              )}
+              on={() => void Linking.openSettings().catch(() => setFailed(true))}
+            />
+          ) : (
+            <Button
+              variant="primary"
+              label={t(
+                "Allow camera access to scan",
+                "Benarkan akses kamera untuk mengimbas",
+              )}
+              on={requestAgain}
+            />
+          )}
+        </View>
+      </View>
     );
   }
 
@@ -220,8 +260,8 @@ export function ScannerSheet() {
           justifyContent: "center",
         }}
         style={{
-          background: "#101114",
-          cornerRadius: 24,
+          background: c.scrim,
+          cornerRadius: shape.extraLarge,
         }}
       >
         {active && !done && (
@@ -244,7 +284,7 @@ export function ScannerSheet() {
             borderWidth: 2,
           }}
           style={{
-            cornerRadius: 20,
+            cornerRadius: radii.tile,
             borderColor: "#ffffffcc",
             boxShadow: [
               {
@@ -258,7 +298,12 @@ export function ScannerSheet() {
           }}
         />
       </View>
-      <Label muted align="center">
+      <Label
+        font="bodyMedium"
+        color={c.onSurfaceVariant}
+        align="center"
+        layout={{ paddingVertical: spacing.xs }}
+      >
         {t(
           "Point the camera at a DuitNow QR",
           "Halakan kamera ke kod QR DuitNow",

@@ -1,3 +1,4 @@
+import { View } from "nitro-ui-renderer";
 import { QrInbox } from "./QrInbox";
 import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
@@ -12,6 +13,7 @@ import { payeeDisplayName } from "../../domain/model";
 import type { Payee, ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
+import { shape, spacing } from "../../theme/tokens";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
 import { Button, ListRow, Label, ListGroup, Tap, Glyph, useColors } from "../primitives/kit";
@@ -105,10 +107,11 @@ function resolveSheetHeader(
     }
     case "scanner":
       return { title: messages.sheets.add.scanCamera };
-    case "add":
     case "recent":
-    case "inbox":
     case "stashes":
+      return { title: messages.sheets.titles.recent };
+    case "add":
+    case "inbox":
     case "sort":
     case "filters":
     case "howItWorks":
@@ -164,7 +167,13 @@ export function AppSheet({
             sheetId={entry.id}
             covered={!isTop}
             centerQr={centerQr}
-            initialFraction={active.kind === "recent" ? 0.6 : active.kind === "listing" && !active.listing.sourceOnly ? 0.88 : undefined}
+            initialFraction={
+              active.kind === "recent" || active.kind === "stashes"
+                ? 0.6
+                : active.kind === "listing" && !active.listing.sourceOnly
+                  ? 0.88
+                  : undefined
+            }
             animated={entry.animated}
             closeLabel={messages.sheets.close}
             overlay={isTop ? <StatusNotice text={message} /> : undefined}
@@ -174,10 +183,17 @@ export function AppSheet({
             title={header.title}
             headerAction={qr && (
               <Tap label={favorite ? messages.sheets.entry.removeFavorite : messages.sheets.entry.addFavorite}
+                feedback="pill"
                 on={() => void engine.toggleFavorite(qr.id)}
                 layout={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
-                style={{ background: favorite ? colors.selected : colors.paper, cornerRadius: 24 }}>
-                <Glyph name="Star" color={favorite ? colors.blue : colors.secondary} />
+                style={{
+                  background: favorite ? colors.primaryContainer : undefined,
+                  cornerRadius: shape.full,
+                }}>
+                <Glyph
+                  name="Star"
+                  color={favorite ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+                />
               </Tap>
             )}
             subtitle={header.subtitle}
@@ -323,13 +339,20 @@ function FilterSheet<G extends string>({
   readonly config: FilterSheetConfig<G>;
 }) {
   const messages = useMessages();
+  const c = useColors();
   const {
     sheets: { close },
   } = useApp();
 
   return (
     <>
-      <Label font="name">{config.groupHeading}</Label>
+      <Label
+        font="titleSmall"
+        color={c.onSurfaceVariant}
+        layout={{ paddingHorizontal: spacing.xs }}
+      >
+        {config.groupHeading}
+      </Label>
       <ListGroup>
         {config.groups.map((option) => (
           <ListRow
@@ -342,7 +365,13 @@ function FilterSheet<G extends string>({
       </ListGroup>
       {config.categoryHeading && config.setCategory && (
         <>
-          <Label font="name">{config.categoryHeading}</Label>
+          <Label
+            font="titleSmall"
+            color={c.onSurfaceVariant}
+            layout={{ marginTop: spacing.sm, paddingHorizontal: spacing.xs }}
+          >
+            {config.categoryHeading}
+          </Label>
           <ListGroup>
             {["", ...(config.categories ?? [])].map((category) => (
               <ListRow
@@ -355,7 +384,11 @@ function FilterSheet<G extends string>({
           </ListGroup>
         </>
       )}
-      {!config.onApply && <Button label={messages.sheets.filters.apply} on={close} />}
+      {!config.onApply && (
+        <View layout={{ marginTop: spacing.xs }}>
+          <Button label={messages.sheets.filters.apply} on={close} />
+        </View>
+      )}
     </>
   );
 }

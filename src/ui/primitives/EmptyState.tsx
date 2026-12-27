@@ -7,6 +7,7 @@ export type EmptyStateProps = {
   readonly title: string;
   readonly message: string;
   readonly action?: {
+    readonly testID?: string;
     readonly label: string;
     readonly icon?: IconName;
     readonly onPress: () => void;
@@ -17,8 +18,8 @@ export function EmptyState({ icon, title, message, action }: EmptyStateProps) {
   return (
     <View layout={{ alignItems: "center", paddingVertical: 24, gap: 16 }}>
       <Avatar icon={icon} size={72} radius={24} iconSize={34} />
-      <View layout={{ gap: 4, maxWidth: 280 }}>
-        <Label font="heading" align="center">
+      <View layout={{ gap: 4, width: "100%", maxWidth: 280 }}>
+        <Label font="titleMediumEmphasized" align="center">
           {title}
         </Label>
         <Label muted align="center">
@@ -26,7 +27,7 @@ export function EmptyState({ icon, title, message, action }: EmptyStateProps) {
         </Label>
       </View>
       {action && (
-        <Button label={action.label} icon={action.icon} on={action.onPress} />
+        <Button testID={action.testID} label={action.label} icon={action.icon} on={action.onPress} />
       )}
     </View>
   );

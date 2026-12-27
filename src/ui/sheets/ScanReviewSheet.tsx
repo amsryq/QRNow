@@ -105,7 +105,7 @@ export function ScanReviewSheet({
           }
         />
         <ListRow
-          icon="SlidersHorizontal"
+          icon="Info"
           chevron
           label={messages.sheets.entry.qrInfo}
           on={() =>

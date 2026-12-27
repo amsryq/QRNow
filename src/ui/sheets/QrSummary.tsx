@@ -15,6 +15,7 @@ import type { BankId } from "../../domain/banks";
 import type { RecognizedQr } from "../../domain/duitnow";
 import { bankIcons } from "../../theme/bankIcons";
 import { useMessages } from "../../theme/Localization";
+import { radii, shape, spacing } from "../../theme/tokens";
 import { QrSheetAnchor } from "../primitives/BottomSheet";
 import { IconStrip } from "../primitives/IconStrip";
 import { InfoDialog } from "../primitives/InfoDialog";
@@ -101,10 +102,24 @@ export function QrCodeShell({
 
   return (
     <>
-      {code.amountSen !== null && (
-        <Label font="brand">
-          {messages.format.amountFromSen(code.amountSen)}
-        </Label>
+      {code.amountSen !== null && eligible && (
+        <View
+          layout={{
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+            alignItems: "center",
+            borderWidth: HAIRLINE,
+          }}
+          style={{
+            background: c.card,
+            cornerRadius: shape.large,
+            borderColor: c.outlineVariant,
+          }}
+        >
+          <Label font="headlineSmallEmphasized" color={c.onSurface}>
+            {messages.format.amountFromSen(code.amountSen)}
+          </Label>
+        </View>
       )}
       {eligible ? (
         <View
@@ -114,9 +129,9 @@ export function QrCodeShell({
             borderWidth: HAIRLINE,
           }}
           style={{
-            background: c.surface,
-            cornerRadius: 20,
-            borderColor: c.line,
+            background: c.card,
+            cornerRadius: radii.tile,
+            borderColor: c.outlineVariant,
           }}
         >
           <Preview
@@ -159,65 +174,115 @@ export function QrCodeShell({
             }).sort((a, b) => Number(b.enabled) - Number(a.enabled))}
           />
           {available?.length === 0 && (
-            <Label
-              muted
-              font="meta"
-              layout={{ paddingHorizontal: 12, paddingBottom: 8 }}
+            <View
+              layout={{
+                flexDirection: "row",
+                alignItems: "flex-start",
+                gap: spacing.sm,
+                marginHorizontal: spacing.md,
+                marginBottom: spacing.md,
+                paddingHorizontal: spacing.md,
+                paddingVertical: spacing.sm + 2,
+              }}
+              style={{
+                background: c.surfaceContainerLow,
+                cornerRadius: shape.medium,
+              }}
             >
-              {messages.sheets.entry.noBankApps}
-            </Label>
+              <View layout={{ marginTop: 1 }}>
+                <Glyph name="Info" size={15} color={c.onSurfaceVariant} />
+              </View>
+              <Label color={c.onSurfaceVariant} font="bodySmall" grow>
+                {messages.sheets.entry.noBankApps}
+              </Label>
+            </View>
           )}
-          <View layout={{ height: HAIRLINE }} style={{ background: c.line }} />
+          <View
+            layout={{ height: HAIRLINE }}
+            style={{ background: c.outlineVariant }}
+          />
           <View
             layout={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 8,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
+              gap: spacing.sm,
+              paddingLeft: spacing.md + 2,
+              paddingRight: spacing.xs,
+              minHeight: 48,
             }}
           >
-            <Glyph name="Image" size={15} color={c.secondary} />
-            <Label font="meta" muted grow lines={1}>
+            <Glyph name="Image" size={16} color={c.onSurfaceVariant} />
+            <Label font="bodySmall" color={c.onSurfaceVariant} grow>
               {messages.sheets.entry.temporaryCopyNote}
             </Label>
             <Tap
               on={onHowItWorks}
+              feedback="pill"
               layout={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 2,
-                paddingVertical: 4,
+                justifyContent: "center",
+                gap: spacing.xxs,
+                minHeight: 48,
+                paddingHorizontal: spacing.sm,
+                flexShrink: 0,
               }}
             >
-              <Label font="meta" color={c.blue} weight="bold">
+              <Label font="labelLargeEmphasized" color={c.primary}>
                 {messages.sheets.entry.howItWorksLink}
               </Label>
-              <Glyph name="ChevronRight" size={14} color={c.blue} />
+              <Glyph name="ChevronRight" size={16} color={c.primary} />
             </Tap>
           </View>
         </View>
       ) : (
         <View
-          layout={{ padding: 14, gap: 8 }}
+          layout={{
+            padding: spacing.lg,
+            gap: spacing.md,
+            borderWidth: HAIRLINE,
+          }}
           style={{
-            background: c.surface,
-            cornerRadius: 18,
+            background: c.card,
+            cornerRadius: radii.tile,
+            borderColor: c.outlineVariant,
           }}
         >
+          {code.amountSen !== null && (
+            <View layout={{ gap: spacing.xxs }}>
+              <Label font="displaySmall" color={c.onSurface}>
+                {messages.format.amountFromSen(code.amountSen)}
+              </Label>
+              <View
+                layout={{
+                  height: HAIRLINE,
+                  marginTop: spacing.xs,
+                }}
+                style={{ background: c.outlineVariant }}
+              />
+            </View>
+          )}
           <ProviderWordmark
             provider={providerInfo}
             height={24}
-            maxWidth={172}
+            maxWidth={184}
             fallbackLabel={messages.library.unknownProvider}
           />
           {code.reference && (
-            <View layout={{ gap: 2 }}>
-              <Label muted font="meta">
-                {messages.sheets.entry.referenceLabel}
-              </Label>
-              <Label>{code.reference}</Label>
-            </View>
+            <>
+              <View
+                layout={{ height: HAIRLINE }}
+                style={{ background: c.outlineVariant }}
+              />
+              <View layout={{ gap: spacing.xxs }}>
+                <Label color={c.onSurfaceVariant} font="labelMedium">
+                  {messages.sheets.entry.referenceLabel}
+                </Label>
+                <Label font="bodyMedium" color={c.onSurface}>
+                  {code.reference}
+                </Label>
+              </View>
+            </>
           )}
         </View>
       )}
@@ -232,26 +297,66 @@ export function QrCodeShell({
             <CompatibilityBadge deviations={code.deviations} />
           )}
           {code.sensitivePaths.length > 0 && (
-            <Label>{messages.sheets.entry.sensitiveWarning}</Label>
+            <View
+              layout={{
+                flexDirection: "row",
+                alignItems: "flex-start",
+                gap: spacing.sm,
+                paddingHorizontal: spacing.md,
+                paddingVertical: spacing.md,
+              }}
+              style={{
+                background: c.errorContainer,
+                cornerRadius: shape.large,
+              }}
+            >
+              <View layout={{ marginTop: 2 }}>
+                <Glyph name="Info" size={16} color={c.onErrorContainer} />
+              </View>
+              <Label font="bodyMedium" color={c.onErrorContainer} grow>
+                {messages.sheets.entry.sensitiveWarning}
+              </Label>
+            </View>
           )}
-          <Label muted>
-            {code.verdict === "dynamic"
-              ? messages.sheets.entry.dynamicNotice
-              : messages.sheets.entry.fixedNotice}
-          </Label>
-          <Button
-            variant="primary"
-            icon="ScanLine"
-            label={messages.sheets.entry.tryAnotherQr}
-            on={() => sheets.openSheet({ kind: "add" })}
-          />
-          {onDismiss && (
+          <View
+            layout={{
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: spacing.sm,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.md,
+              borderWidth: HAIRLINE,
+            }}
+            style={{
+              background: c.warningContainer,
+              cornerRadius: shape.large,
+              borderColor: c.warningOutline,
+            }}
+          >
+            <View layout={{ marginTop: 2 }}>
+              <Glyph name="Info" size={16} color={c.warning} />
+            </View>
+            <Label font="bodyMedium" color={c.onWarningContainer} grow>
+              {code.verdict === "dynamic"
+                ? messages.sheets.entry.dynamicNotice
+                : messages.sheets.entry.fixedNotice}
+            </Label>
+          </View>
+          <View layout={{ gap: spacing.sm, marginTop: spacing.xs }}>
             <Button
-              variant="secondary"
-              label={messages.sheets.entry.dismissScan}
-              on={onDismiss}
+              variant="primary"
+              icon="ScanLine"
+              label={messages.sheets.entry.tryAnotherQr}
+              on={() => sheets.openSheet({ kind: "add" })}
             />
-          )}
+            {onDismiss && (
+              <Button
+                variant="secondary"
+                label={messages.sheets.entry.dismissScan}
+                on={onDismiss}
+              />
+            )}
+          </View>
         </>
       )}
     </>
@@ -268,7 +373,7 @@ function CompatibilityBadge({
   const reasons = deviations.map((key) => entry.compatibilityReasons[key]);
 
   return (
-    <View layout={{ alignItems: "center", paddingHorizontal: 10 }}>
+    <View layout={{ alignItems: "center", paddingHorizontal: spacing.md }}>
       <InfoDialog
         warning
         details={reasons}
@@ -279,28 +384,22 @@ function CompatibilityBadge({
           layout={{
             flexDirection: "row",
             alignItems: "center",
-            gap: 5,
-            paddingHorizontal: 10,
-            paddingVertical: 4,
+            gap: spacing.xs + 1,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.xs + 2,
             borderWidth: 1,
           }}
           style={{
-            cornerRadius: 999,
-            borderColor: c.warnBorder,
-            background: c.warnBg,
+            cornerRadius: shape.full,
+            borderColor: c.warningOutline,
+            background: c.warningContainer,
           }}
         >
-          <Glyph name="Info" size={13} color={c.warnIcon} />
-          <Label
-            font="meta"
-            color={c.warnInk}
-            size={11}
-            lineHeight={15}
-            weight="bold"
-          >
+          <Glyph name="Info" size={14} color={c.warning} />
+          <Label font="labelSmall" color={c.onWarningContainer} weight="semibold">
             {entry.compatibilityWarning}
           </Label>
-          <Glyph name="ChevronRight" size={14} color={c.warnIcon} />
+          <Glyph name="ChevronRight" size={14} color={c.warning} />
         </View>
       </InfoDialog>
     </View>
@@ -316,8 +415,8 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
       layout={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 5,
-        paddingHorizontal: 14,
+        gap: spacing.xs + 2,
+        paddingHorizontal: spacing.md + 2,
       }}
     >
       <InfoDialog
@@ -325,14 +424,20 @@ function ReferenceRow({ reference }: { readonly reference: string }) {
         advice={entry.referenceAdvice}
         title={entry.referenceValueLabel}
       >
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-          <Label muted font="meta">
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xs,
+          }}
+        >
+          <Label color={c.onSurfaceVariant} font="labelMedium">
             {entry.referenceValueLabel}
           </Label>
-          <Glyph name="Info" size={14} color={c.secondary} />
+          <Glyph name="Info" size={14} color={c.onSurfaceVariant} />
         </View>
       </InfoDialog>
-      <Label grow font="meta" align="end">
+      <Label grow font="bodySmall" color={c.onSurface} align="end">
         {reference}
       </Label>
     </View>
@@ -346,12 +451,15 @@ function InfoRow({
   readonly label: string;
   readonly value: string;
 }) {
+  const { colors: c } = useTheme();
   return (
-    <View layout={{ gap: 2 }}>
-      <Label muted font="meta">
+    <View layout={{ gap: spacing.xxs }}>
+      <Label color={c.onSurfaceVariant} font="labelMedium">
         {label}
       </Label>
-      <Label font="item">{value}</Label>
+      <Label font="bodyLarge" color={c.onSurface}>
+        {value}
+      </Label>
     </View>
   );
 }
@@ -370,60 +478,124 @@ export function QrInfoDetails({
   const { colors: c } = useTheme();
   const providerInfo = findProviderById(code.providerId);
 
-  return (
+  const divider = (
     <View
-      layout={{ padding: 16, gap: 14 }}
-      style={{
-        background: c.surface,
-        cornerRadius: 18,
-      }}
-    >
-      <View layout={{ gap: 4 }}>
-        <Label muted font="meta">
-          {entry.providerLabel}
-        </Label>
-        <ProviderWordmark
-          provider={providerInfo}
-          height={24}
-          maxWidth={172}
-          fallbackLabel={messages.library.unknownProvider}
-        />
+      layout={{ height: HAIRLINE }}
+      style={{ background: c.outlineVariant }}
+    />
+  );
+
+  return (
+    <View layout={{ gap: spacing.md }}>
+      <View
+        layout={{
+          padding: spacing.lg,
+          gap: spacing.md,
+          borderWidth: HAIRLINE,
+        }}
+        style={{
+          background: c.card,
+          cornerRadius: radii.tile,
+          borderColor: c.outlineVariant,
+        }}
+      >
+        <View layout={{ gap: spacing.xs }}>
+          <Label color={c.onSurfaceVariant} font="labelMedium">
+            {entry.providerLabel}
+          </Label>
+          <ProviderWordmark
+            provider={providerInfo}
+            height={24}
+            maxWidth={184}
+            fallbackLabel={messages.library.unknownProvider}
+          />
+        </View>
+        {divider}
+        <InfoRow label={entry.acquirerIdLabel} value={code.acquirer} />
+        {divider}
+        <InfoRow label={entry.nameInQr} value={code.qrName} />
+        {linkedName && (
+          <Label color={c.onSurfaceVariant} font="bodySmall">
+            {entry.linkedPrefix + linkedName}
+          </Label>
+        )}
+        {code.cityHint && (
+          <>
+            {divider}
+            <InfoRow label={entry.cityLabel} value={code.cityHint} />
+          </>
+        )}
+        {code.category && (
+          <>
+            {divider}
+            <InfoRow
+              label={entry.categoryLabel}
+              value={
+                code.category === "0000"
+                  ? entry.personalCategory
+                  : entry.merchantCategory(code.category)
+              }
+            />
+          </>
+        )}
+        {code.reference && (
+          <>
+            {divider}
+            <View layout={{ gap: spacing.xs }}>
+              <InfoRow
+                label={entry.referenceValueLabel}
+                value={code.reference}
+              />
+              <Label color={c.onSurfaceVariant} font="bodySmall">
+                {entry.referenceLabel}
+              </Label>
+            </View>
+          </>
+        )}
       </View>
-      <InfoRow label={entry.acquirerIdLabel} value={code.acquirer} />
-      <InfoRow label={entry.nameInQr} value={code.qrName} />
-      {linkedName && (
-        <Label muted font="meta">
-          {entry.linkedPrefix + linkedName}
-        </Label>
-      )}
-      {code.cityHint && (
-        <InfoRow label={entry.cityLabel} value={code.cityHint} />
-      )}
-      {code.category && (
-        <InfoRow
-          label={entry.categoryLabel}
-          value={
-            code.category === "0000"
-              ? entry.personalCategory
-              : entry.merchantCategory(code.category)
-          }
-        />
-      )}
-      {code.reference && (
-        <View layout={{ gap: 4 }}>
-          <InfoRow label={entry.referenceValueLabel} value={code.reference} />
-          <Label muted font="meta">
-            {entry.referenceLabel}
+      {duplicate && (
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: spacing.sm,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.md,
+          }}
+          style={{
+            background: c.secondaryContainer,
+            cornerRadius: shape.large,
+          }}
+        >
+          <View layout={{ marginTop: 1 }}>
+            <Glyph name="Info" size={16} color={c.onSecondaryContainer} />
+          </View>
+          <Label color={c.onSecondaryContainer} font="bodySmall" grow>
+            {entry.duplicateNote}
           </Label>
         </View>
       )}
-      {duplicate && (
-        <Label muted font="meta">
-          {entry.duplicateNote}
-        </Label>
-      )}
       {code.sensitivePaths.length > 0 && (
-        <Label font="meta">{entry.sensitiveWarning}</Label>
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: spacing.sm,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.md,
+          }}
+          style={{
+            background: c.errorContainer,
+            cornerRadius: shape.large,
+          }}
+        >
+          <View layout={{ marginTop: 1 }}>
+            <Glyph name="Info" size={16} color={c.onErrorContainer} />
+          </View>
+          <Label font="bodySmall" color={c.onErrorContainer} grow>
+            {entry.sensitiveWarning}
+          </Label>
+        </View>
       )}
     </View>
   );

@@ -31,7 +31,7 @@ android {
   }
   buildTypes {
     getByName("debug") {
-      if (fixture) applicationIdSuffix = ".maestro"
+      if (fixture) versionNameSuffix = "-maestro"
       signingConfig = signingConfigs.getByName("debug")
     }
     getByName("release") {

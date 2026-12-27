@@ -7,7 +7,14 @@ import {
 import { useApp } from "../../app/AppProvider";
 import type { ThemePreference } from "../../domain/model";
 import { useLanguage, useMessages } from "../../theme/Localization";
-import { Label, ListGroup, ListRow, useColors } from "../primitives/kit";
+import { shape, spacing } from "../../theme/tokens";
+import {
+  Glyph,
+  Label,
+  ListGroup,
+  ListRow,
+  useColors,
+} from "../primitives/kit";
 import type { IconName } from "../primitives/kit";
 
 const THEME_OPTIONS: ReadonlyArray<{
@@ -33,58 +40,99 @@ export function SettingsScreen() {
         paddingLeft: safe.left,
         paddingRight: safe.right,
       }}
-      style={{ background: c.paper }}
+      style={{ background: c.surface }}
     >
       <ScrollView contentInsetAdjustmentBehavior="never" layout={{ flex: 1 }}>
         <ScrollViewContent
           layout={{
-            paddingHorizontal: 20,
-            paddingTop: 16,
-            gap: 10,
-            paddingBottom: 24 + safe.bottom,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.lg,
+            gap: spacing.xl,
+            paddingBottom: spacing.xxl + safe.bottom,
           }}
         >
-          <Label font="heading">{messages.settings.appearance}</Label>
-          <ListGroup>
-            {THEME_OPTIONS.map((option) => (
+          <View layout={{ gap: spacing.sm }}>
+            <Label
+              font="titleSmall"
+              color={c.primary}
+              layout={{ paddingHorizontal: spacing.xs }}
+            >
+              {messages.settings.appearance}
+            </Label>
+            <ListGroup>
+              {THEME_OPTIONS.map((option) => (
+                <ListRow
+                  key={option.value}
+                  label={messages.settings.themes[option.value]}
+                  icon={option.icon}
+                  selected={state.theme === option.value}
+                  on={() => {
+                    void engine.setTheme(option.value);
+                  }}
+                />
+              ))}
+            </ListGroup>
+          </View>
+          <View layout={{ gap: spacing.sm }}>
+            <Label
+              font="titleSmall"
+              color={c.primary}
+              layout={{ paddingHorizontal: spacing.xs }}
+            >
+              {messages.settings.language}
+            </Label>
+            <ListGroup>
               <ListRow
-                key={option.value}
-                label={messages.settings.themes[option.value]}
-                icon={option.icon}
-                selected={state.theme === option.value}
+                label="English"
+                selected={!isMalay}
+                on={() => setMalay?.(false)}
+              />
+              <ListRow
+                label="Bahasa Melayu"
+                selected={isMalay}
+                on={() => setMalay?.(true)}
+              />
+            </ListGroup>
+          </View>
+          <View layout={{ gap: spacing.sm }}>
+            <Label
+              font="titleSmall"
+              color={c.primary}
+              layout={{ paddingHorizontal: spacing.xs }}
+            >
+              {messages.settings.temporary}
+            </Label>
+            <View
+              layout={{
+                flexDirection: "row",
+                alignItems: "flex-start",
+                gap: spacing.sm + 2,
+                paddingHorizontal: spacing.md + 2,
+                paddingVertical: spacing.md,
+              }}
+              style={{
+                background: c.surfaceContainerLow,
+                cornerRadius: shape.large,
+              }}
+            >
+              <View layout={{ marginTop: 2 }}>
+                <Glyph name="Info" size={16} color={c.onSurfaceVariant} />
+              </View>
+              <Label font="bodyMedium" color={c.onSurfaceVariant} grow>
+                {messages.settings.copyHint}
+              </Label>
+            </View>
+            <ListGroup>
+              <ListRow
+                variant="destructive"
+                icon="Trash2"
+                label={messages.settings.removeCopy}
                 on={() => {
-                  void engine.setTheme(option.value);
+                  void engine.removeTempHandoffCopy();
                 }}
               />
-            ))}
-          </ListGroup>
-          <Label font="heading" layout={{ marginTop: 16 }}>
-            {messages.settings.language}
-          </Label>
-          <ListGroup>
-            <ListRow
-              label="English"
-              selected={!isMalay}
-              on={() => setMalay?.(false)}
-            />
-            <ListRow
-              label="Bahasa Melayu"
-              selected={isMalay}
-              on={() => setMalay?.(true)}
-            />
-          </ListGroup>
-          <Label font="heading" layout={{ marginTop: 16 }}>
-            {messages.settings.temporary}
-          </Label>
-          <Label muted>{messages.settings.copyHint}</Label>
-          <ListRow
-            variant="destructive"
-            icon="Trash2"
-            label={messages.settings.removeCopy}
-            on={() => {
-              void engine.removeTempHandoffCopy();
-            }}
-          />
+            </ListGroup>
+          </View>
         </ScrollViewContent>
       </ScrollView>
     </View>

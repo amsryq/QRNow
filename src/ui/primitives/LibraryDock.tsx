@@ -6,38 +6,41 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimationCurve, View, processColor } from "nitro-ui-renderer";
+import { View, processColor } from "nitro-ui-renderer";
 import type { EdgeInsets, ViewRef } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { useBackPress } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
+import {
+  exitMs,
+  spring,
+  springs,
+  stagger,
+  timed,
+  tween,
+} from "../../theme/motion";
 import { useTheme } from "../../theme/ThemeProvider";
+import { shape, spacing } from "../../theme/tokens";
 import { Glyph, Label, Tap, fillLayout } from "./kit";
 import { ReducedMotion } from "./MotionPreference";
 
 const DOCK_WIDTH = 288;
 const FAB_SIZE = 56;
-const DOCK_GAP = 8;
+const DOCK_GAP = spacing.sm;
 const PILL_PADDING = 6;
 const TAB_WIDTH = (DOCK_WIDTH - FAB_SIZE - DOCK_GAP - PILL_PADDING * 2) / 2;
 const TAB_ICON_SIZE = 18;
 const TAB_ICON_GAP = 6;
 const INACTIVE_SHIFT_X = -(TAB_ICON_SIZE + TAB_ICON_GAP) / 2;
 
-// M3 Expressive FAB menu timing & spring tokens (matching md3.io/components/fab-menu/).
-const FAB_CLOSED_RADIUS = 16;
-const FAB_OPEN_RADIUS = 28;
+// M3 Expressive FAB menu geometry (matching md3.io/components/fab-menu/).
+const FAB_CLOSED_RADIUS = shape.large;
+const FAB_OPEN_RADIUS = shape.extraLarge;
 const ITEM_HEIGHT = 56;
-const ITEM_RADIUS = 28;
-const ITEM_GAP = 4;
-const MENU_OFFSET = 8;
-const EXPRESSIVE_DURATION = 0.425;
-const EXPRESSIVE_DAMPING = 0.58;
-const OPACITY_DURATION = 0.175;
-const OPEN_STAGGER = 0.05;
-const CLOSE_STAGGER = 0.04;
-const CLOSE_DURATION = 0.2;
-const EXIT_MS = 250;
+const ITEM_RADIUS = shape.extraLarge;
+const ITEM_GAP = spacing.xs;
+const MENU_OFFSET = spacing.sm;
+const MENU_EXIT_MS = exitMs(timed.exitFast) + Math.round(stagger.close * 1000);
 
 type FrameRect = ReturnType<ViewRef["getFrame"]>;
 
@@ -75,8 +78,6 @@ export function LibraryDock({
   );
   const openRafRef = useRef<number | undefined>(undefined);
 
-  const dockColor = dark ? "#2B2D35" : "#ECEEF4";
-  const onContainer = dark ? "#B6CDFF" : "#123F9D";
   const closeLabel = messages.t("Close menu", "Tutup menu");
   const shadow = [
     {
@@ -110,7 +111,7 @@ export function LibraryDock({
     exitTimerRef.current = setTimeout(() => {
       exitTimerRef.current = undefined;
       setMenu("closed");
-    }, EXIT_MS);
+    }, MENU_EXIT_MS);
   }, [clearScheduled, reduced]);
 
   const toggleMenu = useCallback(() => {
@@ -141,12 +142,10 @@ export function LibraryDock({
         pill.setScale(1, 1, 1);
       } else {
         pill.setScale(1.07, 0.92, 1);
-        pill
-          .animateSpring(0.38, 0.7, () => {
-            pill.setTranslation(targetX, 0, 0);
-            pill.setScale(1, 1, 1);
-          })
-          .startAnimation();
+        spring(pill, springs.fastSpatial, false, () => {
+          pill.setTranslation(targetX, 0, 0);
+          pill.setScale(1, 1, 1);
+        });
       }
     }
 
@@ -180,39 +179,35 @@ export function LibraryDock({
         }
       } else {
         if (tab.content) {
-          tab.content
-            .animateSpring(0.38, 0.72, () => {
-              tab.content?.setTranslation(contentX, 0, 0);
-            })
-            .startAnimation();
+          const content = tab.content;
+          spring(content, springs.fastSpatial, false, () => {
+            content.setTranslation(contentX, 0, 0);
+          });
         }
         if (tab.icon) {
-          tab.icon
-            .animateSpring(
-              tab.active ? 0.38 : 0.24,
-              tab.active ? 0.66 : 0.85,
-              () => {
-                if (!tab.icon) {
-                  return;
-                }
-                tab.icon.opacity = iconOpacity;
-                tab.icon.setScale(iconScale, iconScale, 1);
-                tab.icon.setTranslation(iconX, 0, 0);
-              },
-            )
-            .startAnimation();
+          const icon = tab.icon;
+          spring(
+            icon,
+            tab.active ? springs.fastSpatial : springs.defaultEffects,
+            false,
+            () => {
+              icon.opacity = iconOpacity;
+              icon.setScale(iconScale, iconScale, 1);
+              icon.setTranslation(iconX, 0, 0);
+            },
+          );
         }
       }
     }
   }, [index, reduced]);
 
-  // M3 Expressive FAB morph: rounded-square (16dp) primaryContainer <-> circular (28dp) primary close button + 45deg spring rotation.
+  // M3 Expressive FAB morph: rounded-square (16dp) primaryContainer <-> circular (28dp) primary + 45deg rotation.
   useLayoutEffect(() => {
     const fab = fabRef.current;
     const icon = fabIconRef.current;
     const targetRadius = expanded ? FAB_OPEN_RADIUS : FAB_CLOSED_RADIUS;
     const targetRotation = expanded ? 45 : 0;
-    const targetColor = processColor(expanded ? c.fill : c.selected);
+    const targetColor = processColor(expanded ? c.primary : c.primaryContainer);
     const previous = prevExpandedRef.current;
     prevExpandedRef.current = expanded;
 
@@ -229,23 +224,19 @@ export function LibraryDock({
     }
 
     if (fab) {
-      fab
-        .animateSpring(EXPRESSIVE_DURATION, EXPRESSIVE_DAMPING, () => {
-          fab.cornerRadius = targetRadius;
-          fab.setBackgroundColor(targetColor);
-        })
-        .startAnimation();
+      spring(fab, springs.defaultSpatial, false, () => {
+        fab.cornerRadius = targetRadius;
+        fab.setBackgroundColor(targetColor);
+      });
     }
     if (icon) {
-      icon
-        .animateSpring(EXPRESSIVE_DURATION, EXPRESSIVE_DAMPING, () => {
-          icon.setRotation(targetRotation);
-        })
-        .startAnimation();
+      spring(icon, springs.fastSpatial, false, () => {
+        icon.setRotation(targetRotation);
+      });
     }
-  }, [expanded, reduced, c.fill, c.selected]);
+  }, [expanded, reduced, c.primary, c.primaryContainer]);
 
-  // M3 Expressive FAB menu items: right-anchored horizontal width spring expansion (0 -> fullWidth with ~9% overshoot) + 175ms opacity + stagger.
+  // M3 Expressive FAB menu items: right-anchored horizontal spring expansion + opacity + stagger.
   useLayoutEffect(() => {
     if (menu === "closed") {
       itemFramesRef.current = {};
@@ -271,11 +262,9 @@ export function LibraryDock({
 
       if (scrim) {
         scrim.opacity = 0;
-        scrim
-          .animate(OPACITY_DURATION, AnimationCurve.EaseOut, () => {
-            scrim.opacity = 0.25;
-          })
-          .startAnimation();
+        tween(scrim, timed.scrimIn, false, () => {
+          scrim.opacity = 0.25;
+        });
       }
 
       const animateOpen = () => {
@@ -286,7 +275,7 @@ export function LibraryDock({
           delay: number;
         }> = [
           { key: "camera", node: cameraItemRef.current, delay: 0 },
-          { key: "photo", node: photoItemRef.current, delay: OPEN_STAGGER },
+          { key: "photo", node: photoItemRef.current, delay: stagger.open },
         ];
         for (const { key, node, delay } of entries) {
           if (!node) {
@@ -303,16 +292,24 @@ export function LibraryDock({
               height: frame.height,
             });
             node.opacity = 0;
-            node
-              .animateSpring(EXPRESSIVE_DURATION, EXPRESSIVE_DAMPING, () => {
+            spring(
+              node,
+              springs.fastSpatial,
+              false,
+              () => {
                 node.setFrame(frame);
-              })
-              .startAnimation(delay);
-            node
-              .animate(OPACITY_DURATION, AnimationCurve.EaseOut, () => {
+              },
+              delay,
+            );
+            tween(
+              node,
+              timed.scrimIn,
+              false,
+              () => {
                 node.opacity = 1;
-              })
-              .startAnimation(delay);
+              },
+              delay,
+            );
           } else {
             node.opacity = 1;
           }
@@ -325,11 +322,9 @@ export function LibraryDock({
 
     // Closing: top-down staggered collapse back into trailing right edge.
     if (scrim) {
-      scrim
-        .animate(CLOSE_DURATION, AnimationCurve.EaseIn, () => {
-          scrim.opacity = 0;
-        })
-        .startAnimation();
+      tween(scrim, timed.exitFast, false, () => {
+        scrim.opacity = 0;
+      });
     }
     const closingEntries: Array<{
       key: "photo" | "camera";
@@ -337,7 +332,7 @@ export function LibraryDock({
       delay: number;
     }> = [
       { key: "photo", node: photoItem, delay: 0 },
-      { key: "camera", node: cameraItem, delay: CLOSE_STAGGER },
+      { key: "camera", node: cameraItem, delay: stagger.close },
     ];
     for (const { key, node, delay } of closingEntries) {
       if (!node) {
@@ -345,22 +340,30 @@ export function LibraryDock({
       }
       const frame = itemFramesRef.current[key] ?? node.getFrame();
       if (frame.width > 0 && frame.height > 0) {
-        node
-          .animate(CLOSE_DURATION, AnimationCurve.EaseIn, () => {
+        tween(
+          node,
+          timed.exitFast,
+          false,
+          () => {
             node.setFrame({
               x: frame.x + frame.width - 1,
               y: frame.y,
               width: 1,
               height: frame.height,
             });
-          })
-          .startAnimation(delay);
+          },
+          delay,
+        );
       }
-      node
-        .animate(OPACITY_DURATION, AnimationCurve.EaseIn, () => {
+      tween(
+        node,
+        timed.exitFast,
+        false,
+        () => {
           node.opacity = 0;
-        })
-        .startAnimation(delay);
+        },
+        delay,
+      );
     }
   }, [menu, reduced]);
 
@@ -393,14 +396,14 @@ export function LibraryDock({
         ...(menu === "closed" ? { height: 76 + insets.bottom } : { top: 0 }),
         justifyContent: "flex-end",
         alignItems: "center",
-        paddingBottom: insets.bottom + 12,
+        paddingBottom: insets.bottom + spacing.md,
       }}
     >
       {menu !== "closed" && (
         <View
           ref={scrimRef}
           layout={fillLayout}
-          style={{ background: "#000000", opacity: reduced ? 0.25 : 0 }}
+          style={{ background: c.scrim, opacity: reduced ? 0.25 : 0 }}
         >
           <Tap label={closeLabel} on={closeMenu} layout={fillLayout} />
         </View>
@@ -417,11 +420,13 @@ export function LibraryDock({
               }}
               style={{
                 cornerRadius: ITEM_RADIUS,
-                background: c.selected,
+                background: c.primaryContainer,
                 opacity: reduced ? 1 : 0,
               }}
             >
               <Tap
+                feedback="pill"
+                stateLayerColor={c.onPrimaryContainer}
                 testID="dock-photo"
                 label={messages.sheets.add.choosePhoto}
                 on={() => {
@@ -437,12 +442,17 @@ export function LibraryDock({
                   alignItems: "center",
                   justifyContent: "center",
                   height: ITEM_HEIGHT,
-                  paddingHorizontal: 24,
-                  gap: 8,
+                  paddingHorizontal: spacing.xxl,
+                  gap: spacing.sm,
                 }}
+                style={{ cornerRadius: ITEM_RADIUS }}
               >
-                <Glyph name="Image" size={22} color={onContainer} />
-                <Label font="item" color={onContainer} weight="medium" lines={1}>
+                <Glyph name="Image" size={22} color={c.onPrimaryContainer} />
+                <Label
+                  font="titleMedium"
+                  color={c.onPrimaryContainer}
+                  lines={1}
+                >
                   {messages.sheets.add.choosePhoto}
                 </Label>
               </Tap>
@@ -456,11 +466,13 @@ export function LibraryDock({
               }}
               style={{
                 cornerRadius: ITEM_RADIUS,
-                background: c.selected,
+                background: c.primaryContainer,
                 opacity: reduced ? 1 : 0,
               }}
             >
               <Tap
+                feedback="pill"
+                stateLayerColor={c.onPrimaryContainer}
                 testID="dock-camera"
                 label={messages.sheets.add.scanCamera}
                 on={() => {
@@ -472,12 +484,17 @@ export function LibraryDock({
                   alignItems: "center",
                   justifyContent: "center",
                   height: ITEM_HEIGHT,
-                  paddingHorizontal: 24,
-                  gap: 8,
+                  paddingHorizontal: spacing.xxl,
+                  gap: spacing.sm,
                 }}
+                style={{ cornerRadius: ITEM_RADIUS }}
               >
-                <Glyph name="Camera" size={22} color={onContainer} />
-                <Label font="item" color={onContainer} weight="medium" lines={1}>
+                <Glyph name="Camera" size={22} color={c.onPrimaryContainer} />
+                <Label
+                  font="titleMedium"
+                  color={c.onPrimaryContainer}
+                  lines={1}
+                >
                   {messages.sheets.add.scanCamera}
                 </Label>
               </Tap>
@@ -499,8 +516,8 @@ export function LibraryDock({
               position: "relative",
             }}
             style={{
-              cornerRadius: 28,
-              background: dockColor,
+              cornerRadius: shape.extraLarge,
+              background: c.surfaceContainerHigh,
               boxShadow: shadow,
             }}
           >
@@ -516,15 +533,17 @@ export function LibraryDock({
               }}
               style={{
                 cornerRadius: 22,
-                background: c.selected,
+                background: c.primaryContainer,
               }}
             />
             {tabs.map((tab) => {
               const active = index === tab.index;
-              const tint = active ? onContainer : c.secondary;
+              const tint = active ? c.onPrimaryContainer : c.onSurfaceVariant;
               return (
                 <Tap
                   key={tab.testID}
+                  feedback="pill"
+                  stateLayerColor={tint}
                   testID={tab.testID}
                   on={() => {
                     if (menu !== "closed") {
@@ -537,8 +556,9 @@ export function LibraryDock({
                     alignItems: "center",
                     justifyContent: "center",
                     height: 44,
-                    paddingHorizontal: 4,
+                    paddingHorizontal: spacing.xs,
                   }}
+                  style={{ cornerRadius: 22 }}
                 >
                   <View
                     ref={tab.contentRef}
@@ -555,10 +575,14 @@ export function LibraryDock({
                       <Glyph
                         name={tab.icon}
                         size={TAB_ICON_SIZE}
-                        color={onContainer}
+                        color={c.onPrimaryContainer}
                       />
                     </View>
-                    <Label font="copy" weight="semibold" lines={1} color={tint}>
+                    <Label
+                      font="labelLargeEmphasized"
+                      lines={1}
+                      color={tint}
+                    >
                       {tab.label}
                     </Label>
                   </View>
@@ -573,6 +597,8 @@ export function LibraryDock({
             }}
           >
             <Tap
+              feedback="pill"
+              stateLayerColor={expanded ? c.onPrimary : c.onPrimaryContainer}
               testID="add-qr"
               label={expanded ? closeLabel : messages.library.addQr}
               on={toggleMenu}
@@ -582,12 +608,15 @@ export function LibraryDock({
                 alignItems: "center",
                 justifyContent: "center",
               }}
+              style={{
+                cornerRadius: expanded ? FAB_OPEN_RADIUS : FAB_CLOSED_RADIUS,
+              }}
             >
               <View ref={fabIconRef}>
                 <Glyph
                   name="Plus"
                   size={24}
-                  color={expanded ? c.onFill : onContainer}
+                  color={expanded ? c.onPrimary : c.onPrimaryContainer}
                 />
               </View>
             </Tap>

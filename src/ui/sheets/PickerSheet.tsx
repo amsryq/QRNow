@@ -99,7 +99,7 @@ export function PickerSheet({
       detent="auto"
       portal={portal}
       cornerRadius={radii.sheet}
-      backgroundColor={c.paper}
+      backgroundColor={c.surface}
       onDidDismiss={onDidDismiss}
       header={
         <View>

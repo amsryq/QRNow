@@ -1,221 +1,158 @@
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import {
-  AnimationCurve,
-  Application,
-  View,
-  useSafeAreaInsets,
-} from "nitro-ui-renderer";
-import type { ViewRef } from "nitro-ui-renderer";
-import { useBackPress, useWindowSize } from "../../host/native";
-import { libraryStore } from "../../host/store";
-import { Button, Glyph, Label, Tap, fillLayout, row, useColors } from "./kit";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { View } from "nitro-ui-renderer";
+import type { Animator, ViewRef } from "nitro-ui-renderer";
+import { spring, springs } from "../../theme/motion";
+import { shape, spacing } from "../../theme/tokens";
+import { AnchoredMenu } from "./AnchoredMenu";
+import type { AnchoredMenuItem, MenuAnchor } from "./AnchoredMenu";
+import { Button, Glyph, Tap, useColors } from "./kit";
 import type { IconName } from "./kit";
 import { ReducedMotion } from "./MotionPreference";
-import { Overlay } from "./Overlay";
 
-type Action = { label: string; icon?: IconName; on: () => void };
-type Props = {
-  primary?: Action;
-  menuLabel: string;
-  items: ReadonlyArray<Action>;
+type PrimaryAction = {
+  readonly label: string;
+  readonly icon?: IconName;
+  readonly testID?: string;
+  readonly on: () => void;
 };
-type Anchor = { x: number; y: number; width: number; height: number };
 
-function Menu({
-  anchor,
-  items,
-  close,
-}: Pick<Props, "items"> & {
-  anchor: Anchor;
-  close: () => void;
-}) {
+type Props = {
+  readonly primary?: PrimaryAction;
+  readonly menuLabel: string;
+  readonly menuTestID?: string;
+  readonly items: ReadonlyArray<AnchoredMenuItem>;
+};
+
+export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
   const colors = useColors();
   const reduced = useContext(ReducedMotion);
-  const window = useWindowSize();
-  const safe = useSafeAreaInsets();
-  const width = Math.min(224, window.width - safe.left - safe.right - 24);
-  const left = Math.max(
-    safe.left + 12,
-    Math.min(
-      anchor.x + anchor.width - width,
-      window.width - safe.right - width - 12,
-    ),
-  );
-  const below = anchor.y + anchor.height + 4;
-  const above =
-    below + items.length * 52 + 16 > window.height - safe.bottom &&
-    anchor.y > window.height / 2;
-  const root = useRef<ViewRef>(null);
-  const card = useRef<ViewRef>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const direction = above ? 1 : -1;
+  const [anchor, setAnchor] = useState<MenuAnchor>();
+  const [expanded, setExpanded] = useState(false);
+  const triggerRef = useRef<ViewRef>(null);
+  const chevronRef = useRef<ViewRef>(null);
+  const mountedRef = useRef(false);
+  const segmented = Boolean(primary);
 
   useLayoutEffect(() => {
-    const view = root.current;
-    if (!view) {
-      return;
-    }
-    libraryStore.focusPopup(view, true);
-    return () => libraryStore.focusPopup(view, false);
-  }, []);
-  useLayoutEffect(() => {
-    const view = card.current;
-    if (!view || reduced) {
-      return;
-    }
-    view.opacity = 0;
-    view.setScale(0.96, 0.72, 1);
-    view.setTranslation(4, direction * 10, 0);
-    const enter = view.animateSpring(0.32, 0.88, () => {
-      view.opacity = 1;
-      view.setScale(1, 1, 1);
-      view.setTranslation(0, 0, 0);
-    });
-    enter.startAnimation();
-    return () => enter.stopAnimation(true);
-  }, [direction, reduced]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+    const view = triggerRef.current;
+    const chevron = chevronRef.current;
+    const isInitial = !mountedRef.current;
+    mountedRef.current = true;
+    const animators: Array<Animator> = [];
 
-  function leave(action?: () => void) {
-    if (timer.current !== undefined) {
-      return;
+    if (view && segmented) {
+      const radius = expanded ? 24 : shape.extraSmall;
+      if (isInitial || reduced || view.cornerRadius === radius) {
+        view.cornerRadius = radius;
+      } else {
+        const morph = spring(view, springs.fastSpatial, false, () => {
+          view.cornerRadius = radius;
+        });
+        if (morph) {
+          animators.push(morph);
+        }
+      }
     }
-    const finish = () => {
-      close();
-      action?.();
+
+    if (chevron && segmented) {
+      const targetRotation = expanded ? 180 : 0;
+      const targetOffsetX = expanded ? 0 : -1;
+      if (isInitial || reduced) {
+        chevron.setRotation(targetRotation);
+        chevron.setTranslation(targetOffsetX, 0, 0);
+      } else {
+        const spin = spring(chevron, springs.fastSpatial, false, () => {
+          chevron.setRotation(targetRotation);
+          chevron.setTranslation(targetOffsetX, 0, 0);
+        });
+        if (spin) {
+          animators.push(spin);
+        }
+      }
+    }
+
+    return () => {
+      for (const animator of animators) {
+        animator.stopAnimation(true);
+      }
     };
-    const view = card.current;
-    if (reduced || !view) {
-      return finish();
-    }
-    view
-      .animate(0.14, AnimationCurve.EaseIn, () => {
-        view.opacity = 0;
-        view.setScale(0.98, 0.78, 1);
-        view.setTranslation(2, direction * 8, 0);
-      })
-      .startAnimation();
-    timer.current = setTimeout(finish, 140);
-  }
-  useBackPress(() => {
-    leave();
-    return true;
-  });
-
-  return (
-    <View ref={root} layout={fillLayout}>
-      <Tap layout={fillLayout} on={() => leave()} />
-      <View
-        ref={card}
-        layout={{
-          position: "absolute",
-          left,
-          width,
-          padding: 4,
-          gap: 2,
-          ...(above
-            ? { bottom: window.height - anchor.y + 4 }
-            : { top: below }),
-        }}
-        style={{
-          background: colors.mist,
-          cornerRadius: 20,
-          boxShadow: Application.supportsShadows
-            ? [
-                { offsetX: 0, offsetY: 3, blurRadius: 8, color: "#00000030" },
-                { offsetX: 0, offsetY: 1, blurRadius: 2, color: "#00000024" },
-              ]
-            : undefined,
-        }}
-      >
-        {items.map(({ label, icon, on }) => (
-          <Tap
-            key={label}
-            label={label}
-            feedback="row"
-            on={() => leave(on)}
-            layout={{
-              ...row,
-              minHeight: 48,
-              paddingHorizontal: 16,
-              paddingVertical: 10,
-            }}
-            style={{ cornerRadius: 16, background: colors.surface }}
-          >
-            <Label font="item" grow>
-              {label}
-            </Label>
-            {icon && <Glyph name={icon} size={20} color={colors.ink} />}
-          </Tap>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-export function SplitButton({ primary, menuLabel, items }: Props) {
-  const colors = useColors();
-  const reduced = useContext(ReducedMotion);
-  const [anchor, setAnchor] = useState<Anchor>();
-  const trigger = useRef<ViewRef>(null);
-  const expanded = !!anchor;
-  const segmented = !!primary;
-  useLayoutEffect(() => {
-    const view = trigger.current;
-    if (!view || !segmented) {
-      return;
-    }
-    const radius = expanded ? 24 : 10;
-    if (reduced || view.cornerRadius === radius) {
-      view.cornerRadius = radius;
-      return;
-    }
-    const morph = view.animateSpring(0.26, 0.82, () => {
-      view.cornerRadius = radius;
-    });
-    morph.startAnimation();
-    return () => morph.stopAnimation(true);
   }, [expanded, segmented, reduced]);
+
+  function openMenu() {
+    if (anchor) {
+      return;
+    }
+    const frame = triggerRef.current?.getFrameInWindow();
+    if (!frame) {
+      return;
+    }
+    setAnchor(frame);
+    setExpanded(true);
+  }
+
   return (
-    <View layout={{ flexDirection: "row", gap: 3 }}>
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xxs,
+      }}
+    >
       {primary && <Button {...primary} variant="primary" segment="start" />}
       <View
-        ref={trigger}
-        layout={{ width: primary ? 40 : 48, height: 48, overflow: "hidden" }}
-        style={{ cornerRadius: primary ? 10 : 24 }}
+        ref={triggerRef}
+        layout={{ width: 48, height: 48, overflow: "hidden" }}
+        style={{ cornerRadius: segmented ? shape.extraSmall : 24 }}
       >
         <Tap
           label={menuLabel}
+          testID={menuTestID}
           feedback="pill"
-          on={() => setAnchor(trigger.current?.getFrameInWindow())}
+          stateLayerColor={
+            segmented
+              ? colors.onPrimary
+              : expanded
+                ? colors.onPrimaryContainer
+                : colors.onSurface
+          }
+          on={openMenu}
           layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}
           style={{
-            background: expanded ? colors.selected : colors.surface,
+            background: segmented
+              ? colors.primary
+              : expanded
+                ? colors.primaryContainer
+                : colors.surfaceContainerHigh,
             cornerRadius: 24,
-            maskedCorners: primary ? ["topRight", "bottomRight"] : undefined,
+            maskedCorners: segmented ? ["topRight", "bottomRight"] : undefined,
           }}
         >
-          <Glyph
-            name="EllipsisVertical"
-            size={24}
-            color={expanded ? colors.blue : colors.ink}
-          />
+          {segmented ? (
+            <View ref={chevronRef}>
+              <Glyph name="ChevronDown" size={20} color={colors.onPrimary} />
+            </View>
+          ) : (
+            <Glyph
+              name="EllipsisVertical"
+              size={20}
+              color={
+                expanded ? colors.onPrimaryContainer : colors.onSurfaceVariant
+              }
+            />
+          )}
         </Tap>
       </View>
       {anchor && (
-        <Overlay>
-          <Menu
-            anchor={anchor}
-            items={items}
-            close={() => setAnchor(undefined)}
-          />
-        </Overlay>
+        <AnchoredMenu
+          anchor={anchor}
+          items={items}
+          align="end"
+          onClosing={() => setExpanded(false)}
+          onClose={() => {
+            setExpanded(false);
+            setAnchor(undefined);
+          }}
+        />
       )}
     </View>
   );

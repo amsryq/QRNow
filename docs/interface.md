@@ -18,6 +18,10 @@ Distinguish the recipient's provider badge from the payer app icon. Show a label
 
 ## Appearance and language
 
+Use [MenuListRow](../src/ui/primitives/MenuListRow.tsx) for rows with secondary actions. A tap opens the item. A long press centers the menu horizontally on the touch and keeps it inside the safe area. Keep equivalent actions available from the detail view. The [shared menu](../src/ui/primitives/AnchoredMenu.tsx) also handles split button actions, Back and outside taps.
+
+Group related header shortcuts with `IconButtonGroup`. Give each icon a localized label and a separate target of at least 48 dp. Use the [motion tokens](../src/theme/motion.ts) for native springs and timed exits. With reduced motion enabled, apply the final state immediately.
+
 Build controls with NitroUI. The [split button](../src/ui/primitives/SplitButton.tsx) places the menu in the overlay host and uses native spring interpolation. The [progress ring](../src/ui/primitives/ProgressRing.tsx) uses Android Material's retreat animation and switches to a static arc for reduced motion. Keep the language preference key `malay` in the existing appearance preferences so upgrades preserve the selection.
 
 Android fragment transitions require animation resources. Edit [stack motion](../src/theme/navigationMotion.ts) and run `bun scripts/sync-navigation.mjs` to regenerate them. Predictive back uses the stack transition callback.

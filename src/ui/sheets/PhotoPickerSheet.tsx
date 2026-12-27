@@ -11,8 +11,17 @@ import type { CaptureResult, PhotoAsset, PhotoPage } from "../../domain/ports";
 import { useUriBitmap } from "../../host/assets";
 import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
-import { radii } from "../../theme/tokens";
-import { Button, Label, Spinner, Tap, fillLayout, useColors } from "../primitives/kit";
+import { radii, shape, spacing } from "../../theme/tokens";
+import {
+  Avatar,
+  Button,
+  Glyph,
+  Label,
+  Spinner,
+  Tap,
+  fillLayout,
+  useColors,
+} from "../primitives/kit";
 import { PickerSheet, usePickerSheet } from "./PickerSheet";
 
 const CANCELLED: CaptureResult = { kind: "cancelled" };
@@ -35,6 +44,7 @@ function PhotoTile({
   return (
     <Tap
       testID="photo-tile"
+      feedback="tile"
       label={label}
       disabled={disabled}
       on={() => onSelect(asset)}
@@ -44,8 +54,8 @@ function PhotoTile({
         overflow: "hidden",
       }}
       style={{
-        cornerRadius: radii.icon,
-        background: c.mist,
+        cornerRadius: radii.tile,
+        background: c.surfaceContainerHigh,
       }}
     >
       {bitmap && (
@@ -96,7 +106,10 @@ export function PhotoPickerSheet({
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const sheetWidth = Math.min(width, 640);
-  const tileSize = Math.max(72, Math.floor((sheetWidth - 56) / 3));
+  const tileSize = Math.max(
+    72,
+    Math.floor((sheetWidth - spacing.lg * 2 - spacing.sm * 2) / 3),
+  );
   const listHeight = Math.max(240, Math.min(Math.round(height * 0.56), 460));
 
   useEffect(
@@ -260,22 +273,37 @@ export function PhotoPickerSheet({
           <ScrollViewContent
             ref={contentSizeRef}
             layout={{
-              paddingHorizontal: 20,
-              paddingBottom: 20,
-              gap: 8,
+              paddingHorizontal: spacing.lg,
+              paddingBottom: spacing.xl,
+              gap: spacing.sm,
               flexGrow: 1,
             }}
           >
             {partialAccess && photos.length > 0 && (
-              <Label font="meta" muted>
-                {messages.sheets.pickers.photoPartial}
-              </Label>
+              <View
+                layout={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: spacing.sm,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.sm + 2,
+                }}
+                style={{
+                  background: c.secondaryContainer,
+                  cornerRadius: shape.medium,
+                }}
+              >
+                <Glyph name="Info" size={16} color={c.onSecondaryContainer} />
+                <Label font="bodySmall" color={c.onSecondaryContainer} grow>
+                  {messages.sheets.pickers.photoPartial}
+                </Label>
+              </View>
             )}
             {rows.length > 0 ? (
               rows.map((group, rowIndex) => (
                 <View
                   key={group[0].uri}
-                  layout={{ flexDirection: "row", gap: 8 }}
+                  layout={{ flexDirection: "row", gap: spacing.sm }}
                 >
                   {group.map((asset, colIndex) => (
                     <PhotoTile
@@ -299,15 +327,26 @@ export function PhotoPickerSheet({
                   flex: 1,
                   alignItems: "center",
                   justifyContent: "center",
-                  paddingVertical: 32,
-                  gap: 12,
+                  paddingVertical: spacing.xxxl,
+                  paddingHorizontal: spacing.lg,
+                  gap: spacing.md,
                 }}
               >
                 {loading ? (
-                  <Spinner color={c.blue} />
+                  <Spinner color={c.primary} />
                 ) : error ? (
                   <>
-                    <Label muted>{messages.sheets.pickers.photoFailed}</Label>
+                    <Avatar
+                      icon="Info"
+                      size={56}
+                      radius={shape.largeIncreased}
+                      iconSize={26}
+                      background={c.errorContainer}
+                      color={c.onErrorContainer}
+                    />
+                    <Label font="bodyMedium" color={c.onSurfaceVariant} align="center">
+                      {messages.sheets.pickers.photoFailed}
+                    </Label>
                     <Button
                       variant="secondary"
                       label={messages.sheets.pickers.retry}
@@ -315,12 +354,24 @@ export function PhotoPickerSheet({
                     />
                   </>
                 ) : (
-                  <Label muted>{messages.sheets.pickers.photoEmpty}</Label>
+                  <>
+                    <Avatar
+                      icon="Image"
+                      size={56}
+                      radius={shape.largeIncreased}
+                      iconSize={26}
+                      background={c.surfaceContainerHigh}
+                      color={c.onSurfaceVariant}
+                    />
+                    <Label font="bodyMedium" color={c.onSurfaceVariant} align="center">
+                      {messages.sheets.pickers.photoEmpty}
+                    </Label>
+                  </>
                 )}
               </View>
             )}
             {loadingMore && (
-              <Spinner color={c.blue} layout={{ paddingVertical: 12 }} />
+              <Spinner color={c.primary} layout={{ paddingVertical: spacing.md }} />
             )}
           </ScrollViewContent>
         </ScrollView>
@@ -330,12 +381,27 @@ export function PhotoPickerSheet({
               ...fillLayout,
               alignItems: "center",
               justifyContent: "center",
-              gap: 10,
             }}
-            style={{ background: c.paper, opacity: 0.9 }}
+            style={{ background: c.surface, opacity: 0.92 }}
           >
-            <Spinner color={c.blue} />
-            <Label muted>{messages.sheets.pickers.photoDecoding}</Label>
+            <View
+              layout={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: spacing.md,
+                paddingHorizontal: spacing.xl,
+                paddingVertical: spacing.md,
+              }}
+              style={{
+                background: c.card,
+                cornerRadius: shape.largeIncreased,
+              }}
+            >
+              <Spinner color={c.primary} />
+              <Label font="titleSmall" color={c.onSurface}>
+                {messages.sheets.pickers.photoDecoding}
+              </Label>
+            </View>
           </View>
         )}
       </View>

@@ -5,8 +5,10 @@ import { crc16 } from "../../src/domain/duitnow";
 import type { LibraryItem } from "../../src/domain/model";
 import type { AppAdapters } from "../../src/domain/ports";
 import { dispatchBackPress } from "../../src/host/native";
+import { springs } from "../../src/theme/motion";
 import { parseInstitutionsResponse } from "../../src/platform/directoryResponse";
 import { AlertDialog } from "../../src/ui/primitives/AlertDialog";
+import { AnchoredMenu } from "../../src/ui/primitives/AnchoredMenu";
 import { BottomSheet } from "../../src/ui/primitives/BottomSheet";
 import { Dialog } from "../../src/ui/primitives/Dialog";
 import { IconStrip } from "../../src/ui/primitives/IconStrip";
@@ -535,7 +537,13 @@ test("a native row menu targets its QR by key and asks before deleting", async (
   });
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
-    await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"));
+    await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"), {
+      x: 78,
+      y: 24,
+    });
+    const menu = screen.root.findByType(AnchoredMenu);
+    expect(propsOf(menu, AnchoredMenu).anchor.touchX).toBe(78);
+    expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
     await press(findListRow(screen.root, "Delete from library"));
     expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
     expect(screen.root.findAllByType(Dialog)).toHaveLength(1);
@@ -588,21 +596,17 @@ test("recent scans opens partially and expands only one pending scan at a time",
       .findAllByType(BottomSheet)
       .find((node) => propsOf(node, BottomSheet).title === "Recent scans");
     expect(sheet?.props.initialFraction).toBe(0.6);
-    const toggles = () =>
-      recent
-        .findAllByType(IconButton)
-        .filter((node) => propsOf(node, IconButton).icon === "ChevronRight");
-    const expandedCount = () =>
-      recent
-        .findAllByType(Button)
-        .filter((node) => propsOf(node, Button).label === "Save to library")
-        .length;
-    expect(toggles()).toHaveLength(2);
-    expect(expandedCount()).toBe(1);
-    await press(toggles()[1]);
-    expect(expandedCount()).toBe(1);
-    await press(toggles()[1]);
-    expect(expandedCount()).toBe(0);
+    const splits = recent.findAllByType(SplitButton);
+    expect(splits).toHaveLength(2);
+    const saves = recent
+      .findAllByType(Button)
+      .map((node) => propsOf(node, Button))
+      .filter((button) => button.label === "Save");
+    expect(saves).toHaveLength(2);
+    await press(
+      recent.find((node) => node.props.testID === "recent-tab-review"),
+    );
+    expect(recent.findAllByType(SplitButton)).toHaveLength(2);
   } finally {
     await screen.unmount();
   }
@@ -613,7 +617,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
     const stashes = screen.root.findByType(Stashes);
-    await press(stashes.findAllByType(Tap)[0]);
+    await press(findTapByTestId(stashes, "scan-row"));
     const scanReview = screen.root.findByType(ScanReviewSheet);
     expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalled();
     const labels = allLabels(screen.root);
@@ -831,7 +835,10 @@ test("the split menu animates in and completes an interrupted exit exactly once"
     animationSpy.mockClear();
     await press(screen.root.findByType(Tap));
     expect(animationSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "spring", duration: 0.32 }),
+      expect.objectContaining({
+        kind: "spring",
+        duration: springs.defaultSpatial.duration,
+      }),
     );
     const item = findTapByText(screen.root, "Dismiss");
     await press(item);

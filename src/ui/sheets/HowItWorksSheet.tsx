@@ -1,14 +1,15 @@
 import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { useMessages } from "../../theme/Localization";
-import { Button, Glyph, Label, useTheme } from "../primitives/kit";
+import { radii, shape, spacing } from "../../theme/tokens";
+import { Button, Glyph, HAIRLINE, Label, useColors } from "../primitives/kit";
 import type { IconName } from "../primitives/kit";
 
 export function HowItWorksSheet() {
   const messages = useMessages();
   const copy = messages.sheets.howItWorks;
   const { sheets } = useApp();
-  const { dark, colors: c } = useTheme();
+  const c = useColors();
 
   const steps: ReadonlyArray<{
     icon: IconName;
@@ -22,31 +23,46 @@ export function HowItWorksSheet() {
 
   return (
     <>
-      <View layout={{ gap: 14, paddingVertical: 4 }}>
+      <View
+        layout={{
+          padding: spacing.lg,
+          gap: spacing.lg,
+          borderWidth: HAIRLINE,
+        }}
+        style={{
+          background: c.card,
+          cornerRadius: radii.tile,
+          borderColor: c.outlineVariant,
+        }}
+      >
         {steps.map((step) => (
           <View
             key={step.title}
-            layout={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}
+            layout={{
+              flexDirection: "row",
+              gap: spacing.md,
+              alignItems: "flex-start",
+            }}
           >
             <View
               layout={{
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 alignItems: "center",
                 justifyContent: "center",
               }}
               style={{
-                cornerRadius: 12,
-                background: c.surface,
+                cornerRadius: shape.medium,
+                background: c.primaryContainer,
               }}
             >
-              <Glyph name={step.icon} size={18} color={c.blue} />
+              <Glyph name={step.icon} size={20} color={c.onPrimaryContainer} />
             </View>
-            <View layout={{ flex: 1, gap: 2 }}>
-              <Label font="copy" weight="bold">
+            <View layout={{ flex: 1, minWidth: 0, gap: spacing.xxs }}>
+              <Label font="titleMediumEmphasized" color={c.onSurface}>
                 {step.title}
               </Label>
-              <Label muted font="meta">
+              <Label color={c.onSurfaceVariant} font="bodyMedium">
                 {step.body}
               </Label>
             </View>
@@ -55,25 +71,29 @@ export function HowItWorksSheet() {
       </View>
       <View
         layout={{
-          paddingHorizontal: 12,
-          paddingVertical: 10,
+          paddingHorizontal: spacing.md + 2,
+          paddingVertical: spacing.md,
           flexDirection: "row",
-          gap: 8,
+          gap: spacing.sm + 2,
           alignItems: "flex-start",
+          borderWidth: HAIRLINE,
         }}
         style={{
-          background: dark ? "#2C2312" : "#FFF6E5",
-          cornerRadius: 12,
+          background: c.warningContainer,
+          borderColor: c.warningOutline,
+          cornerRadius: shape.large,
         }}
       >
         <View layout={{ marginTop: 2 }}>
-          <Glyph name="Cloud" size={16} color={dark ? "#F2C265" : "#B07800"} />
+          <Glyph name="Cloud" size={18} color={c.warning} />
         </View>
-        <Label font="meta" color={dark ? "#F7DFAD" : "#6B4A00"} grow>
+        <Label font="bodySmall" color={c.onWarningContainer} grow>
           {copy.cloudWarning}
         </Label>
       </View>
-      <Button variant="primary" label={messages.app.gotIt} on={sheets.back} />
+      <View layout={{ marginTop: spacing.xs }}>
+        <Button variant="primary" label={messages.app.gotIt} on={sheets.back} />
+      </View>
     </>
   );
 }

@@ -7,6 +7,7 @@ import { donationQr, isListingBookmarked } from "../../domain/library";
 import type { DirectoryListing } from "../../domain/model";
 import { useUriBitmap } from "../../host/assets";
 import { useMessages } from "../../theme/Localization";
+import { radii, shape, spacing } from "../../theme/tokens";
 import {
   Button,
   Glyph,
@@ -15,6 +16,7 @@ import {
   ListRow,
   Spinner,
   row,
+  useColors,
 } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { Preview } from "./Preview";
@@ -26,6 +28,7 @@ export function ListingSheet({
   readonly listing: DirectoryListing;
 }) {
   const messages = useMessages();
+  const c = useColors();
   const { state, engine, sheets, tell } = useApp();
   const bookmarked = isListingBookmarked(state.items, listing.id);
 
@@ -111,14 +114,49 @@ export function ListingSheet({
   return (
     <>
       {!result ? (
-        <Label muted>{copy.fetching}</Label>
-      ) : typeof result === "string" ? (
-        <>
-          <Label>
-            {result === "limited"
-              ? copy.rateLimit
-              : messages.app.directoryUnavailable}
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: spacing.md,
+            paddingVertical: spacing.xl,
+            paddingHorizontal: spacing.lg,
+          }}
+          style={{
+            background: c.surfaceContainerLow,
+            cornerRadius: radii.tile,
+          }}
+        >
+          <Spinner color={c.primary} />
+          <Label font="bodyMedium" color={c.onSurfaceVariant}>
+            {copy.fetching}
           </Label>
+        </View>
+      ) : typeof result === "string" ? (
+        <View layout={{ gap: spacing.sm }}>
+          <View
+            layout={{
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: spacing.sm,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.md,
+            }}
+            style={{
+              background: c.errorContainer,
+              cornerRadius: shape.large,
+            }}
+          >
+            <View layout={{ marginTop: 2 }}>
+              <Glyph name="Info" size={16} color={c.onErrorContainer} />
+            </View>
+            <Label font="bodyMedium" color={c.onErrorContainer} grow>
+              {result === "limited"
+                ? copy.rateLimit
+                : messages.app.directoryUnavailable}
+            </Label>
+          </View>
           <Button
             variant="secondary"
             label={messages.sheets.pickers.retry}
@@ -127,7 +165,7 @@ export function ListingSheet({
               setAttempt((value) => value + 1);
             }}
           />
-        </>
+        </View>
       ) : result.code && result.code.verdict !== "eligible" ? (
         <ScanOnlyCard code={result.code} />
       ) : result.code ? (
@@ -143,7 +181,7 @@ export function ListingSheet({
           >
             <ListGroup>
               <ListRow
-                icon="SlidersHorizontal"
+                icon="Info"
                 label={copy.qrInfo}
                 chevron
                 on={() => openDetails("info")}
@@ -221,15 +259,20 @@ export function ListingPreview({
     return () => subscription.remove();
   }, [back]);
   const messages = useMessages();
+  const c = useColors();
   const code = donationQr(payload);
   if (!code || code.verdict !== "eligible") {
-    return <Label>{messages.sheets.entry.sourceOnly}</Label>;
+    return (
+      <Label font="bodyMedium" color={c.onSurfaceVariant}>
+        {messages.sheets.entry.sourceOnly}
+      </Label>
+    );
   }
   if (view === "info") {
     return (
       <>
         <QrInfoDetails code={code} />
-        <Label muted font="meta">
+        <Label color={c.onSurfaceVariant} font="bodySmall">
           {`sedekah.je · ${messages.sheets.entry.fetched} ${fetched}`}
         </Label>
       </>
@@ -253,10 +296,22 @@ export function ListingPreview({
 
 function RecipientNotice() {
   const copy = useMessages().sheets.entry;
+  const c = useColors();
   return (
-    <View layout={{ ...row, gap: 8 }}>
-      <Glyph name="Info" size={16} />
-      <Label muted grow font="meta">
+    <View
+      layout={{
+        ...row,
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm + 2,
+      }}
+      style={{
+        background: c.secondaryContainer,
+        cornerRadius: shape.medium,
+      }}
+    >
+      <Glyph name="Info" size={16} color={c.onSecondaryContainer} />
+      <Label color={c.onSecondaryContainer} grow font="bodySmall">
         {copy.confirmRecipient}
       </Label>
     </View>
@@ -270,6 +325,7 @@ function ScanOnlyCard({
 }) {
   const { engine } = useApp();
   const messages = useMessages();
+  const c = useColors();
   const copy = messages.sheets.entry;
   const [failed, setFailed] = useState(false);
   const image = useRenderedQr({
@@ -296,30 +352,32 @@ function ScanOnlyCard({
     <>
       <RecipientNotice />
       {typeof code.amountSen === "number" && (
-        <Label font="brand">
+        <Label font="displaySmall" color={c.onSurface}>
           {messages.format.amountFromSen(code.amountSen)}
         </Label>
       )}
       {failed ? (
-        <Label muted>{copy.sourceOnly}</Label>
+        <Label font="bodyMedium" color={c.onSurfaceVariant}>
+          {copy.sourceOnly}
+        </Label>
       ) : (
         <View
           layout={{ padding: provider ? 9 : 0 }}
           style={{
-            background: provider?.brandColor ?? "#FFFFFF",
-            cornerRadius: 20,
+            background: provider?.brandColor ?? c.qrCanvas,
+            cornerRadius: radii.tile,
           }}
         >
           <View
             layout={{
-              paddingHorizontal: 12,
-              paddingTop: 16,
-              paddingBottom: 8,
+              paddingHorizontal: spacing.md,
+              paddingTop: spacing.lg,
+              paddingBottom: spacing.sm,
               alignItems: "center",
             }}
             style={{
-              background: "#FFFFFF",
-              cornerRadius: provider ? 13 : 20,
+              background: c.qrCanvas,
+              cornerRadius: provider ? 13 : radii.tile,
             }}
           >
             {provider ? (
@@ -330,7 +388,7 @@ function ScanOnlyCard({
                 onLightSurface
               />
             ) : (
-              <Label font="heading" color="#14213D">
+              <Label font="titleMediumEmphasized" color="#14213D">
                 {title}
               </Label>
             )}
@@ -344,16 +402,15 @@ function ScanOnlyCard({
               <Spinner layout={{ height: 240 }} />
             )}
             {code.verdict !== "scan" && (
-              <Label font="item" color="#14213D">
+              <Label font="titleMedium" color="#14213D">
                 {code.qrName}
               </Label>
             )}
           </View>
           {provider && (
             <Label
-              font="item"
+              font="labelLargeEmphasized"
               color="#FFFFFF"
-              weight="bold"
               align="center"
               layout={{ paddingTop: 10, paddingBottom: 3 }}
             >
@@ -374,13 +431,13 @@ function ScanOnlyCard({
               });
             }}
           />
-          <Label muted font="meta">
+          <Label color={c.onSurfaceVariant} font="bodySmall">
             {copy.walletCopy}
           </Label>
         </>
       )}
       {!failed && !wallet && (
-        <Label muted>
+        <Label color={c.onSurfaceVariant} font="bodyMedium">
           {temporary ? copy.temporaryDonation : copy.scanOnly}
         </Label>
       )}

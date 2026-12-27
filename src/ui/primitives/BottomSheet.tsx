@@ -25,6 +25,7 @@ import {
 import type { ViewRef } from "nitro-ui-renderer";
 import { libraryStore } from "../../host/store";
 import { useBackPress, useWindowSize } from "../../host/native";
+import { exitMs, spring, springs, timed, tween } from "../../theme/motion";
 import { radii } from "../../theme/tokens";
 import { IconButton, Label, fillLayout, row, useColors } from "./kit";
 import { ReducedMotion } from "./MotionPreference";
@@ -38,9 +39,7 @@ export type SheetHandle = {
   readonly dismiss: () => Promise<void>;
 };
 
-const CLOSE_MS = 180;
-const OPEN_SPRING_DURATION = 0.24;
-const OPEN_SPRING_DAMPING = 0.96;
+const CLOSE_MS = Math.round(timed.exitSheet.duration * 1000);
 const REVEAL_FALLBACK_MS = 32;
 
 type SheetContainerProps = {
@@ -73,6 +72,7 @@ function SheetSurface({
   scrollOffsetRef,
   animated = true,
 }: SheetContainerProps) {
+  const c = useColors();
   const { height } = useWindowSize();
   const safe = useSafeAreaInsets();
   const inset = useKeyboardInset();
@@ -129,30 +129,36 @@ function SheetSurface({
       const backdrop = backdropRef.current;
       const distance = slideDistance();
       const remaining = Math.max(0, distance - currentTy);
-      const durationMs =
+      const exitToken =
         velocityY > 500
-          ? Math.max(120, Math.min(CLOSE_MS, (remaining / Math.max(velocityY, 900)) * 1000))
-          : CLOSE_MS;
+          ? {
+              duration:
+                Math.max(
+                  120,
+                  Math.min(
+                    CLOSE_MS,
+                    (remaining / Math.max(velocityY, 900)) * 1000,
+                  ),
+                ) / 1000,
+              curve: AnimationCurve.EaseIn,
+            }
+          : timed.exitSheet;
       if (backdrop) {
-        backdrop
-          .animate(durationMs / 1000, AnimationCurve.EaseIn, () => {
-            backdrop.opacity = 0;
-          })
-          .startAnimation();
+        tween(backdrop, exitToken, false, () => {
+          backdrop.opacity = 0;
+        });
       }
       if (sheet) {
-        sheet
-          .animate(durationMs / 1000, AnimationCurve.EaseIn, () => {
-            sheet.setTranslation(0, distance, 0);
-          })
-          .startAnimation();
+        tween(sheet, exitToken, false, () => {
+          sheet.setTranslation(0, distance, 0);
+        });
       }
       return new Promise((resolve) => {
         timerRef.current = setTimeout(() => {
           timerRef.current = undefined;
           onDismissRef.current();
           resolve();
-        }, durationMs + 10);
+        }, exitMs(exitToken));
       });
     },
     [shouldAnimate, slideDistance],
@@ -222,16 +228,12 @@ function SheetSurface({
     backdrop.opacity = 0;
     sheet.setTranslation(0, startY, 0);
     sheet.opacity = 1;
-    backdrop
-      .animate(0.18, AnimationCurve.EaseOut, () => {
-        backdrop.opacity = 1;
-      })
-      .startAnimation();
-    sheet
-      .animateSpring(OPEN_SPRING_DURATION, OPEN_SPRING_DAMPING, () => {
-        sheet.setTranslation(0, 0, 0);
-      })
-      .startAnimation();
+    tween(backdrop, timed.scrimIn, false, () => {
+      backdrop.opacity = 1;
+    });
+    spring(sheet, springs.defaultSpatial, false, () => {
+      sheet.setTranslation(0, 0, 0);
+    });
   }, [canReveal, expectedHeight, height, measuredHeight, safe.bottom, shouldAnimate]);
 
   useImperativeHandle(handleRef, () => ({ dismiss: () => dismiss() }), [dismiss]);
@@ -257,10 +259,10 @@ function SheetSurface({
     }
     sheet.setTranslation(0, snapOffset.current, 0);
     snapOffset.current = 0;
-    sheet
-      .animateSpring(0.32, 0.92, () => sheet.setTranslation(0, 0, 0))
-      .startAnimation();
-  }, [dragHeight, targetHeight]);
+    spring(sheet, springs.defaultSpatial, !shouldAnimate, () => {
+      sheet.setTranslation(0, 0, 0);
+    });
+  }, [dragHeight, shouldAnimate, targetHeight]);
 
   const dragGestures = useMemo(() => {
     const pan = new PanGestureRecognizer();
@@ -341,17 +343,13 @@ function SheetSurface({
           setDragHeight(undefined);
         }
         if (shouldAnimate) {
-          sheet
-            .animateSpring(0.24, 0.94, () => {
-              sheet.setTranslation(0, 0, 0);
-            })
-            .startAnimation();
+          spring(sheet, springs.fastSpatial, false, () => {
+            sheet.setTranslation(0, 0, 0);
+          });
           if (backdrop) {
-            backdrop
-              .animate(0.16, AnimationCurve.EaseOut, () => {
-                backdrop.opacity = 1;
-              })
-              .startAnimation();
+            tween(backdrop, timed.stateFade, false, () => {
+              backdrop.opacity = 1;
+            });
           }
         } else {
           sheet.setTranslation(0, 0, 0);
@@ -385,7 +383,7 @@ function SheetSurface({
         ref={backdropRef}
         layout={fillLayout}
         style={{
-          background: "rgba(0,0,0,0.42)",
+          background: "rgba(0,0,0,0.32)",
           opacity: shouldAnimate ? 0 : 1,
         }}
         gestureRecognizers={backdropGestures}
@@ -411,11 +409,11 @@ function SheetSurface({
             layout={{
               position: "absolute",
               top: 10,
-              width: 36,
+              width: 32,
               height: 4,
               alignSelf: "center",
             }}
-            style={{ background: "#808080", cornerRadius: 2 }}
+            style={{ background: c.outlineVariant, cornerRadius: 2 }}
           />
           {header}
         </View>
@@ -543,6 +541,15 @@ export function BottomSheet({
   const [headerHeight, setHeaderHeight] = useState(0);
   const { ref: contentSizeRef, size: contentSize } = useViewSize();
   const contentHeight = contentSize?.height ?? 0;
+  const [stableContentHeight, setStableContentHeight] = useState(0);
+  const measuredContentHeight =
+    contentHeight > 0 ? Math.ceil(contentHeight) : 0;
+  if (
+    measuredContentHeight > 0 &&
+    Math.abs(measuredContentHeight - stableContentHeight) >= 2
+  ) {
+    setStableContentHeight(measuredContentHeight);
+  }
   const [qrCenter, setQrCenter] = useState<number>();
   const ready =
     !centerQr ||
@@ -620,7 +627,7 @@ export function BottomSheet({
             ? {
                 flex: 0,
                 flexShrink: 1,
-                height: contentHeight > 0 ? contentHeight : 1,
+                height: stableContentHeight > 0 ? stableContentHeight : 1,
               }
             : { flex: 1 }
         }

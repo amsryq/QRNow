@@ -9,10 +9,14 @@ import type { Provider } from "../../domain/banks";
 import type { RenderedQr } from "../../domain/ports";
 import { useUriBitmap } from "../../host/assets";
 import { useMessages } from "../../theme/Localization";
-import { Button, Glyph, Tap } from "../primitives/kit";
+import { radii, shape, spacing } from "../../theme/tokens";
+import { Button, Glyph, Tap, useColors } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 
 const DUITNOW_PINK = QR_PARAMS.previewInkColor;
+const CARD_LIGHT_INK = "#14213D";
+const CARD_EXPAND_BG = "#F1F3F9";
+const CARD_EXPAND_INK = "#464E5F";
 
 function DuitNowCard({
   full,
@@ -33,11 +37,12 @@ function DuitNowCard({
   readonly onExpand?: () => void;
   readonly onImageError: () => void;
 }) {
+  const c = useColors();
   const bitmap = useUriBitmap(qrUri, onImageError);
   const qrSize = full ? 220 : 144;
   const framePadding = full ? 12 : 8;
   const panelPaddingTop = full ? 16 : 10;
-  const panelPaddingBottom = full ? 12 : 8;
+  const panelPaddingBottom = full ? 14 : 8;
   const panelPaddingX = full ? 14 : 10;
   const logoHeight = full ? 74 : 52;
   const logoWidth = Math.round(logoHeight * (2400 / 2610));
@@ -52,7 +57,7 @@ function DuitNowCard({
       }}
       style={{
         background: DUITNOW_PINK,
-        cornerRadius: full ? 20 : 0,
+        cornerRadius: full ? radii.tile : 0,
       }}
     >
       <View
@@ -64,27 +69,27 @@ function DuitNowCard({
           position: "relative",
         }}
         style={{
-          background: "#FFFFFF",
-          cornerRadius: full ? 14 : 12,
+          background: c.qrCanvas,
+          cornerRadius: full ? 14 : shape.medium,
         }}
       >
         {!full && onExpand && (
           <View
             layout={{
               position: "absolute",
-              top: 8,
-              right: 8,
-              width: 28,
-              height: 28,
+              top: spacing.sm,
+              right: spacing.sm,
+              width: 32,
+              height: 32,
               alignItems: "center",
               justifyContent: "center",
             }}
             style={{
-              cornerRadius: 14,
-              background: "#F3F4F8",
+              cornerRadius: shape.full,
+              background: CARD_EXPAND_BG,
             }}
           >
-            <Glyph name="Maximize2" size={14} color="#5D6275" />
+            <Glyph name="Maximize2" size={15} color={CARD_EXPAND_INK} />
           </View>
         )}
         <DuitNowQrLogo width={logoWidth} height={logoHeight} />
@@ -92,9 +97,9 @@ function DuitNowCard({
           layout={{
             width: qrSize,
             height: qrSize,
-            marginTop: full ? 8 : 4,
+            marginTop: full ? spacing.sm : spacing.xs,
           }}
-          style={{ background: "#FFFFFF" }}
+          style={{ background: c.qrCanvas }}
         >
           {bitmap && (
             <Image
@@ -107,31 +112,38 @@ function DuitNowCard({
         {name && (
           <Text
             numberOfLines={2}
-            color="#14213D"
-            fontWeight="bold"
+            color={CARD_LIGHT_INK}
+            fontWeight="semibold"
             fontSize={full ? 18 : 15}
+            lineHeight={full ? 24 : 20}
             textAlign="center"
-            layout={{ marginTop: 4 }}
+            layout={{ marginTop: spacing.xs }}
           >
             {name}
           </Text>
         )}
         {provider ? (
-          <View layout={{ marginTop: full ? 10 : 8, alignItems: "center" }}>
+          <View
+            layout={{
+              marginTop: full ? spacing.md - 2 : spacing.sm,
+              alignItems: "center",
+            }}
+          >
             <ProviderWordmark
               provider={provider}
               height={full ? 30 : 22}
               maxWidth={full ? 196 : 148}
               onLightSurface
-              textColor="#14213D"
+              textColor={CARD_LIGHT_INK}
             />
           </View>
         ) : null}
       </View>
       <Text
         color="#FFFFFF"
-        fontWeight="bold"
-        fontSize={full ? 14 : 11.5}
+        fontWeight="semibold"
+        fontSize={full ? 14 : 12}
+        lineHeight={full ? 20 : 16}
         textAlign="center"
         layout={{
           paddingTop: full ? 9 : 6,
@@ -212,7 +224,14 @@ export function Preview({
         onImageError={() => notice(messages.sheets.preview.renderFailed)}
       />
       {full && allowExport && qrRendered && (
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.sm,
+            marginTop: spacing.xs,
+          }}
+        >
           <View layout={{ flex: 1 }}>
             <Button
               variant="secondary"

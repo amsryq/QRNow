@@ -18,10 +18,12 @@ function StripItem({ option }: { option: IconStripOption }) {
   const disabled = !option.enabled || !option.onPress;
   return (
     <Tap
+      feedback="pill"
       label={option.label}
       disabled={disabled}
       on={option.onPress}
       layout={{ width: 66 }}
+      style={{ cornerRadius: radii.icon }}
     >
       <View
         layout={{
@@ -51,7 +53,7 @@ function StripItem({ option }: { option: IconStripOption }) {
           size={11}
           lineHeight={14}
           align="center"
-          color={option.enabled ? c.ink : c.secondary}
+          color={option.enabled ? c.onSurface : c.onSurfaceVariant}
         >
           {option.label}
         </Label>
@@ -82,9 +84,9 @@ export function IconStrip({
   return (
     <View layout={{ paddingTop: 10, paddingBottom: 10, gap: 8 }}>
       <Label
-        font="meta"
+        font="labelMedium"
         weight="bold"
-        color={c.secondary}
+        color={c.onSurfaceVariant}
         layout={{ paddingHorizontal: 12 }}
       >
         {title}
@@ -122,7 +124,7 @@ export function IconStrip({
           style={{
             background: {
               type: "linear-gradient",
-              colors: [c.surface + "00", c.surface],
+              colors: [c.card + "00", c.card],
               start: { x: 0, y: 0 },
               end: { x: 1, y: 0 },
             },

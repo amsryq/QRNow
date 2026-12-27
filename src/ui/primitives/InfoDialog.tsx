@@ -22,6 +22,7 @@ export function InfoDialog({
   return (
     <>
       <Tap
+        feedback="pill"
         label={title}
         on={() => setOpen(true)}
         layout={{ flexShrink: 1, minHeight: 48, justifyContent: "center" }}

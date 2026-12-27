@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: Android user journeys
 ---
 - runFlow: steps/launch.yaml
@@ -25,5 +25,8 @@ name: Android user journeys
     id: close-sheet
 - runFlow: steps/recent.yaml
 - runFlow: steps/library.yaml
+- runFlow: steps/sources.yaml
 - runFlow: steps/discovery.yaml
 - runFlow: steps/settings.yaml
+- runFlow: steps/launch.yaml
+- runFlow: steps/reviews.yaml

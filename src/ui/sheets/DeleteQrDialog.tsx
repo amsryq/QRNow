@@ -4,7 +4,7 @@ import { findSavedItemById } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import { AlertDialog } from "../primitives/AlertDialog";
-import { Label } from "../primitives/kit";
+import { Label, useColors } from "../primitives/kit";
 
 export function DeleteQrDialog({
   qrId,
@@ -16,6 +16,7 @@ export function DeleteQrDialog({
   readonly onRemoved?: () => void;
 }) {
   const { state, engine } = useApp();
+  const c = useColors();
   const { entry, titles, recent } = useMessages().sheets;
   const item = findSavedItemById(state.items, qrId);
 
@@ -46,7 +47,9 @@ export function DeleteQrDialog({
         });
       }}
     >
-      <Label>{entry.deletePrompt(name)}</Label>
+      <Label font="bodyMedium" color={c.onSurfaceVariant}>
+        {entry.deletePrompt(name)}
+      </Label>
     </AlertDialog>
   );
 }

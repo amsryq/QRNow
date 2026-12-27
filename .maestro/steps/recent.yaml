@@ -1,4 +1,4 @@
-appId: dev.amsryq.qrnow.maestro
+appId: dev.amsryq.qrnow
 name: recent
 ---
 - tapOn:
@@ -11,6 +11,18 @@ name: recent
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: recent-scans
+- tapOn:
+    id: recent-add-qr
+- assertVisible: "Choose photo"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: add-qr-sheet
+- tapOn:
+    id: close-sheet
+- assertVisible: "No scans yet"
 - tapOn:
     id: close-sheet
 - assertNotVisible:

@@ -25,8 +25,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class QrCodecTest {
   private val defaultPdfRenderer = QrCodec.pdfPageRenderer
+  private val defaultScanLimits = QrCodec.defaultScanLimits
 
-  @After fun restorePdfRenderer() {
+  @After fun restoreDefaults() {
     QrCodec.pdfPageRenderer = defaultPdfRenderer
   }
 
@@ -165,6 +166,77 @@ class QrCodecTest {
       }
     }
     assertEquals(16, count)
+  }
+
+  @Test fun handoffCardUsesSpecGeometryAndVerifiesPayload() {
+    val png = QrCodec.checkedPng("TEST-HANDOFF", preview = false, handoffName = "Kedai Kopi")
+    val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size)
+    try {
+      assertEquals(QrSpec.CARD_WIDTH_PX, bitmap.width)
+      assertEquals(QrSpec.CARD_HEIGHT_PX, bitmap.height)
+      assertNotEquals(Color.WHITE, bitmap.getPixel(0, 0))
+      assertEquals(
+        Color.WHITE,
+        bitmap.getPixel(QrSpec.CARD_FRAME_LEFT.toInt() + 100, QrSpec.CARD_FRAME_TOP.toInt() + 10),
+      )
+    } finally {
+      bitmap.recycle()
+    }
+    assertEquals("TEST-HANDOFF", QrCodec.readPreview(png))
+  }
+
+  @Test fun configurableScanLimitsAreEnforced() {
+    val app = RuntimeEnvironment.getApplication()
+    installStubPdfRenderer()
+
+    val twoPagePdf = "%PDF-1.4\nPAGES:PAGE-1,PAGE-2\n%%EOF".toByteArray()
+    val pdfUri = Uri.parse("content://test/docs/limited.pdf")
+    shadowOf(app.contentResolver).registerInputStreamSupplier(pdfUri) {
+      ByteArrayInputStream(twoPagePdf)
+    }
+    assertEquals(
+      listOf("PAGE-1"),
+      QrCodec.importSharedFile(app.contentResolver, pdfUri, app.cacheDir, defaultScanLimits.copy(maxPdfPages = 1)).toList(),
+    )
+
+    val before = app.cacheDir.listFiles()?.size ?: 0
+    assertThrows(IllegalArgumentException::class.java) {
+      QrCodec.importSharedFile(app.contentResolver, pdfUri, app.cacheDir, defaultScanLimits.copy(maxPdfBytes = 10L))
+    }
+    assertEquals(before, app.cacheDir.listFiles()?.size ?: 0)
+
+    val pngOne = QrCodec.checkedPng("ZIP-LIMIT-1")
+    val pngTwo = QrCodec.checkedPng("ZIP-LIMIT-2")
+    val archiveBytes = ByteArrayOutputStream().use { out ->
+      ZipOutputStream(out).use { zip ->
+        zip.putNextEntry(ZipEntry("meta.txt"))
+        zip.write("info".toByteArray())
+        zip.closeEntry()
+
+        zip.putNextEntry(ZipEntry("a.png"))
+        zip.write(pngOne)
+        zip.closeEntry()
+
+        zip.putNextEntry(ZipEntry("b.png"))
+        zip.write(pngTwo)
+        zip.closeEntry()
+      }
+      out.toByteArray()
+    }
+    val zipUri = Uri.parse("content://test/docs/limited.zip")
+    shadowOf(app.contentResolver).registerInputStreamSupplier(zipUri) {
+      ByteArrayInputStream(archiveBytes)
+    }
+
+    assertEquals(
+      listOf("ZIP-LIMIT-1"),
+      QrCodec.importSharedFile(app.contentResolver, zipUri, app.cacheDir, defaultScanLimits.copy(maxArchiveEntries = 2)).toList(),
+    )
+
+    assertEquals(
+      listOf("ZIP-LIMIT-1"),
+      QrCodec.importSharedFile(app.contentResolver, zipUri, app.cacheDir, defaultScanLimits.copy(maxArchiveFiles = 1)).toList(),
+    )
   }
 
   private fun installStubPdfRenderer() {

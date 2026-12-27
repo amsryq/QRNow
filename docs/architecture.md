@@ -11,11 +11,15 @@
 
 ## Opening the library
 
+Android starts the encrypted database on its dedicated executor while Hermes starts. The [startup queries](../src/storage/startupSnapshot.ts) also drive the normal TypeScript repository. After changing them, run `bun scripts/sync-startup-snapshot.mjs`. The [snapshot tests](../tests/startupSnapshot.test.ts) check the generated SQL and the resulting library state. Keep the regular startup path available when preload is late or the schema needs initialization.
+
 [LibraryKeyProvider](../Modules/LibraryStore/android/src/main/java/dev/amsryq/qrnow/LibraryKeyProvider.kt) wraps the random SQLCipher key with the Android Keystore alias `qrnow.sqlcipher.v2`. The wrapped key lives in `noBackupFilesDir/library-key.v2`. The database is `qrnow-library-v2.sqlite`.
 
 If the database exists and the key is missing or unreadable, block writes. Generating another key would leave existing records unreadable. The legacy `library.v1` JSON file and its alias have no migration path. Key provisioning removes them.
 
 ## Scan history and saved QRs
+
+Keep card geometry, encoding parameters, supported formats and resource limits in the [QR configuration](../src/domain/qrSpec.ts). Run `bun scripts/sync-qr-spec.mjs` after changing it. Keep the Android share intent filters in sync when changing accepted MIME types. Android handles bounded streams, image decoding and final PNG verification off the UI thread. The [Android adapter](../src/platform/androidAdapters.ts) supplies preview color selection and the normalized handoff label. Explicit image exports use the rendered card.
 
 A scan records an event. A saved QR belongs to a payee. Compare the complete payload for duplicates. Two codes with the same name or acquirer can carry different references.
 
@@ -33,6 +37,8 @@ For a shared batch or a photo with multiple codes, the engine drops invalid and 
 An unresolved scan can prompt again on a later launch. Returning from a [bank app](bank-apps.md) tells QRNow to clean up its temporary image. It gives no payment result.
 
 ## Contact links
+
+Resolve linked lookup keys in one asynchronous batch. Results keep input order and a missing contact leaves a null slot. TypeScript validates the full desired link set before requesting removal of stale IDs. Android limits those deletions to the QRNow account. An invalid batch must never be treated as an empty one.
 
 Store the Android Contacts `LOOKUP_KEY`. A row ID can change after a merge. Resolve names on load and resume. Fall back to the cached or manual name when access fails.
 

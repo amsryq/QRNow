@@ -1,8 +1,9 @@
 import type { ViewRef } from "nitro-ui-renderer";
+import { QR_HANDOFF_CARD } from "../domain/qrSpec";
 import { BANK_OPTIONS } from "../domain/banks";
-import { eligibility } from "../domain/duitnow";
+import { messagesByLanguage } from "../theme/messages";
 import type { BankHandoffResult } from "../domain/duitnow";
-import type { ThemePreference } from "../domain/model";
+import type { ConnectedAppLink, ThemePreference } from "../domain/model";
 import type {
   AppAdapters,
   CaptureResult,
@@ -30,34 +31,38 @@ export type NitroLibraryStore = {
   execute(sql: string, bindings: string): Promise<string>;
   takeInitialSnapshot?(): string | undefined;
   sdkVersion(): number;
-  isMalay(): boolean;
-  setMalay(enabled: boolean): void;
+  deviceLanguage(): string;
+  booleanPreference(key: string, fallback: boolean): boolean;
+  setBooleanPreference(key: string, enabled: boolean): void;
   hasPermission(permission: string): Promise<boolean>;
   requestPermissions(permissions: Array<string>): Promise<string>;
   shareText(text: string): Promise<void>;
-  shareQr(payload: string, name: string, card?: ViewRef): Promise<boolean>;
-  saveQrToGallery(
-    payload: string,
-    name: string,
-    card?: ViewRef,
-  ): Promise<boolean>;
-  renderQr(payload: string): Promise<ArrayBuffer>;
-  listPhotos(limit: number, after: string): Promise<string>;
+  shareQr(payload: string, card: ViewRef): Promise<boolean>;
+  saveQrToGallery(payload: string, card: ViewRef): Promise<boolean>;
+  renderQr(payload: string, pink: boolean): Promise<ArrayBuffer>;
+  listPhotos(limit: number, offset: number): Promise<string>;
   importPhoto(uri: string): Promise<Array<string>>;
-  importQr(camera: boolean): Promise<Array<string> | undefined>;
   availableBankPackages(): Promise<Array<string>>;
   openBank(packageName: string, raw: string, qrName: string): Promise<string>;
   removeCopy(): Promise<boolean>;
   searchContacts(query: string): Promise<string>;
-  resolveContact(lookupKey: string): Promise<Array<string> | undefined>;
-  syncConnectedApps(linksJson: string): Promise<boolean>;
+  resolveContacts(keys: Array<string>): Promise<string>;
+  ownedContactIds(): Promise<Array<string>>;
+  syncConnectedApps(
+    linksJson: string,
+    stale: Array<string>,
+    label: string,
+  ): Promise<boolean>;
   consumeConnectedAppLink(): Promise<string | undefined>;
   sharedPhotoBatch(): Promise<string | undefined>;
   scanSharedPhoto(id: string, index: number): Promise<Array<string>>;
   finishSharedPhotos(id: string): void;
   setSharedPhotosListener(listener: () => void): void;
   clearSharedPhotosListener(): void;
-  currentLocation(): Promise<string | undefined>;
+  currentLocation(
+    maxAgeMs: number,
+    timeoutMs: number,
+  ): Promise<string | undefined>;
 };
 
 export type AndroidAdapterHost = {
@@ -183,20 +188,15 @@ function parseLocation(raw: string | undefined): Coordinates | null {
   return null;
 }
 
-function parsePhotoPage(raw: string): PhotoPage {
+const PHOTO_PAGE = 60;
+function parsePhotoPage(raw: string, offset: number): PhotoPage {
   const parsed: unknown = JSON.parse(raw);
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    !("items" in parsed) ||
-    !Array.isArray(parsed.items) ||
-    !("hasMore" in parsed) ||
-    typeof parsed.hasMore !== "boolean"
-  ) {
+  if (!Array.isArray(parsed)) {
     throw new Error("Invalid photo page response");
   }
+  const hasMore = parsed.length > PHOTO_PAGE;
   const items: Array<PhotoAsset> = [];
-  const entries: ReadonlyArray<unknown> = parsed.items;
+  const entries: ReadonlyArray<unknown> = parsed.slice(0, PHOTO_PAGE);
   for (const item of entries) {
     if (
       typeof item === "object" &&
@@ -211,14 +211,10 @@ function parsePhotoPage(raw: string): PhotoPage {
       items.push({ id: item.id, uri: item.uri });
     }
   }
-  const nextCursor =
-    "nextCursor" in parsed && typeof parsed.nextCursor === "string"
-      ? parsed.nextCursor
-      : undefined;
   return {
     items,
-    hasMore: parsed.hasMore,
-    nextCursor,
+    hasMore,
+    nextCursor: hasMore ? String(offset + PHOTO_PAGE) : undefined,
   };
 }
 
@@ -243,10 +239,26 @@ function isPermissionError(error: unknown, code: string): boolean {
   );
 }
 
-function qrExportName(raw: string): string {
-  const checked = eligibility(raw);
-  const name = "qrName" in checked ? checked.qrName.trim() : "";
-  return name || "DuitNow QR";
+function desiredContactIds(links: ReadonlyArray<ConnectedAppLink>) {
+  if (links.length > 2000) {
+    return null;
+  }
+  const ids = new Set<string>();
+  for (const { payeeId, lookupKey, displayName } of links) {
+    if (
+      !payeeId.trim() ||
+      payeeId.length > 128 ||
+      ids.has(payeeId) ||
+      !lookupKey.trim() ||
+      lookupKey.length > 1024 ||
+      !displayName.trim() ||
+      displayName.length > 256
+    ) {
+      return null;
+    }
+    ids.add(payeeId);
+  }
+  return ids;
 }
 
 export function createAndroidAdapters(
@@ -255,6 +267,8 @@ export function createAndroidAdapters(
 ): AppAdapters {
   let db: LibraryRepository | undefined;
   let requestingLocation = false;
+  const isMalay = () =>
+    store.booleanPreference("malay", store.deviceLanguage() === "ms");
   const sharedPhotoListeners = new Set<() => void>();
 
   async function ensurePermission(permission: string): Promise<boolean> {
@@ -329,7 +343,7 @@ export function createAndroidAdapters(
           ) {
             return null;
           }
-          return parseLocation(await store.currentLocation());
+          return parseLocation(await store.currentLocation(5 * 60_000, 10_000));
         } finally {
           requestingLocation = false;
         }
@@ -337,8 +351,8 @@ export function createAndroidAdapters(
     },
 
     system: {
-      isMalay: () => store.isMalay(),
-      setMalay: (enabled) => store.setMalay(enabled),
+      isMalay,
+      setMalay: (enabled) => store.setBooleanPreference("malay", enabled),
       setColorScheme: (theme) => host.setColorScheme(theme),
       onForeground(listener) {
         let backgrounded = false;
@@ -388,7 +402,18 @@ export function createAndroidAdapters(
       ensurePhotoAccess,
       isPartialPhotoAccess,
       async listPhotos(cursor) {
-        return parsePhotoPage(await store.listPhotos(60, cursor ?? ""));
+        const offset = Number(cursor ?? 0);
+        if (
+          !Number.isSafeInteger(offset) ||
+          offset < 0 ||
+          offset > 2_147_483_647
+        ) {
+          throw new Error("Invalid photo cursor");
+        }
+        return parsePhotoPage(
+          await store.listPhotos(PHOTO_PAGE + 1, offset),
+          offset,
+        );
       },
       async decodePhoto(uri) {
         try {
@@ -399,27 +424,17 @@ export function createAndroidAdapters(
             : { kind: "failed" };
         }
       },
-      async captureQr() {
-        try {
-          const values = await store.importQr(false);
-          if (!values) {
-            return { kind: "cancelled" };
-          }
-          return mapImportedPhoto(values);
-        } catch {
-          return { kind: "failed" };
-        }
-      },
       async renderQr(raw) {
-        const rendered = await host.renderImage(await store.renderQr(raw));
-        const exportName = qrExportName(raw);
+        const rendered = await host.renderImage(
+          await store.renderQr(raw, raw.startsWith("0002")),
+        );
         return {
           uri: rendered.uri,
           release: rendered.release,
           exportImage: (mode, card) =>
             mode === "share"
-              ? store.shareQr(raw, exportName, card)
-              : store.saveQrToGallery(raw, exportName, card),
+              ? store.shareQr(raw, card)
+              : store.saveQrToGallery(raw, card),
         };
       },
       async availableBanks() {
@@ -435,7 +450,12 @@ export function createAndroidAdapters(
         if (!name) {
           return "unavailable";
         }
-        const result = await store.openBank(name, raw, qrName);
+        const result = await store.openBank(
+          name,
+          raw,
+          qrName.replaceAll(/\s+/g, " ").trim() ||
+            QR_HANDOFF_CARD.label.defaultText,
+        );
         return BANK_HANDOFF_RESULTS.get(result) ?? "unavailable";
       },
       removeTempHandoffCopy: () => store.removeCopy(),
@@ -455,14 +475,26 @@ export function createAndroidAdapters(
       async searchContacts(query) {
         return parseContacts(await store.searchContacts(query));
       },
-      async resolveContact(lookupKey) {
-        const tuple = await store.resolveContact(lookupKey);
-        if (!tuple) {
-          return null;
+      async resolveContacts(keys) {
+        const rows: unknown = JSON.parse(
+          await store.resolveContacts([...keys]),
+        );
+        if (!Array.isArray(rows) || rows.length !== keys.length) {
+          return [];
         }
-        const [key, displayName] = tuple;
-        const trimmed = displayName?.trim();
-        return key && trimmed ? { lookupKey: key, displayName: trimmed } : null;
+        return rows.map((row: unknown) => {
+          if (!Array.isArray(row)) {
+            return null;
+          }
+          const key: unknown = row[0];
+          const name: unknown = row[1];
+          return typeof key === "string" &&
+            key &&
+            typeof name === "string" &&
+            name.trim()
+            ? { lookupKey: key, displayName: name.trim() }
+            : null;
+        });
       },
       async syncConnectedApps(links, options) {
         try {
@@ -474,9 +506,20 @@ export function createAndroidAdapters(
               links.length > 0 &&
               (await ensurePermission(perm)),
             );
-          return allowed
-            ? await store.syncConnectedApps(JSON.stringify(links))
-            : false;
+          const desired = desiredContactIds(links);
+          if (!allowed || !desired) {
+            return false;
+          }
+          const owned = await store.ownedContactIds();
+          const stale = owned.filter((id) => !desired.has(id));
+          const messages = isMalay()
+            ? messagesByLanguage.ms
+            : messagesByLanguage.en;
+          return await store.syncConnectedApps(
+            JSON.stringify(links),
+            stale,
+            messages.app.openInQrNow,
+          );
         } catch {
           return false;
         }

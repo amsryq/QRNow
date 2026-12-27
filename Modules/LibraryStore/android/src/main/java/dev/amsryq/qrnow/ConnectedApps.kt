@@ -22,11 +22,10 @@ internal object ConnectedApps {
   const val ACCOUNT_TYPE = "dev.amsryq.qrnow.contacts"
   const val ACCOUNT_NAME = "QRNow"
   const val PAYEE_MIME = "vnd.android.cursor.item/vnd.dev.amsryq.qrnow.payee"
-  private const val ACTION_LABEL = "Open in QRNow"
 
   @Volatile private var pendingUri: String? = null
 
-  private data class Link(val payeeId: String, val lookupKey: String, val displayName: String)
+  private data class Link(val payeeId: String, val lookupKey: String, val displayName: String, val label: String)
   private data class Target(val contactId: Long, val rawContactId: Long)
   private data class OwnedRaw(val id: Long, val contactId: Long?, val aggregationMode: Int)
   private data class PayeeData(
@@ -37,13 +36,13 @@ internal object ConnectedApps {
     val lookupKey: String?,
   )
 
-  fun sync(context: Context, linksJson: String): Boolean {
+  fun sync(context: Context, linksJson: String, stale: Set<String>, label: String): Boolean {
     val app = context.applicationContext
     if (!app.hasPermission(Manifest.permission.READ_CONTACTS) ||
       !app.hasPermission(Manifest.permission.WRITE_CONTACTS)
     ) return false
     return try {
-      val links = parseLinks(linksJson) ?: return false
+      val links = parseLinks(linksJson, label)
       val targets = HashMap<String, Target>()
       var allLinked = true
       for (link in links) {
@@ -59,7 +58,7 @@ internal object ConnectedApps {
           allLinked = false
         }
       }
-      removeStale(app, links.map { it.payeeId }.toSet())
+      removeStale(app, stale)
       allLinked
     } catch (_: Exception) {
       false
@@ -113,22 +112,13 @@ internal object ConnectedApps {
     }
   }
 
-  private fun parseLinks(json: String): List<Link>? {
+  private fun parseLinks(json: String, label: String): List<Link> {
     val input = JSONArray(json)
-    if (input.length() > 2000) return null
-    val seen = HashSet<String>()
-    val result = ArrayList<Link>(input.length())
-    for (index in 0 until input.length()) {
-      val item = input.optJSONObject(index) ?: return null
-      val payeeId = item.optString("payeeId", "")
-      val lookupKey = item.optString("lookupKey", "")
-      val displayName = item.optString("displayName", "")
-      if (payeeId.isBlank() || payeeId.length > 128 || !seen.add(payeeId)) return null
-      if (lookupKey.isBlank() || lookupKey.length > 1024) return null
-      if (displayName.isBlank() || displayName.length > 256) return null
-      result += Link(payeeId, lookupKey, displayName)
+    require(input.length() <= 2000)
+    return List(input.length()) { index ->
+      val item = input.getJSONObject(index)
+      Link(item.getString("payeeId"), item.getString("lookupKey"), item.getString("displayName"), label)
     }
-    return result
   }
 
   private fun ensureAccount(context: Context) {
@@ -194,7 +184,7 @@ internal object ConnectedApps {
       raw.aggregationMode == RawContacts.AGGREGATION_MODE_DEFAULT &&
       oldData.payeeId == link.payeeId &&
       oldData.displayName == link.displayName &&
-      oldData.actionLabel == ACTION_LABEL &&
+      oldData.actionLabel == link.label &&
       oldData.lookupKey == link.lookupKey
     ) return
 
@@ -277,7 +267,7 @@ internal object ConnectedApps {
     Data.MIMETYPE to PAYEE_MIME,
     Data.DATA1 to link.payeeId,
     Data.DATA2 to link.displayName,
-    Data.DATA3 to ACTION_LABEL,
+    Data.DATA3 to link.label,
     Data.DATA4 to link.lookupKey,
   )
 
@@ -293,26 +283,27 @@ internal object ConnectedApps {
     }
   }
 
-  private fun removeStale(context: Context, currentPayeeIds: Set<String>) {
-    val staleIds = ArrayList<Long>()
-    val cursor = context.contentResolver.query(
-      RawContacts.CONTENT_URI,
-      arrayOf(RawContacts._ID, RawContacts.SOURCE_ID),
-      "${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.DELETED}=0",
-      arrayOf(ACCOUNT_TYPE, ACCOUNT_NAME),
-      null,
-    ) ?: throw IllegalStateException("contacts_query")
-    cursor.use {
-      while (cursor.moveToNext()) {
-        val rawId = cursor.getLong(0)
-        val payeeId = cursor.getString(1)
-        if (payeeId == null || payeeId !in currentPayeeIds) staleIds += rawId
-      }
+  private val owned = "${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.DELETED}=0"
+
+  fun ownedContactIds(context: Context): Array<String> {
+    val ids = mutableListOf<String>()
+    requireNotNull(context.contentResolver.query(
+      RawContacts.CONTENT_URI, arrayOf(RawContacts.SOURCE_ID), owned,
+      arrayOf(ACCOUNT_TYPE, ACCOUNT_NAME), null,
+    )).use { cursor ->
+      while (cursor.moveToNext()) ids.add(cursor.getString(0).orEmpty())
     }
-    for (id in staleIds) {
-      if (context.contentResolver.delete(rawUri(id), null, null) == 0) {
-        throw IllegalStateException("contacts_unlink")
-      }
+    return ids.toTypedArray()
+  }
+
+  private fun removeStale(context: Context, stale: Set<String>) {
+    for (id in stale) {
+      val key = RawContacts.SOURCE_ID
+      val match = if (id.isEmpty()) "($key IS NULL OR $key=?)" else "$key=?"
+      check(context.contentResolver.delete(
+        syncUri(RawContacts.CONTENT_URI), "$owned AND $match",
+        arrayOf(ACCOUNT_TYPE, ACCOUNT_NAME, id),
+      ) > 0)
     }
   }
 

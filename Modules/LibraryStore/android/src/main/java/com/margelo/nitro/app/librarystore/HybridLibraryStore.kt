@@ -172,13 +172,13 @@ internal fun ContentResolver.queryContacts(queryText: String): List<Pair<String,
   }
 }
 
-internal fun ContentResolver.queryPhotos(limit: Int, offset: Int): JSONObject {
+internal fun ContentResolver.queryPhotos(limit: Int, offset: Int): JSONArray {
   val pageSize = limit.coerceIn(1, 200)
   val start = offset.coerceAtLeast(0)
   val projection = arrayOf(MediaStore.Images.Media._ID)
   val cursor = if (Build.VERSION.SDK_INT >= 30) {
     val args = Bundle().apply {
-      putInt(ContentResolver.QUERY_ARG_LIMIT, pageSize + 1)
+      putInt(ContentResolver.QUERY_ARG_LIMIT, pageSize)
       putInt(ContentResolver.QUERY_ARG_OFFSET, start)
       putStringArray(
         ContentResolver.QUERY_ARG_SORT_COLUMNS,
@@ -192,7 +192,6 @@ internal fun ContentResolver.queryPhotos(limit: Int, offset: Int): JSONObject {
     query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, null, null, sort)
   }
   val items = JSONArray()
-  var hasMore = false
   if (cursor != null) {
     cursor.use { c ->
       val idCol = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
@@ -200,11 +199,7 @@ internal fun ContentResolver.queryPhotos(limit: Int, offset: Int): JSONObject {
         return@use
       }
       var count = 0
-      while (c.moveToNext()) {
-        if (count >= pageSize) {
-          hasMore = true
-          break
-        }
+      while (count < pageSize && c.moveToNext()) {
         val id = c.getLong(idCol)
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
         items.put(JSONObject().put("id", id.toString()).put("uri", uri.toString()))
@@ -212,19 +207,57 @@ internal fun ContentResolver.queryPhotos(limit: Int, offset: Int): JSONObject {
       }
     }
   }
-  return JSONObject().apply {
-    put("items", items)
-    put("hasMore", hasMore)
-    if (hasMore) {
-      put("nextCursor", (start + pageSize).toString())
-    }
-  }
+  return items
 }
 
 class HybridLibraryStore : HybridLibraryStoreSpec() {
   private val context = AndroidHost.context.applicationContext
   private val main = Handler(Looper.getMainLooper())
   private val preferences by lazy { context.getSharedPreferences("appearance", Context.MODE_PRIVATE) }
+
+  override fun setAccessibilityHidden(view: HybridViewSpec, hidden: Boolean) {
+    (view as NativeView).nativeState.view.importantForAccessibility =
+      if (hidden) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+  }
+
+  // Preserve each sibling's existing TalkBack policy while the popup is topmost.
+  private var popupSiblings = emptyMap<View, Int>()
+  private var previousFocus: View? = null
+
+  override fun focusPopup(view: HybridViewSpec, open: Boolean) {
+    val target = (view as NativeView).nativeState.view
+    if (!open) {
+      popupSiblings.forEach { (sibling, policy) -> sibling.importantForAccessibility = policy }
+      popupSiblings = emptyMap()
+      previousFocus?.takeIf { it.isAttachedToWindow }
+        ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+      previousFocus = null
+      return
+    }
+    val parent = target.parent as? android.view.ViewGroup ?: return
+    val accessibility = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+    if (accessibility?.isEnabled != true) return
+    val siblings = (0 until parent.childCount).map(parent::getChildAt).filter { it !== target }
+    popupSiblings = siblings.associateWith { it.importantForAccessibility }
+    previousFocus = siblings.firstNotNullOfOrNull { findControl(it, true) }
+    for (sibling in siblings) {
+      sibling.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+    target.post {
+      if (target.isAttachedToWindow && popupSiblings.isNotEmpty()) {
+        findControl(target, false)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+      }
+    }
+  }
+
+  private fun findControl(view: View, focused: Boolean): View? {
+    if (!view.isShown) return null
+    if (if (focused) view.isAccessibilityFocused else view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_YES) return view
+    if (view is android.view.ViewGroup) {
+      for (i in 0 until view.childCount) findControl(view.getChildAt(i), focused)?.let { return it }
+    }
+    return null
+  }
 
   override fun describeControl(view: HybridViewSpec, label: String, id: String, enabled: Boolean, activate: Callback<() -> Unit>) {
     val target = (view as NativeView).nativeState.view
@@ -291,11 +324,13 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
 
   override fun sdkVersion(): Double = Build.VERSION.SDK_INT.toDouble()
 
-  override fun isMalay(): Boolean =
-    preferences.getBoolean("malay", Locale.getDefault().language == "ms")
+  override fun deviceLanguage(): String = Locale.getDefault().language
 
-  override fun setMalay(enabled: Boolean) {
-    preferences.edit().putBoolean("malay", enabled).apply()
+  override fun booleanPreference(key: String, fallback: Boolean): Boolean =
+    preferences.getBoolean(key, fallback)
+
+  override fun setBooleanPreference(key: String, enabled: Boolean) {
+    preferences.edit().putBoolean(key, enabled).apply()
   }
 
   override fun hasPermission(permission: String): Promise<Boolean> =
@@ -323,18 +358,6 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     return result
   }
 
-  override fun openAppSettings() {
-    main.post {
-      runCatching {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-          data = Uri.fromParts("package", context.packageName, null)
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-      }
-    }
-  }
-
   override fun shareText(text: String): Promise<Unit> {
     val result = Promise<Unit>()
     main.post {
@@ -355,8 +378,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
   }
 
   // Snapshot on Android's UI thread, then compress and verify the exact payload off-thread.
-  private fun exportBytes(payload: String, name: String, card: HybridViewSpec?): Promise<ByteArray> {
-    if (card == null) return Promise.parallel { QrCodec.checkedPng(payload, handoffName = name) }
+  private fun exportBytes(payload: String, card: HybridViewSpec): Promise<ByteArray> {
     val result = Promise<ByteArray>()
     main.post {
       try {
@@ -373,9 +395,9 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     return result
   }
 
-  override fun shareQr(payload: String, name: String, card: HybridViewSpec?): Promise<Boolean> {
+  override fun shareQr(payload: String, card: HybridViewSpec): Promise<Boolean> {
     val result = Promise<Boolean>()
-    exportBytes(payload, name, card).then { bytes ->
+    exportBytes(payload, card).then { bytes ->
       Promise.parallel { Images.share(context, bytes) }.then { chooser ->
         main.post {
           try {
@@ -392,26 +414,24 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     return result
   }
 
-  override fun saveQrToGallery(payload: String, name: String, card: HybridViewSpec?): Promise<Boolean> {
+  override fun saveQrToGallery(payload: String, card: HybridViewSpec): Promise<Boolean> {
     val result = Promise<Boolean>()
-    exportBytes(payload, name, card).then { bytes ->
+    exportBytes(payload, card).then { bytes ->
       Promise.parallel { Images.save(context, bytes) }
         .then { result.resolve(it) }.catch { result.resolve(false) }
     }.catch { result.resolve(false) }
     return result
   }
 
-  override fun renderQr(payload: String): Promise<ArrayBuffer> = Promise.parallel {
-    ArrayBuffer.copy(QrCodec.checkedPng(payload, preview = payload.startsWith("0002")))
+  override fun renderQr(payload: String, pink: Boolean): Promise<ArrayBuffer> = Promise.parallel {
+    ArrayBuffer.copy(QrCodec.checkedPng(payload, preview = pink))
   }
 
-  override fun listPhotos(limit: Double, after: String): Promise<String> = Promise.parallel {
+  override fun listPhotos(limit: Double, offset: Double): Promise<String> = Promise.parallel {
     if (!context.hasPhotoPermission()) {
       throw SecurityException("photos_permission")
     }
-    val pageSize = if (limit.isFinite()) limit.toInt() else 60
-    val offset = after.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
-    context.contentResolver.queryPhotos(pageSize, offset).toString()
+    context.contentResolver.queryPhotos(limit.toInt(), offset.toInt()).toString()
   }
 
   override fun importPhoto(uri: String): Promise<Array<String>> = Promise.parallel {
@@ -419,24 +439,6 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
       throw SecurityException("photos_permission")
     }
     QrCodec.importPhoto(context.contentResolver, Uri.parse(uri))
-  }
-
-  override fun importQr(camera: Boolean): Promise<Array<String>?> {
-    val result = Promise<Array<String>?>()
-    main.post {
-      try {
-        val activity = AndroidHost.activity
-        check(!activity.isFinishing && !activity.isDestroyed) { "activity_unavailable" }
-        val manager = activity.supportFragmentManager
-        check(manager.findFragmentByTag("qrnow.import") == null) { "import_in_progress" }
-        val picker = QrImportFragment()
-        manager.beginTransaction().add(picker, "qrnow.import").commitNowAllowingStateLoss()
-        picker.launch(camera, result)
-      } catch (error: Exception) {
-        result.reject(error)
-      }
-    }
-    return result
   }
 
   private fun bankLaunch(packageName: String): Intent? =
@@ -500,17 +502,26 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     arr.toString()
   }
 
-  override fun resolveContact(lookupKey: String): Promise<Array<String>?> = Promise.parallel {
-    if (lookupKey.isBlank() || !context.hasPermission(Manifest.permission.READ_CONTACTS)) {
-      return@parallel null
+  override fun resolveContacts(keys: Array<String>): Promise<String> = Promise.parallel {
+    check(context.hasPermission(Manifest.permission.READ_CONTACTS))
+    val resolver = context.contentResolver
+    val rows = JSONArray()
+    for (key in keys) {
+      val contact = runCatching {
+        val uri = Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, key)
+        Contacts.lookupContact(resolver, uri)?.let { resolver.readContact(it) }
+      }.getOrNull()
+      rows.put(contact?.let { JSONArray().put(it.first).put(it.second) } ?: JSONObject.NULL)
     }
-    val lookupUri = Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey)
-    val contactUri = Contacts.lookupContact(context.contentResolver, lookupUri) ?: return@parallel null
-    context.contentResolver.readContact(contactUri)?.let { (key, name) -> arrayOf(key, name) }
+    rows.toString()
   }
 
-  override fun syncConnectedApps(linksJson: String): Promise<Boolean> = Promise.parallel {
-    try { ConnectedApps.sync(context, linksJson) } catch (_: Exception) { false }
+  override fun ownedContactIds(): Promise<Array<String>> = Promise.parallel {
+    ConnectedApps.ownedContactIds(context)
+  }
+
+  override fun syncConnectedApps(linksJson: String, stale: Array<String>, label: String): Promise<Boolean> = Promise.parallel {
+    try { ConnectedApps.sync(context, linksJson, stale.toSet(), label) } catch (_: Exception) { false }
   }
 
   override fun consumeConnectedAppLink(): Promise<String?> = Promise.parallel {
@@ -545,7 +556,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
   }
 
   @SuppressLint("MissingPermission")
-  override fun currentLocation(): Promise<String?> {
+  override fun currentLocation(maxAgeMs: Double, timeoutMs: Double): Promise<String?> {
     val result = Promise<String?>()
     if (!context.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)) {
       result.resolve(null)
@@ -573,7 +584,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
       val recent = manager.getProviders(true).mapNotNull { provider ->
         runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
       }.maxByOrNull { it.elapsedRealtimeNanos }
-      if (recent != null && SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0..300_000_000_000L) {
+      if (recent != null && SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0..(maxAgeMs * 1_000_000).toLong()) {
         complete(recent)
         return result
       }
@@ -589,7 +600,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
         complete(null)
         return result
       }
-      main.postDelayed(timeout, 10000)
+      main.postDelayed(timeout, timeoutMs.toLong())
       val requests = providers.map { CancellationSignal() }
       signal.setOnCancelListener { requests.forEach { it.cancel() } }
       var pending = requests.size
@@ -607,6 +618,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
       }
     } catch (_: RuntimeException) {
       main.removeCallbacks(timeout)
+      signal.cancel()
       complete(null)
     }
     return result
@@ -624,7 +636,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     val trimmed = sql.trimStart()
     val isRead = trimmed.startsWith("SELECT", ignoreCase = true) ||
       trimmed.equals("PRAGMA foreign_keys", ignoreCase = true) ||
-      trimmed.equals("PRAGMA user_version", ignoreCase = true)
+      trimmed.equals(USER_VERSION_SQL, ignoreCase = true)
     if (!isRead && sql != "BEGIN" && sql != "COMMIT" && sql != "ROLLBACK" && sql != "PRAGMA foreign_keys = ON") {
       preloadedSnapshot = null
     }
@@ -639,22 +651,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
       }
       sql == "ROLLBACK" -> if (db.inTransaction()) db.endTransaction()
       sql == "PRAGMA foreign_keys = ON" -> db.setForeignKeyConstraintsEnabled(true)
-      isRead ->
-        db.rawQuery(sql, *args).use { cursor ->
-          val names = cursor.columnNames
-          while (cursor.moveToNext()) {
-            val row = JSONObject()
-            names.forEachIndexed { index, name ->
-              row.put(name, when (cursor.getType(index)) {
-                Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
-                Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index)
-                Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(index)
-                else -> cursor.getString(index)
-              })
-            }
-            rows.put(row)
-          }
-        }
+      isRead -> result.put("rows", queryRows(db, sql, *args))
       trimmed.startsWith("CREATE ", ignoreCase = true) ||
         trimmed.startsWith("PRAGMA ", ignoreCase = true) -> {
         if (args.isEmpty()) db.execSQL(sql) else db.execSQL(sql, args)
@@ -677,12 +674,18 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     @Volatile private var preloadStarted = false
     @Volatile private var snapshotConsumed = false
 
+    // Generated from STARTUP_SNAPSHOT by bun scripts/sync-startup-snapshot.mjs
     private const val SCHEMA_VERSION = 1L
-    private const val ITEM_SELECT =
-      "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id, display_name " +
-      "FROM qr_entries " +
-      "LEFT JOIN qr_provider_overrides ON qr_provider_overrides.qr_id = qr_entries.id " +
-      "LEFT JOIN qr_name_overrides ON qr_name_overrides.qr_id = qr_entries.id"
+    private const val DEFAULT_THEME = "System"
+    private const val DEFAULT_HISTORY_LIMIT = 100
+    private const val USER_VERSION_SQL = "PRAGMA user_version"
+    private const val UNHANDLED_SCAN_COUNT_SQL = "SELECT COUNT(DISTINCT payload) AS count FROM scan_history WHERE status = 'UNHANDLED'"
+    private const val RECONCILE_SAVED_SCANS_SQL = "UPDATE scan_history SET status = 'SAVED', payee_id = (SELECT payee_id FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL LIMIT 1) WHERE status = 'UNHANDLED' AND EXISTS (SELECT 1 FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL)"
+    private const val THEME_SQL = "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1"
+    private const val PAYEES_SQL = "SELECT id, manual_name, lookup_key, cached_name FROM payees WHERE EXISTS (SELECT 1 FROM qr_entries q WHERE q.payee_id = payees.id AND q.url IS NULL) ORDER BY manual_name COLLATE NOCASE, id"
+    private const val ITEMS_SQL = "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id, display_name FROM qr_entries LEFT JOIN qr_provider_overrides ON qr_provider_overrides.qr_id = qr_entries.id LEFT JOIN qr_name_overrides ON qr_name_overrides.qr_id = qr_entries.id ORDER BY position, id"
+    private const val HISTORY_SQL = "SELECT id, payload, timestamp, payee_id, status FROM scan_history ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT ? OFFSET ?"
+    // End generated startup snapshot
 
     internal fun preloadDatabase(context: Context) {
       if (preloadStarted) return
@@ -729,52 +732,35 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     }
 
     private fun readInitialSnapshot(db: SQLiteDatabase): String? {
-      val version = db.rawQuery("PRAGMA user_version", emptyArray<String>()).use {
+      val version = db.rawQuery(USER_VERSION_SQL, emptyArray<String>()).use {
         if (it.moveToFirst()) it.getLong(0) else 0L
       }
       if (version != SCHEMA_VERSION) return null
 
-      var unhandled = db.rawQuery(
-        "SELECT COUNT(DISTINCT payload) FROM scan_history WHERE status = 'UNHANDLED'",
-        emptyArray<String>(),
-      ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+      var unhandled = db.rawQuery(UNHANDLED_SCAN_COUNT_SQL, emptyArray<String>()).use {
+        if (it.moveToFirst()) it.getLong(0) else 0L
+      }
 
       if (unhandled > 0L) {
         db.beginTransaction()
         try {
-          db.execSQL(
-            "UPDATE scan_history SET status = 'SAVED', " +
-            "payee_id = (SELECT payee_id FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL LIMIT 1) " +
-            "WHERE status = 'UNHANDLED' " +
-            "AND EXISTS (SELECT 1 FROM qr_entries WHERE payload = scan_history.payload AND url IS NULL)",
-          )
+          db.execSQL(RECONCILE_SAVED_SCANS_SQL)
           db.setTransactionSuccessful()
         } finally {
           db.endTransaction()
         }
-        unhandled = db.rawQuery(
-          "SELECT COUNT(DISTINCT payload) FROM scan_history WHERE status = 'UNHANDLED'",
-          emptyArray<String>(),
-        ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+        unhandled = db.rawQuery(UNHANDLED_SCAN_COUNT_SQL, emptyArray<String>()).use {
+          if (it.moveToFirst()) it.getLong(0) else 0L
+        }
       }
 
-      val theme = db.rawQuery(
-        "SELECT value FROM library_settings WHERE key = 'theme' LIMIT 1",
-        emptyArray<String>(),
-      ).use { if (it.moveToFirst()) it.getString(0) else "System" }
+      val theme = db.rawQuery(THEME_SQL, emptyArray<String>()).use {
+        if (it.moveToFirst()) it.getString(0) else DEFAULT_THEME
+      }
 
-      val payees = queryRows(
-        db,
-        "SELECT id, manual_name, lookup_key, cached_name FROM payees " +
-        "WHERE EXISTS (SELECT 1 FROM qr_entries q WHERE q.payee_id = payees.id AND q.url IS NULL) " +
-        "ORDER BY manual_name COLLATE NOCASE, id",
-      )
-      val items = queryRows(db, "$ITEM_SELECT ORDER BY position, id")
-      val history = queryRows(
-        db,
-        "SELECT id, payload, timestamp, payee_id, status FROM scan_history " +
-        "ORDER BY (status = 'UNHANDLED') DESC, timestamp DESC, id DESC LIMIT 100 OFFSET 0",
-      )
+      val payees = queryRows(db, PAYEES_SQL)
+      val items = queryRows(db, ITEMS_SQL)
+      val history = queryRows(db, HISTORY_SQL, DEFAULT_HISTORY_LIMIT, 0)
 
       return JSONObject()
         .put("theme", theme)

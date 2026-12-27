@@ -4,6 +4,7 @@ import { Image, Text, View } from "nitro-ui-renderer";
 import type { ViewRef } from "nitro-ui-renderer";
 import { useRenderedQr } from "../../app/useRenderedQr";
 import DuitNowQrLogo from "../../assets/ui/DuitNowQrLogo.svg.qrnow";
+import { QR_PARAMS } from "../../domain/qrSpec";
 import type { Provider } from "../../domain/banks";
 import type { RenderedQr } from "../../domain/ports";
 import { useUriBitmap } from "../../host/assets";
@@ -11,7 +12,7 @@ import { useMessages } from "../../theme/Localization";
 import { Button, Glyph, Tap } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 
-const DUITNOW_PINK = "#ED2E67";
+const DUITNOW_PINK = QR_PARAMS.previewInkColor;
 
 function DuitNowCard({
   full,

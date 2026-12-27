@@ -5,7 +5,7 @@ import cases from "../fixtures/qr-cases.json";
 import { findButton, press, renderScreen } from "./helpers";
 import type { RenderedScreen } from "./helpers";
 import { setMockApplicationState } from "./renderer";
-import { mockLibraryStore } from "./store";
+import { Linking, mockLibraryStore } from "./store";
 
 const mockScan = jest.fn(async () => ({ kind: "scan", scanId: 7 }));
 const mockOpen = jest.fn();
@@ -37,6 +37,19 @@ function isBarcodeHandler(value: unknown): value is (raw: string) => void {
 beforeEach(() => {
   mockScan.mockClear();
   mockOpen.mockClear();
+});
+
+test("denied camera permission opens system settings through Nitro Links", async () => {
+  setMockApplicationState("active");
+  mockLibraryStore.hasPermission.mockResolvedValueOnce(false);
+  mockLibraryStore.requestPermissions.mockResolvedValueOnce("{}");
+  const screen = await renderScreen(<ScannerSheet />);
+  try {
+    await press(findButton(screen.root, "Allow camera access in settings"));
+    expect(Linking.openSettings).toHaveBeenCalledTimes(1);
+  } finally {
+    await screen.unmount();
+  }
 });
 
 test("recovers from a camera permission error on retry", async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Linking } from "nitro-links";
 import { CameraScanner as NativeCameraScanner } from "app-librarystore";
 import {
   Application,
@@ -190,7 +191,7 @@ export function ScannerSheet() {
           "Allow camera access in settings",
           "Benarkan akses kamera dalam tetapan",
         )}
-        on={() => store.openAppSettings()}
+        on={() => void Linking.openSettings().catch(() => setFailed(true))}
       />
     ) : (
       <Button

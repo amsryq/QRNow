@@ -33,6 +33,7 @@ export type MockViewRef = {
   opacity: number;
   cornerRadius: number;
   getFrame: () => MockFrame;
+  getFrameInWindow: () => MockFrame;
   setFrame: jest.Mock<void, [MockFrame]>;
   setTranslation: jest.Mock<void, [number, number, number]>;
   setScale: jest.Mock<void, [number, number, number]>;
@@ -185,6 +186,7 @@ export function createMockViewRef(
     opacity: 1,
     cornerRadius: 0,
     getFrame,
+    getFrameInWindow: getFrame,
     setFrame: jest.fn<void, [MockFrame]>(),
     setTranslation: jest.fn<void, [number, number, number]>(),
     setScale: jest.fn<void, [number, number, number]>(),

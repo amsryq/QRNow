@@ -11,6 +11,8 @@ export * from "#nitro/LibraryStore";
 })
 export declare class LibraryStore extends HybridObject {
   public constructor();
+  setAccessibilityHidden(view: View, hidden: boolean): void;
+  focusPopup(view: View, open: boolean): void;
   describeControl(
     view: View,
     label: string,
@@ -18,9 +20,8 @@ export declare class LibraryStore extends HybridObject {
     enabled: boolean,
     activate: () => void,
   ): void;
-  importQr(camera: boolean): Promise<Array<string> | undefined>;
   importPhoto(uri: string): Promise<Array<string>>;
-  listPhotos(limit: number, after: string): Promise<string>;
+  listPhotos(limit: number, offset: number): Promise<string>;
   configureInput(
     view: View,
     ink: string,
@@ -33,28 +34,36 @@ export declare class LibraryStore extends HybridObject {
   sdkVersion(): number;
   reducedMotion(): boolean;
   photoThumbnail(uri: string): Promise<ArrayBuffer>;
-  renderQr(payload: string): Promise<ArrayBuffer>;
-  shareQr(payload: string, name: string, card?: View): Promise<boolean>;
-  saveQrToGallery(payload: string, name: string, card?: View): Promise<boolean>;
+  renderQr(payload: string, pink: boolean): Promise<ArrayBuffer>;
+  shareQr(payload: string, card: View): Promise<boolean>;
+  saveQrToGallery(payload: string, card: View): Promise<boolean>;
   shareText(text: string): Promise<void>;
   execute(sql: string, bindings: string): Promise<string>;
   takeInitialSnapshot(): string | undefined;
-  isMalay(): boolean;
-  setMalay(enabled: boolean): void;
+  deviceLanguage(): string;
+  booleanPreference(key: string, fallback: boolean): boolean;
+  setBooleanPreference(key: string, enabled: boolean): void;
   hasPermission(permission: string): Promise<boolean>;
   requestPermissions(permissions: Array<string>): Promise<string>;
-  openAppSettings(): void;
   availableBankPackages(): Promise<Array<string>>;
   openBank(packageName: string, raw: string, qrName: string): Promise<string>;
   removeCopy(): Promise<boolean>;
   searchContacts(query: string): Promise<string>;
-  resolveContact(lookupKey: string): Promise<Array<string> | undefined>;
-  syncConnectedApps(linksJson: string): Promise<boolean>;
+  resolveContacts(keys: Array<string>): Promise<string>;
+  ownedContactIds(): Promise<Array<string>>;
+  syncConnectedApps(
+    linksJson: string,
+    stale: Array<string>,
+    label: string,
+  ): Promise<boolean>;
   consumeConnectedAppLink(): Promise<string | undefined>;
   sharedPhotoBatch(): Promise<string | undefined>;
   scanSharedPhoto(id: string, index: number): Promise<Array<string>>;
   finishSharedPhotos(id: string): void;
   setSharedPhotosListener(listener: () => void): void;
   clearSharedPhotosListener(): void;
-  currentLocation(): Promise<string | undefined>;
+  currentLocation(
+    maxAgeMs: number,
+    timeoutMs: number,
+  ): Promise<string | undefined>;
 }

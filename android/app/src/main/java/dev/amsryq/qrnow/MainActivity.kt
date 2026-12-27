@@ -4,23 +4,12 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.core.view.WindowInsetsControllerCompat
-import com.margelo.nitro.app.librarystore.MaterialFactory
 import com.margelo.nitro.app.librarystore.NativeBridge
 import com.margelo.nitroui.runtime.NitroActivity
-import org.json.JSONObject
 
 class MainActivity : NitroActivity() {
   override val useDevServer get() = BuildConfig.DEBUG && !BuildConfig.BUNDLED
   private val shareOwner = Any()
-
-  init {
-    MaterialFactory.create = { context, callback ->
-      MaterialControl(context).apply { onAction = callback }
-    }
-    MaterialFactory.update = { view, json ->
-      (view as MaterialControl).model = JSONObject(json)
-    }
-  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     NativeBridge.onActivityCreate(this, intent, shareOwner, savedInstanceState != null)

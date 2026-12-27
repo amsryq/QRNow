@@ -152,20 +152,16 @@ class QRToolsModuleTest {
     ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
 
     val first = app.contentResolver.queryPhotos(limit = 2, offset = 0)
-    assertEquals(3, provider.lastQueryArgs?.getInt(ContentResolver.QUERY_ARG_LIMIT))
+    assertEquals(2, provider.lastQueryArgs?.getInt(ContentResolver.QUERY_ARG_LIMIT))
     assertEquals(0, provider.lastQueryArgs?.getInt(ContentResolver.QUERY_ARG_OFFSET))
-    assertTrue(first.getBoolean("hasMore"))
-    assertEquals("2", first.getString("nextCursor"))
-    val firstItems = first.getJSONArray("items")
+    val firstItems = first
     assertEquals(2, firstItems.length())
     assertEquals("30", firstItems.getJSONObject(0).getString("id"))
     assertEquals("content://media/external/images/media/30", firstItems.getJSONObject(0).getString("uri"))
 
     val second = app.contentResolver.queryPhotos(limit = 2, offset = 2)
-    assertFalse(second.getBoolean("hasMore"))
-    assertFalse(second.has("nextCursor"))
-    assertEquals(1, second.getJSONArray("items").length())
-    assertEquals("10", second.getJSONArray("items").getJSONObject(0).getString("id"))
+    assertEquals(1, second.length())
+    assertEquals("10", second.getJSONObject(0).getString("id"))
   }
 
   @Config(sdk = [29])
@@ -174,13 +170,10 @@ class QRToolsModuleTest {
     ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, FakeMediaProvider(listOf(30L, 20L, 10L)))
 
     val first = app.contentResolver.queryPhotos(limit = 2, offset = 0)
-    assertTrue(first.getBoolean("hasMore"))
-    assertEquals("2", first.getString("nextCursor"))
-    assertEquals(2, first.getJSONArray("items").length())
+    assertEquals(2, first.length())
 
     val second = app.contentResolver.queryPhotos(limit = 2, offset = 2)
-    assertFalse(second.getBoolean("hasMore"))
-    assertEquals("10", second.getJSONArray("items").getJSONObject(0).getString("id"))
+    assertEquals("10", second.getJSONObject(0).getString("id"))
   }
 
   @Test fun photoPermissionSupportsFullAndUserSelectedAccessOnApi34() {

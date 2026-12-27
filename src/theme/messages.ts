@@ -111,6 +111,7 @@ export function createMessages(isMalay: boolean) {
     cleanupNotices,
     app: {
       brand: "QRNow",
+      openInQrNow: t("Open in QRNow", "Buka dalam QRNow"),
       cancel: t("Cancel", "Batal"),
       gotIt: t("Got it", "Faham"),
       working: t("Working…", "Memproses…"),

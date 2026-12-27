@@ -32,6 +32,8 @@ Add English and Bahasa Melayu copy together in the [message catalog](../src/them
 
 ## Icon sources
 
+[Name avatars](../src/theme/avatars.ts) use the normalized display name to select the shape, color, gaze and tilt on device. Show the artwork on a transparent background. The shapes are adapted from [Winkfold](https://winkfold.dev/) Bauhaus (`@winkfold/avatars` 2.7.0, [MIT license](../src/assets/winkfold/LICENSE)). The [asset loader](../src/host/assets.tsx) decodes each body and eye layer once and shares it across names. Keep the display name visible because avatars can repeat.
+
 The original bank icons came from the Malaysian App Store listings for [MAE](https://apps.apple.com/my/app/id1481028763),
 [CIMB OCTO MY](https://apps.apple.com/my/app/id1591184221),
 [RHB Mobile Banking](https://apps.apple.com/my/app/id1440953606),

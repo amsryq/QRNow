@@ -4,7 +4,6 @@ import { useApp } from "../../app/AppProvider";
 import { inspectQrPayload } from "../../domain/library";
 import type { Payee, SavedQr } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
-import { entryInitials } from "../presenters/libraryView";
 import { useMessages } from "../../theme/Localization";
 import { space, spacing } from "../../theme/tokens";
 import {
@@ -233,9 +232,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
     <>
       <View layout={{ alignItems: "center", paddingVertical: spacing.xs }}>
         <Avatar
-          label={entryInitials(
-            name.trim() || (linked ? contactName : payee.manualName),
-          )}
+          name={name.trim() || (linked ? contactName : payee.manualName)}
           size={72}
           radius={36}
           background={c.primaryContainer}

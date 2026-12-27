@@ -5,7 +5,6 @@ import { parseListingUrl } from "../src/domain/model";
 import type { BookmarkedListing, DirectoryListing } from "../src/domain/model";
 import { createMessages } from "../src/theme/messages";
 import {
-  entryInitials,
   formatQrSubtitle,
   presentDirectoryListingRow,
   presentSavedLibrary,
@@ -14,12 +13,6 @@ import { makePayee, makeQr } from "./factories";
 
 const copyEn = createMessages(false);
 const copyMs = createMessages(true);
-
-test("computes uppercase two-word initials", () => {
-  expect(entryInitials("Kak Long")).toBe("KL");
-  expect(entryInitials("  Kopi Pagi Enterprise  ")).toBe("KP");
-  expect(entryInitials("Amir")).toBe("A");
-});
 
 test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI models", () => {
   const amountCase = cases.find((c) => c.id === "static-with-amount");
@@ -92,7 +85,6 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
     key: "q1",
     title: "Kak Long",
     subtitle: "Unknown",
-    avatarText: "KL",
     trailingIcon: "Star",
     trailingAccent: true,
   });
@@ -101,7 +93,6 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
     testID: "multi-qr-payee",
     title: "Amir",
     subtitle: "2 QRs",
-    avatarText: "A",
     trailingIcon: "ChevronRight",
   });
   expect(presented.rows[3]).toMatchObject({
@@ -118,14 +109,12 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
     key: "q1",
     title: "Kak Long",
     badge: undefined,
-    avatarText: "KL",
     trailingIcon: "Star",
   });
   expect(presented.favorites[1]).toMatchObject({
     key: "q2",
     title: "Kopi Pagi",
     badge: "RM 10.00",
-    avatarText: "KP",
     trailingIcon: undefined,
   });
   expect(presented.favorites[2]).toMatchObject({

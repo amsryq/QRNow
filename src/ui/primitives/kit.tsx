@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from "react";
 import {
   GestureRecognizerState,
+  Image,
   LongPressGestureRecognizer,
   TapGestureRecognizer,
   Text,
@@ -25,6 +26,7 @@ import type {
   ViewRef,
 } from "nitro-ui-renderer";
 import { libraryStore } from "../../host/store";
+import { avatarFor } from "../../theme/avatars";
 import { icons } from "../../theme/icons";
 import { spring, springs, timed, tween } from "../../theme/motion";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
@@ -519,9 +521,33 @@ export function Spinner({
   );
 }
 
+function NameAvatar({ name, size }: { name: string; size: number }) {
+  const avatar = useMemo(() => avatarFor(name), [name]);
+  const inset = Math.round(size * 0.12);
+  const imageSize = size - 2 * inset;
+  const layer = {
+    position: "absolute" as const,
+    top: inset,
+    left: inset,
+    width: imageSize,
+    height: imageSize,
+  };
+  return (
+    <View layout={{ width: size, height: size }} style={{ rotate: avatar.rotate }}>
+      <Image
+        image={avatar.body.load()}
+        resizeMode="contain"
+        layout={layer}
+        style={{ tintColor: avatar.color }}
+      />
+      <Image image={avatar.eyes.load()} resizeMode="contain" layout={layer} />
+    </View>
+  );
+}
+
 export function Avatar({
   icon,
-  label,
+  name,
   size = 44,
   radius = 22,
   iconSize = 21,
@@ -529,7 +555,7 @@ export function Avatar({
   color,
 }: {
   icon?: IconName;
-  label?: string;
+  name?: string;
   size?: number;
   radius?: number;
   iconSize?: number;
@@ -537,7 +563,9 @@ export function Avatar({
   color?: string;
 }) {
   const c = useColors();
-  const fg = color ?? c.onPrimaryContainer;
+  if (!icon && name !== undefined) {
+    return <NameAvatar name={name} size={size} />;
+  }
   return (
     <View
       layout={{
@@ -551,12 +579,12 @@ export function Avatar({
         background: background ?? c.primaryContainer,
       }}
     >
-      {icon ? (
-        <Glyph name={icon} size={iconSize} color={fg} />
-      ) : (
-        <Label font="titleMediumEmphasized" color={fg}>
-          {label ?? ""}
-        </Label>
+      {icon && (
+        <Glyph
+          name={icon}
+          size={iconSize}
+          color={color ?? c.onPrimaryContainer}
+        />
       )}
     </View>
   );

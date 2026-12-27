@@ -3,11 +3,36 @@ package dev.amsryq.qrnow
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import com.margelo.nitro.app.librarystore.PhotoPickerHost
 import androidx.core.view.WindowInsetsControllerCompat
 import com.margelo.nitro.app.librarystore.NativeBridge
 import com.margelo.nitroui.runtime.NitroActivity
 
-class MainActivity : NitroActivity() {
+class MainActivity : NitroActivity(), PhotoPickerHost {
+  private var pendingPhoto: ((String?) -> Unit)? = null
+  private val photos = registerForActivityResult(PickVisualMedia()) { uri ->
+    completePhoto(uri?.toString())
+  }
+
+  private fun completePhoto(uri: String?) {
+    val callback = pendingPhoto
+    pendingPhoto = null
+    callback?.invoke(uri)
+  }
+
+  override fun pickPhoto(complete: (String?) -> Unit) {
+    check(pendingPhoto == null && !isFinishing && !isDestroyed)
+    pendingPhoto = complete
+    try {
+      photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    } catch (error: Exception) {
+      pendingPhoto = null
+      throw error
+    }
+  }
+
   override val useDevServer get() = BuildConfig.DEBUG && !BuildConfig.BUNDLED
   private val shareOwner = Any()
 
@@ -37,6 +62,7 @@ class MainActivity : NitroActivity() {
   }
 
   override fun onDestroy() {
+    completePhoto(null)
     if (isFinishing) {
       NativeBridge.onActivityDestroy(shareOwner)
     }

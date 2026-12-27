@@ -96,6 +96,7 @@ export type SharedPhotosPort = {
 export type QrMediaPort = {
   readonly sharedPhotos?: SharedPhotosPort;
   readonly captureQr?: () => Promise<CaptureResult>;
+  readonly pickSystemPhoto?: () => Promise<CaptureResult>;
   readonly ensurePhotoAccess?: () => Promise<boolean>;
   readonly isPartialPhotoAccess?: () => Promise<boolean>;
   readonly listPhotos?: (cursor?: string) => Promise<PhotoPage>;

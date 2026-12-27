@@ -87,11 +87,14 @@ export function useInAppPickers(adapters: AppAdapters) {
     openingRef.current = true;
     const generation = cancelledAt.current;
     try {
-      if (ensurePhotoAccess && !(await ensurePhotoAccess())) {
-        return { kind: "permission" };
-      }
+      const granted = !ensurePhotoAccess || (await ensurePhotoAccess());
       if (requestRef.current || generation !== cancelledAt.current) {
         return { kind: "cancelled" };
+      }
+      if (!granted) {
+        return adapters.qrMedia.pickSystemPhoto
+          ? await adapters.qrMedia.pickSystemPhoto()
+          : { kind: "permission" };
       }
       return await new Promise<CaptureResult>((resolve) => {
         const id = ++nextIdRef.current;
@@ -164,6 +167,8 @@ export function PickerHost({
       <PhotoPickerSheet
         key={request.id}
         listPhotos={listPhotos}
+        pickSystemPhoto={adapters.qrMedia.pickSystemPhoto}
+        onForeground={adapters.system.onForeground}
         decodePhoto={decodePhoto}
         isPartialPhotoAccess={isPartialPhotoAccess}
         onSettle={(result) =>

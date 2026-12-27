@@ -483,7 +483,6 @@ function AppWorkspace({
   const keyboardVisible = useKeyboardInset() > 0;
   const hasBack = useHasBackHandler();
   const theme = useColorScheme() === "dark" ? darkTheme : lightTheme;
-  const status = library.busy ? messages.app.working : message;
 
   useLayoutEffect(() => {
     if (library.ready || library.failed) {
@@ -571,7 +570,7 @@ function AppWorkspace({
             </RootStack.Navigator>
           </NavigationContainer>
           <AppSheet
-            message={status}
+            message={message}
             sort={{ recent: saved.recent, setRecent: saved.setRecent }}
             filters={{
               saved: {
@@ -600,7 +599,7 @@ function AppWorkspace({
             adapters={adapters}
             onSettle={onSettlePicker}
           />
-          {sheets.sheet.kind === "closed" && <StatusNotice text={status} />}
+          {sheets.sheet.kind === "closed" && <StatusNotice text={message} />}
           {library.ready && adapters.qrMedia.sharedPhotos && (
             <SharedPhotos
               source={adapters.qrMedia.sharedPhotos}

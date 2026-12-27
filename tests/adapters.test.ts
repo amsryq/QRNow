@@ -30,6 +30,7 @@ function createMocks(overrides: Partial<NitroLibraryStore> = {}) {
     saveQrToGallery: mock(async () => true),
     renderQr: mock(async () => new ArrayBuffer(8)),
     listPhotos: mock(async () => JSON.stringify([])),
+    pickPhoto: mock(async () => undefined),
     importPhoto: mock(async () => []),
     availableBankPackages: async () => [],
     openBank: mock(async () => "opened"),
@@ -88,6 +89,23 @@ function createMocks(overrides: Partial<NitroLibraryStore> = {}) {
     },
   };
 }
+
+test("system picker decodes only the selected URI and handles cancellation", async () => {
+  const selected = "content://media/picker/1";
+  const results = [undefined, selected];
+  const m = createMocks({
+    pickPhoto: async () => results.shift(),
+    importPhoto: mock(async () => [cases[0].raw]),
+  });
+  const { qrMedia } = createAndroidAdapters(m.store, m.host);
+  expect(await qrMedia.pickSystemPhoto?.()).toEqual({ kind: "cancelled" });
+  expect(m.store.importPhoto).not.toHaveBeenCalled();
+  expect(await qrMedia.pickSystemPhoto?.()).toEqual({
+    kind: "captured",
+    payload: cases[0].raw,
+  });
+  expect(m.store.importPhoto).toHaveBeenCalledWith(selected);
+});
 
 test("createAndroidAdapters pages photos, decodes via Nitro, handles partial access, and maps contacts", async () => {
   const m = createMocks({

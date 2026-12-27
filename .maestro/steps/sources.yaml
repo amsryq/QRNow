@@ -12,6 +12,10 @@ name: capture sources
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: photo-picker
+- tapOn: "Use system picker"
+- assertNotVisible: "Use system picker"
+- back
+- assertVisible: "Use system picker"
 - tapOn:
     id: close-sheet
 - assertNotVisible:

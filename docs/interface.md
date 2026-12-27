@@ -14,6 +14,8 @@ Open one QR directly from Saved or Contacts. For several QRs, show only the bank
 
 Use the [shared bottom sheet](../src/ui/primitives/BottomSheet.tsx) for review and actions. Request camera, photo or contact access when the user chooses that source. Keep the editor mounted while the contact picker is open so cancellation preserves unsaved edits. Hide covered sheets from accessibility traversal and expose the `close-sheet` ID only on the top sheet.
 
+The photo grid shows accessible images newest first and refreshes when QRNow returns to the foreground. The **Use system picker** chip lets users choose an image outside the grid. If gallery access is denied, QRNow opens the Android picker directly.
+
 Use `SheetScrollView` for the primary vertical list in a sheet or picker. A downward drag scrolls the list to the top, then pulls the sheet down in the same gesture. Only the distance past the top counts toward dismissal. Dragging down on the header or backdrop works at any scroll position. Tapping the backdrop also dismisses the sheet.
 
 Keep the QR background white in both themes. Use [useRenderedQr](../src/app/useRenderedQr.ts) for preview ownership. Release the previous preview when replacing it or closing the view. Never expose the raw payload as a spoken label.

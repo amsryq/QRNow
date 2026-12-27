@@ -242,6 +242,7 @@ export function createMessages(isMalay: boolean) {
       },
       pickers: {
         retry: t("Try again", "Cuba lagi"),
+        systemPicker: t("Use system picker", "Guna pemilih sistem"),
         photoEmpty: t("No photos available", "Tiada foto tersedia"),
         photoPartial: t(
           "Showing selected photos",

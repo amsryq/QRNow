@@ -20,6 +20,7 @@ export declare class LibraryStore extends HybridObject {
     enabled: boolean,
     activate: () => void,
   ): void;
+  pickPhoto(): Promise<string | undefined>;
   importPhoto(uri: string): Promise<Array<string>>;
   listPhotos(limit: number, offset: number): Promise<string>;
   configureInput(

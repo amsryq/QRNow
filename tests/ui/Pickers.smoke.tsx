@@ -337,6 +337,58 @@ test("ContactPickerSheet searches, ignores stale responses, clears empty search,
   }
 });
 
+test("system picker cancellation keeps the grid open and resume reloads recent photos", async () => {
+  let refresh: (() => void) | undefined;
+  const listPhotos = jest.fn(async () => ({ items: [], hasMore: false }));
+  const pickSystemPhoto = jest.fn(async () => ({ kind: "cancelled" as const }));
+  const { adapters } = createPickerAdapters({ listPhotos });
+  const screen = await renderScreen(
+    <App adapters={{
+      ...adapters,
+      qrMedia: { ...adapters.qrMedia, pickSystemPhoto },
+      system: {
+        ...adapters.system,
+        onForeground(listener) {
+          refresh = listener;
+          return () => {};
+        },
+      },
+    }} />,
+  );
+  try {
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    expect(allLabels(screen.root)).not.toContain("Working…");
+    expect(allLabels(screen.root)).toContain("Use system picker");
+    await press(findTapByTestId(screen.root, "system-photo-picker"));
+    expect(pickSystemPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.root.findAllByType(PhotoPickerSheet)).toHaveLength(1);
+    expect(listPhotos).toHaveBeenCalledTimes(2);
+    await act(async () => refresh?.());
+    expect(listPhotos).toHaveBeenCalledTimes(3);
+    expect(listPhotos).toHaveBeenLastCalledWith(undefined);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("denying gallery access opens the system picker without listing photos", async () => {
+  const listPhotos = jest.fn(async () => ({ items: [], hasMore: false }));
+  const pickSystemPhoto = jest.fn(async () => ({ kind: "cancelled" as const }));
+  const { adapters } = createPickerAdapters({ listPhotos, ensurePhotoAccess: async () => false });
+  const screen = await renderScreen(
+    <App adapters={{ ...adapters, qrMedia: { ...adapters.qrMedia, pickSystemPhoto } }} />,
+  );
+  try {
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    expect(pickSystemPhoto).toHaveBeenCalledTimes(1);
+    expect(listPhotos).not.toHaveBeenCalled();
+  } finally {
+    await screen.unmount();
+  }
+});
+
 test("photo permission denial keeps Add QR open with notice without mounting PhotoPickerSheet", async () => {
   const listPhotos = jest.fn(async () => ({ items: [], hasMore: false }));
   const { adapters } = createPickerAdapters({

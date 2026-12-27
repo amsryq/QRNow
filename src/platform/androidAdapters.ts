@@ -41,6 +41,7 @@ export type NitroLibraryStore = {
   saveQrToGallery(payload: string, card: ViewRef): Promise<boolean>;
   renderQr(payload: string, pink: boolean): Promise<ArrayBuffer>;
   listPhotos(limit: number, offset: number): Promise<string>;
+  pickPhoto(): Promise<string | undefined>;
   importPhoto(uri: string): Promise<Array<string>>;
   availableBankPackages(): Promise<Array<string>>;
   openBank(packageName: string, raw: string, qrName: string): Promise<string>;
@@ -324,6 +325,16 @@ export function createAndroidAdapters(
     );
   }
 
+  async function decodePhoto(uri: string): Promise<CaptureResult> {
+    try {
+      return mapImportedPhoto(await store.importPhoto(uri));
+    } catch (error) {
+      return isPermissionError(error, "photos_permission")
+        ? { kind: "permission" }
+        : { kind: "failed" };
+    }
+  }
+
   return {
     openRepository: async () => (db ??= openLibrary(store)),
     takeInitialSnapshot: () => {
@@ -415,14 +426,10 @@ export function createAndroidAdapters(
           offset,
         );
       },
-      async decodePhoto(uri) {
-        try {
-          return mapImportedPhoto(await store.importPhoto(uri));
-        } catch (error) {
-          return isPermissionError(error, "photos_permission")
-            ? { kind: "permission" }
-            : { kind: "failed" };
-        }
+      decodePhoto,
+      async pickSystemPhoto() {
+        const uri = await store.pickPhoto();
+        return uri ? decodePhoto(uri) : { kind: "cancelled" };
       },
       async renderQr(raw) {
         const rendered = await host.renderImage(

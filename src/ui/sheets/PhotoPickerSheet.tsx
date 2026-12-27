@@ -10,7 +10,7 @@ import type { CaptureResult, PhotoAsset, PhotoPage } from "../../domain/ports";
 import { useUriBitmap } from "../../host/assets";
 import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
-import { radii, shape, spacing } from "../../theme/tokens";
+import { shape, spacing } from "../../theme/tokens";
 import {
   Avatar,
   Button,
@@ -54,7 +54,7 @@ function PhotoTile({
         overflow: "hidden",
       }}
       style={{
-        cornerRadius: radii.tile,
+        cornerRadius: shape.extraSmall,
         background: c.surfaceContainerHigh,
       }}
     >
@@ -71,10 +71,14 @@ function PhotoTile({
 
 export function PhotoPickerSheet({
   listPhotos,
+  pickSystemPhoto,
+  onForeground,
   decodePhoto,
   isPartialPhotoAccess,
   onSettle,
 }: {
+  readonly pickSystemPhoto?: () => Promise<CaptureResult>;
+  readonly onForeground?: (refresh: () => void) => () => void;
   readonly listPhotos: (cursor?: string) => Promise<PhotoPage>;
   readonly decodePhoto: (uri: string) => Promise<CaptureResult>;
   readonly isPartialPhotoAccess?: () => Promise<boolean>;
@@ -188,13 +192,21 @@ export function PhotoPickerSheet({
         }
       })
       .catch(() => undefined);
-  }, [isPartialPhotoAccess]);
+  }, [isPartialPhotoAccess, reloadNonce]);
 
   const retry = useCallback(() => {
+    if (isSettled()) {
+      return;
+    }
+    setPhotos([]);
+    setHasMore(false);
+    setNextCursor(undefined);
     setLoading(true);
     setError(false);
     setReloadNonce((n) => n + 1);
-  }, []);
+  }, [isSettled]);
+
+  useEffect(() => onForeground?.(retry), [onForeground, retry]);
 
   const handleEndReached = useCallback(() => {
     if (
@@ -225,15 +237,22 @@ export function PhotoPickerSheet({
   );
 
   const selectPhoto = useCallback(
-    async (asset: PhotoAsset) => {
+    async (read: () => Promise<CaptureResult>) => {
       if (decodingRef.current || isSettled()) {
         return;
       }
       decodingRef.current = true;
       setDecoding(true);
       try {
-        const result = await decodePhoto(asset.uri);
+        const result = await read();
         if (!mountedRef.current || isSettled()) {
+          return;
+        }
+        if (result.kind === "cancelled") {
+          decodingRef.current = false;
+          setDecoding(false);
+          // Android's translucent picker can return without a foreground event.
+          retry();
           return;
         }
         finish(result);
@@ -244,7 +263,7 @@ export function PhotoPickerSheet({
         finish({ kind: "failed" });
       }
     },
-    [decodePhoto, finish, isSettled],
+    [finish, isSettled, retry],
   );
 
   const rows = useMemo(() => {
@@ -259,6 +278,41 @@ export function PhotoPickerSheet({
     <PickerSheet
       title={messages.sheets.add.choosePhoto}
       closeLabel={messages.sheets.close}
+      headerExtra={pickSystemPhoto && (
+        <Tap
+          testID="system-photo-picker"
+          label={messages.sheets.pickers.systemPicker}
+          disabled={decoding}
+          on={() => void selectPhoto(pickSystemPhoto)}
+          feedback="button"
+          layout={{
+            alignSelf: "flex-start",
+            marginLeft: spacing.lg,
+            marginBottom: spacing.xs,
+            minHeight: 48,
+            justifyContent: "center",
+          }}
+          style={{ cornerRadius: shape.small }}
+        >
+          <View
+            layout={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: spacing.sm,
+              minHeight: 32,
+              paddingLeft: spacing.sm,
+              paddingRight: spacing.lg,
+              borderWidth: 1,
+            }}
+            style={{ cornerRadius: shape.small, borderColor: c.outlineVariant }}
+          >
+            <Glyph name="Image" size={18} color={c.primary} />
+            <Label font="labelLarge" color={c.onSurface}>
+              {messages.sheets.pickers.systemPicker}
+            </Label>
+          </View>
+        </Tap>
+      )}
       sheetRef={sheetRef}
       onClose={close}
       onDidDismiss={onDidDismiss}
@@ -313,7 +367,7 @@ export function PhotoPickerSheet({
                       size={tileSize}
                       disabled={decoding}
                       onSelect={(selected) => {
-                        void selectPhoto(selected);
+                        void selectPhoto(() => decodePhoto(selected.uri));
                       }}
                     />
                   ))}

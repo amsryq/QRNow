@@ -52,6 +52,10 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 
+interface PhotoPickerHost {
+  fun pickPhoto(complete: (String?) -> Unit)
+}
+
 object NativeBridge {
   @Volatile private var sharedPhotosListener: Callback<() -> Unit>? = null
   private val io = Executors.newSingleThreadExecutor()
@@ -176,19 +180,15 @@ internal fun ContentResolver.queryPhotos(limit: Int, offset: Int): JSONArray {
   val pageSize = limit.coerceIn(1, 200)
   val start = offset.coerceAtLeast(0)
   val projection = arrayOf(MediaStore.Images.Media._ID)
+  val sort = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
   val cursor = if (Build.VERSION.SDK_INT >= 30) {
     val args = Bundle().apply {
       putInt(ContentResolver.QUERY_ARG_LIMIT, pageSize)
       putInt(ContentResolver.QUERY_ARG_OFFSET, start)
-      putStringArray(
-        ContentResolver.QUERY_ARG_SORT_COLUMNS,
-        arrayOf(MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media._ID),
-      )
-      putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+      putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sort)
     }
     query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, args, null)
   } else {
-    val sort = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
     query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, null, null, sort)
   }
   val items = JSONArray()
@@ -434,11 +434,27 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     context.contentResolver.queryPhotos(limit.toInt(), offset.toInt()).toString()
   }
 
+  override fun pickPhoto(): Promise<String?> {
+    val result = Promise<String?>()
+    main.post {
+      try {
+        val host = AndroidHost.activity as PhotoPickerHost
+        host.pickPhoto { result.resolve(it) }
+      } catch (error: Exception) {
+        result.reject(error)
+      }
+    }
+    return result
+  }
+
   override fun importPhoto(uri: String): Promise<Array<String>> = Promise.parallel {
-    if (!context.hasPhotoPermission()) {
+    val image = Uri.parse(uri)
+    if (!context.hasPhotoPermission() && context.checkUriPermission(
+        image, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+      ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
       throw SecurityException("photos_permission")
     }
-    QrCodec.importPhoto(context.contentResolver, Uri.parse(uri))
+    QrCodec.importPhoto(context.contentResolver, image)
   }
 
   private fun bankLaunch(packageName: String): Intent? =

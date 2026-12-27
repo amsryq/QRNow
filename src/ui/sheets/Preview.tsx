@@ -237,6 +237,7 @@ export function Preview({
               variant="secondary"
               icon="Download"
               label={messages.sheets.preview.saveImage}
+              lines={1}
               on={() => send("save")}
             />
           </View>
@@ -245,6 +246,7 @@ export function Preview({
               variant="primary"
               icon="Share2"
               label={messages.sheets.preview.share}
+              lines={1}
               on={() => send("share")}
             />
           </View>

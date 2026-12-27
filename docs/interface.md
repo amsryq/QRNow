@@ -22,7 +22,7 @@ Use [MenuListRow](../src/ui/primitives/MenuListRow.tsx) for rows with secondary 
 
 Group related header shortcuts with `IconButtonGroup`. Give each icon a localized label and a separate target of at least 48 dp. Use the [motion tokens](../src/theme/motion.ts) for native springs and timed exits. With reduced motion enabled, apply the final state immediately.
 
-Build controls with NitroUI. The [split button](../src/ui/primitives/SplitButton.tsx) places the menu in the overlay host and uses native spring interpolation. The [progress ring](../src/ui/primitives/ProgressRing.tsx) uses Android Material's retreat animation and switches to a static arc for reduced motion. Keep the language preference key `malay` in the existing appearance preferences so upgrades preserve the selection.
+Build controls with NitroUI. Keep circular and pill controls round while pressed or held; use the state layer and scale for press feedback instead of morphing their corner radius. The [split button](../src/ui/primitives/SplitButton.tsx) places the menu in the overlay host and uses native spring interpolation. The [progress ring](../src/ui/primitives/ProgressRing.tsx) uses Android Material's retreat animation and switches to a static arc for reduced motion. Keep the language preference key `malay` in the existing appearance preferences so upgrades preserve the selection.
 
 Android fragment transitions require animation resources. Edit [stack motion](../src/theme/navigationMotion.ts) and run `bun scripts/sync-navigation.mjs` to regenerate them. Predictive back uses the stack transition callback.
 

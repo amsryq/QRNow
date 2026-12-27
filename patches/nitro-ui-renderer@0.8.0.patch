@@ -1,0 +1,89 @@
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
+index b38f65776d8faac08b842a01ab800d0b009e712f..0d6d1b98de0048e785c249dc850ab6d155744a73 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
+@@ -30,10 +30,12 @@ private constructor(
+     val metrics = label.resources.displayMetrics
+     val size = fontSize.toFloat()
+     val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, metrics)
+-    updateLineHeight()
+-    if (label.textSize == pixels) return
+-    label.setTextSize(TypedValue.COMPLEX_UNIT_PX, pixels)
+-    nativeState.layoutNode.markDirty()
++    val lineHeightChanged = updateLineHeight()
++    val textSizeChanged = label.textSize != pixels
++    if (!lineHeightChanged && !textSizeChanged) return
++    if (textSizeChanged) label.setTextSize(TypedValue.COMPLEX_UNIT_PX, pixels)
++    // Runs outside a React update, so markDirty() alone never schedules a layout pass.
++    nativeState.invalidateLayout()
+   }
+ 
+   override fun onActivityDetached() {}
+@@ -155,17 +157,18 @@ private constructor(
+ 
+   private var heightSpan: TextLineHeightSpan? = null
+ 
+-  private fun updateLineHeight() {
++  private fun updateLineHeight(): Boolean {
+     val height = lineHeight
+     val pixels = if (height == null) null else {
+       val metrics = label.resources.displayMetrics
+       val scaled = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, height.toFloat(), metrics)
+       ceil(scaled).toInt()
+     }
+-    if (heightSpan?.pixels == pixels) return
++    if (heightSpan?.pixels == pixels) return false
+     heightSpan = pixels?.let(::TextLineHeightSpan)
+     setContent(text)
+     nativeState.layoutNode.markDirty()
++    return true
+   }
+ 
+   private fun setContent(value: String?) {
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
+index 9c19fa457adbb6ff2e27626e3dcfc452bde84bb6..9ca419f13acdd810053a71bb697c47c4d929d0e9 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
+@@ -1,7 +1,9 @@
+ package com.margelo.nitro.renderer
+ 
++import android.text.Layout
+ import android.view.View
+ import android.widget.TextView
++import kotlin.math.ceil
+ 
+ internal fun textMeasure(label: TextView): LayoutNode.Measure =
+   LayoutNode.Measure { width, widthMode, height, heightMode ->
+@@ -15,7 +17,31 @@ internal fun textMeasure(label: TextView): LayoutNode.Measure =
+     val bottom = label.paddingBottom
+     label.setPadding(0, 0, 0, 0)
+     label.measure(widthSpec, heightSpec)
+-    val measuredWidth = label.measuredWidth / density
++    val content = label.text
++    val desiredPixels =
++      if (
++        widthMode != LayoutNode.MEASURE_EXACTLY &&
++          !content.isNullOrEmpty() &&
++          label.layout?.lineCount == 1
++      ) {
++        ceil(Layout.getDesiredWidth(content, label.paint)).toInt()
++      } else {
++        label.measuredWidth
++      }
++    // Yoga rounds (left + width) - left on the pixel grid, which can shave 1 px
++    // when a centered label starts on a half-pixel and trigger false ellipsis/wrap.
++    val widthPixels =
++      if (widthMode == LayoutNode.MEASURE_EXACTLY) {
++        label.measuredWidth
++      } else {
++        val padded = maxOf(label.measuredWidth, desiredPixels) + 1
++        if (widthMode == LayoutNode.MEASURE_AT_MOST) {
++          padded.coerceAtMost(View.MeasureSpec.getSize(widthSpec))
++        } else {
++          padded
++        }
++      }
++    val measuredWidth = widthPixels / density
+     val measuredHeight = label.measuredHeight / density
+     label.setPadding(left, top, right, bottom)
+     LayoutNode.measuredSize(measuredWidth, measuredHeight)

@@ -272,22 +272,18 @@ export function Tap({
       return 0.98;
     };
 
+    const morphsRadius = feedback === "tile" || feedback === "row";
+
     const pressedRadiusFor = (rest: number | undefined) => {
-      if (rest === undefined) {
+      if (!morphsRadius || rest === undefined) {
         return undefined;
       }
       if (feedback === "tile") {
         return Math.max(shape.medium, rest - 6);
       }
-      if (feedback === "pill" || feedback === "button") {
-        return rest >= 20 ? shape.small : Math.max(shape.extraSmall, rest - 4);
-      }
-      if (feedback === "row") {
-        // Detach grouped inner rows (4dp) to full 16dp when scaled so corners
-        // stay cleanly rounded inside ListGroup; keep 16dp single rows at 16dp.
-        return Math.max(rest, shape.large);
-      }
-      return undefined;
+      // Detach grouped inner rows (4dp) to full 16dp when scaled so corners
+      // stay cleanly rounded inside ListGroup; keep 16dp single rows at 16dp.
+      return Math.max(rest, shape.large);
     };
 
     const beginHold = (recognizer: LongPressGestureRecognizer) => {
@@ -355,7 +351,7 @@ export function Tap({
         animRef.current?.stopAnimation(true);
         animRef.current = spring(view, springs.fastSpatial, false, () => {
           view.setScale(1, 1, 1);
-          if (restRadius !== undefined) {
+          if (morphsRadius && restRadius !== undefined) {
             view.cornerRadius = restRadius;
           }
         });
@@ -387,7 +383,7 @@ export function Tap({
       }
       animRef.current = spring(view, springs.fastSpatial, false, () => {
         view.setScale(1, 1, 1);
-        if (restRadius !== undefined) {
+        if (morphsRadius && restRadius !== undefined) {
           view.cornerRadius = restRadius;
         }
       });
@@ -608,6 +604,7 @@ export type ButtonProps = {
   segment?: "start" | "middle" | "end";
   iconOnly?: boolean;
   innerRadius?: number;
+  lines?: number;
 };
 
 export function Button({
@@ -619,6 +616,7 @@ export function Button({
   segment,
   iconOnly,
   innerRadius,
+  lines,
 }: ButtonProps) {
   const viewRef = useRef<ViewRef | null>(null);
   const control = useControl(label, testID, on, viewRef);
@@ -635,13 +633,6 @@ export function Button({
     : iconOnly
       ? 24
       : 26;
-  const pressedRadius = segment
-    ? iconOnly
-      ? shape.extraSmall
-      : shape.medium
-    : iconOnly
-      ? shape.small
-      : shape.medium;
   const holdingRef = useRef(false);
   const animRef = useRef<Animator | undefined>(undefined);
   const layerAnimRef = useRef<Animator | undefined>(undefined);
@@ -669,7 +660,6 @@ export function Button({
         animRef.current?.stopAnimation(true);
         animRef.current = spring(view, springs.fastSpatial, false, () => {
           view.setScale(pressScale, pressScale, 1);
-          view.cornerRadius = pressedRadius;
         });
       }
     };
@@ -697,7 +687,6 @@ export function Button({
         animRef.current?.stopAnimation(true);
         animRef.current = spring(view, springs.fastSpatial, false, () => {
           view.setScale(1, 1, 1);
-          view.cornerRadius = restRadius;
         });
       }
     };
@@ -718,10 +707,8 @@ export function Button({
         }
         animRef.current?.stopAnimation(true);
         view.setScale(pressScale, pressScale, 1);
-        view.cornerRadius = pressedRadius;
         animRef.current = spring(view, springs.fastSpatial, false, () => {
           view.setScale(1, 1, 1);
-          view.cornerRadius = restRadius;
         });
       }
       onRef.current();
@@ -742,7 +729,7 @@ export function Button({
       }
     };
     return [tap, press];
-  }, [iconOnly, pressedRadius, reduced, restRadius]);
+  }, [iconOnly, reduced]);
 
   const background = {
     primary: c.primary,
@@ -829,6 +816,7 @@ export function Button({
           size={segment ? 14 : 15}
           color={color}
           align="center"
+          lines={lines}
           layout={segment ? { flexShrink: 0, paddingHorizontal: 2 } : undefined}
         >
           {label}

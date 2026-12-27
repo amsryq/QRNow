@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Application, View, useSafeAreaInsets } from "nitro-ui-renderer";
+import { Application, ScrollView, ScrollViewContent, View, useSafeAreaInsets } from "nitro-ui-renderer";
 import type { Animator, ViewRef } from "nitro-ui-renderer";
 import { useBackPress, useWindowSize } from "../../host/native";
 import { libraryStore } from "../../host/store";
@@ -45,6 +45,7 @@ export type AnchoredMenuItem = {
   readonly key?: string;
   readonly label: string;
   readonly icon?: IconName;
+  readonly selected?: boolean;
   readonly variant?: ListRowVariant;
   readonly testID?: string;
   readonly on: () => void;
@@ -121,12 +122,12 @@ function AnchoredMenuSurface({
     Math.min(18, (originX - (left + width / 2)) * 0.16),
   );
 
-  const estimatedHeight =
-    (title ? 36 : 0) +
-    items.length * 52 +
-    Math.max(0, items.length - 1) * space.seam +
-    spacing.sm +
-    4;
+  const chromeHeight = (title ? 36 : 0) + spacing.sm + 4;
+  const contentHeight = items.length * 52 + Math.max(0, items.length - 1) * space.seam;
+  const available = window.height - safe.top - safe.bottom - 2 * margin;
+  const menuHeight = Math.min(available, chromeHeight + 6.5 * (52 + space.seam));
+  const estimatedHeight = Math.min(menuHeight, chromeHeight + contentHeight);
+  const scroll = contentHeight > menuHeight - chromeHeight;
   const below = anchor.y + anchor.height + ANCHOR_GAP;
   const fitsBelow = below + estimatedHeight <= window.height - safe.bottom - margin;
   const fitsAbove = anchor.y - ANCHOR_GAP - estimatedHeight >= safe.top + margin;
@@ -306,6 +307,33 @@ function AnchoredMenuSurface({
     return true;
   });
 
+  const options = (
+    <ListGroup>
+      {items.map((item, index) => {
+        const itemKey = item.key ?? `${index}:${item.label}`;
+        return (
+          <View
+            key={itemKey}
+            ref={(node) => {
+              itemRefs.current[index] = node;
+            }}
+          >
+            <ListRow
+              label={item.label}
+              icon={item.icon}
+              variant={item.variant}
+              testID={item.testID}
+              selected={selectedKey ? selectedKey === itemKey : item.selected}
+              on={() =>
+                dismiss({ key: itemKey, index, action: item.on })
+              }
+            />
+          </View>
+        );
+      })}
+    </ListGroup>
+  );
+
   return (
     <View ref={rootRef} layout={fillLayout}>
       <View
@@ -354,30 +382,13 @@ function AnchoredMenuSurface({
             </Label>
           </View>
         ) : null}
-        <ListGroup>
-          {items.map((item, index) => {
-            const itemKey = item.key ?? `${index}:${item.label}`;
-            return (
-              <View
-                key={itemKey}
-                ref={(node) => {
-                  itemRefs.current[index] = node;
-                }}
-              >
-                <ListRow
-                  label={item.label}
-                  icon={item.icon}
-                  variant={item.variant}
-                  testID={item.testID}
-                  selected={selectedKey === itemKey}
-                  on={() =>
-                    dismiss({ key: itemKey, index, action: item.on })
-                  }
-                />
-              </View>
-            );
-          })}
-        </ListGroup>
+        {scroll ? (
+          <View layout={{ height: menuHeight - chromeHeight }}>
+            <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+              <ScrollViewContent>{options}</ScrollViewContent>
+            </ScrollView>
+          </View>
+        ) : options}
       </View>
     </View>
   );

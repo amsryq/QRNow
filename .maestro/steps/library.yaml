@@ -1,18 +1,13 @@
 appId: dev.amsryq.qrnow
 name: library
 ---
-- tapOn:
-    id: open-filters
-- assertVisible: "Apply filters"
+- assertVisible: "One QR"
+- assertVisible: "Multiple QRs"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: saved-filters
-- tapOn:
-    id: close-sheet
-- assertNotVisible:
-    id: close-sheet
 - tapOn:
     id: open-sort
 - assertVisible: "Recently used"
@@ -56,11 +51,9 @@ name: library
       - waitForAnimationToEnd
       - takeScreenshot: search-empty
 - tapOn:
-    id: open-filters
-- tapOn: "Multiple QRs"
-- tapOn: "Apply filters"
+    id: filter-multiple
 - assertVisible: "Clear filters"
-- assertVisible: "Clear filters, Multiple QRs"
+- assertVisible: "Multiple QRs, selected"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
@@ -68,9 +61,8 @@ name: library
       - waitForAnimationToEnd
       - takeScreenshot: filters-applied
 - tapOn:
-    id: clear-filters
-- assertNotVisible:
-    id: clear-filters
+    id: filter-multiple
+- assertNotVisible: "Clear filters"
 - assertVisible: "Ali"
 - tapOn: "Clear search"
 - assertVisible:

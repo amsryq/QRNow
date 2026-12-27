@@ -23,7 +23,6 @@ export type SheetState =
       readonly fromContacts?: boolean;
     }
   | { readonly kind: "sort" }
-  | { readonly kind: "filters"; readonly scope: "saved" | "discover" }
   | { readonly kind: "qr"; readonly qrId: string; readonly view: QrSheetView }
   | {
       readonly kind: "scan";
@@ -57,8 +56,6 @@ export function sheetIdentity(sheet: ActiveSheet): string {
       return `listing:${sheet.listing.id}`;
     case "payee":
       return `payee:${sheet.payeeId}:${Boolean(sheet.editing)}`;
-    case "filters":
-      return `filters:${sheet.scope}`;
     case "add":
     case "scanner":
     case "recent":

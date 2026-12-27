@@ -79,7 +79,8 @@ export type DirectorySearchState = {
   readonly loadMore?: () => Promise<void>;
   readonly nearby: boolean;
   readonly locationFailed: boolean;
-  readonly findNearby?: () => Promise<void>;
+  readonly toggleNearby?: () => void;
+  readonly draft: boolean;
   readonly searched: boolean;
   readonly filtered: boolean;
   readonly items: Array<DirectoryResult>;
@@ -95,11 +96,12 @@ export function useDirectorySearch(
   rateLimitMessage: string,
 ): DirectorySearchState {
   const [query, setQueryState] = useState("");
+  const [draft, setDraft] = useState(false);
   const [results, setResults] = useState<Array<DirectoryResult>>([]);
   const [nearby, setNearby] = useState(false);
   const [locationFailed, setLocationFailed] = useState(false);
   const [searched, setSearched] = useState(false);
-  const [group, setGroup] = useState<DiscoverFilterGroup>("All");
+  const [group, setGroup] = useState<DiscoverFilterGroup>("Masjid");
   const [stateFilter, setStateFilter] = useState("");
   const [revision, setRevision] = useState(0);
   const request = useRef<AbortController | null>(null);
@@ -112,7 +114,6 @@ export function useDirectorySearch(
     request.current?.abort();
     request.current = null;
     setResults([]);
-    setNearby(false);
     setLocationFailed(false);
     setSearched(false);
     setFailed(false);
@@ -128,13 +129,14 @@ export function useDirectorySearch(
     [],
   );
 
-  const clearFilters = () => {
+  function clearFilters() {
     setGroup("All");
     setStateFilter("");
     clearResults();
-  };
+    setNearby(false);
+  }
 
-  async function lookup(page = 1, useLocation = false) {
+  async function lookup(page = 1) {
     if (request.current) {
       return;
     }
@@ -147,21 +149,21 @@ export function useDirectorySearch(
       setNextPage(null);
       setSearched(false);
     }
-    setNearby(useLocation);
+    setDraft(false);
     setLocationFailed(false);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const near = useLocation
+      const near = nearby
         ? await directory.locate?.().catch(() => null)
         : undefined;
       if (request.current !== job) {
         return;
       }
-      if (useLocation && !near) {
+      if (nearby && !near) {
         setLocationFailed(true);
         return;
       }
-      timeout = setTimeout(() => job.abort(), useLocation ? 20_000 : 10_000);
+      timeout = setTimeout(() => job.abort(), nearby ? 20_000 : 10_000);
       const { items, hasMore } = await directory.search(
         { query, group, state: stateFilter, page },
         job.signal,
@@ -211,13 +213,18 @@ export function useDirectorySearch(
     searched,
     nearby,
     locationFailed,
-    findNearby: directory.locate ? () => lookup(1, true) : undefined,
+    draft,
+    toggleNearby: directory.locate ? () => {
+      clearResults();
+      setNearby(!nearby);
+    } : undefined,
     loading,
     failed,
     states: directoryStates,
     setQuery(text) {
       setQueryState(text);
       clearResults();
+      setDraft(Boolean(text));
     },
     setGroup(value) {
       if (value === group) {
@@ -233,12 +240,13 @@ export function useDirectorySearch(
       setStateFilter(value);
       clearResults();
     },
-    filtered: group !== "All" || Boolean(stateFilter),
+    filtered: group !== "All" || Boolean(stateFilter) || nearby,
     items: results,
     clearFilters,
     clearSearch() {
-      clearFilters();
+      clearResults();
       setQueryState("");
+      setDraft(false);
       setRevision((value) => value + 1);
     },
     lookup: () => lookup(),

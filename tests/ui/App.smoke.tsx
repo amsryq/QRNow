@@ -259,13 +259,10 @@ test("Saved filters payees by QR count and clears the selection", async () => {
   const screen = await renderScreen(<App adapters={adapters} />);
   const library = () => propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
   try {
-    await press(findTapByTestId(screen.root, "open-filters"));
-    expect(allLabels(screen.root)).toContain("QRs per payee");
-    await press(findListRow(screen.root, "Multiple QRs"));
-    await press(findButton(screen.root, "Apply filters"));
-    expect(library().search.activeFilterLabel).toBe("Multiple QRs");
+    await press(findTapByTestId(screen.root, "filter-multiple"));
+    expect(library().search.chips[1].selected).toBe(true);
     expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
-    await press(findTapByTestId(screen.root, "clear-filters"));
+    await press(findTapByTestId(screen.root, "filter-multiple"));
     expect(library().list.items).toHaveLength(2);
   } finally {
     await screen.unmount();
@@ -894,7 +891,7 @@ test("interrupted dialog exit delivers one explicit choice", async () => {
   }
 });
 
-test("Charity browses on request and opens the same QR in compact and full previews", async () => {
+test("Charity loads mosques on entry and opens the same QR in compact and full previews", async () => {
   const { adapters } = createFakeAdapters();
   const items = parseInstitutionsResponse({
     institutions: [
@@ -919,6 +916,7 @@ test("Charity browses on request and opens the same QR in compact and full previ
   const app = { ...adapters, directory: { search, resolve } };
   const screen = await renderScreen(<App adapters={app} />);
   try {
+    expect(search).not.toHaveBeenCalled();
     expect(allLabels(screen.root)).toContain("Charity");
     await press(findTapByTestId(screen.root, "tab-discover"));
     const charity = () => {
@@ -928,9 +926,12 @@ test("Charity browses on request and opens the same QR in compact and full previ
       }
       return propsOf(tab, LibraryScreen);
     };
-    expect(charity().search.submitLabel).toBe("Browse all");
-    expect(search).not.toHaveBeenCalled();
-    await act(async () => charity().search.onSubmit?.());
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith(
+      { query: "", group: "Masjid", state: "", page: 1 },
+      expect.anything(),
+      undefined,
+    );
     expect(charity().list.items[0].subtitle).toBe("Klang, Selangor");
     await act(async () => charity().list.items[0].onPress());
     expect(resolve).toHaveBeenCalledTimes(1);
@@ -952,7 +953,42 @@ test("Charity browses on request and opens the same QR in compact and full previ
   }
 });
 
-test("Charity keeps both actions in place and Browse all never retries location", async () => {
+test("Charity preserves results across tabs and waits for submission of draft text", async () => {
+  const { adapters } = createFakeAdapters();
+  const search = jest.fn(fixtureDirectory.search);
+  const directory = { ...fixtureDirectory, search };
+  const screen = await renderScreen(<App adapters={{ ...adapters, directory }} />);
+  const tap = (id: string) => press(findTapByTestId(screen.root, id));
+  try {
+    await tap("tab-discover");
+    await tap("tab-saved");
+    await tap("tab-discover");
+    expect(search).toHaveBeenCalledTimes(1);
+    await tap("directory-type");
+    await press(findListRow(screen.root, "Surau"));
+    expect(search).toHaveBeenLastCalledWith(
+      { query: "", group: "Surau", state: "", page: 1 },
+      expect.anything(),
+      undefined,
+    );
+    const library = () => propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
+    await act(async () => library().search.onQueryChange("Surau Aman"));
+    await tap("directory-state");
+    await press(findListRow(screen.root, "Selangor"));
+    expect(search).toHaveBeenCalledTimes(2);
+    await tap("directory-search");
+    expect(search).toHaveBeenLastCalledWith(
+      { query: "Surau Aman", group: "Surau", state: "Selangor", page: 1 },
+      expect.anything(),
+      undefined,
+    );
+    expect(library().list.items.map((row) => row.title)).toEqual(["Surau Aman"]);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("Near me requests location only on selection and toggles back to normal results", async () => {
   const { adapters } = createFakeAdapters();
   const location = Promise.withResolvers<null>();
   const locate = jest.fn(() => location.promise);
@@ -963,21 +999,18 @@ test("Charity keeps both actions in place and Browse all never retries location"
   );
   try {
     await press(findTapByTestId(screen.root, "tab-discover"));
-    const tab = (id: string) => screen.root.find((node) => node.props.testID === id);
-    const browse = tab("directory-search");
-    const nearby = tab("directory-nearby");
+    expect(locate).not.toHaveBeenCalled();
+    expect(search).toHaveBeenCalledTimes(1);
+    const nearby = findTapByTestId(screen.root, "directory-nearby");
     await press(nearby);
     expect(allLabels(screen.root)).toContain("Searching…");
-    expect(browse.props.disabled).toBe(true);
-    expect(nearby.props.disabled).toBe(true);
     await act(async () => location.resolve(null));
     expect(allLabels(screen.root)).toContain("Location unavailable");
-    expect(search).not.toHaveBeenCalled();
-    await press(browse);
+    expect(search).toHaveBeenCalledTimes(1);
+    await press(nearby);
     expect(allLabels(screen.root)).toContain("Masjid Damai");
     expect(locate).toHaveBeenCalledTimes(1);
-    expect(tab("directory-nearby")).toBe(nearby);
-    expect(tab("directory-search")).toBe(browse);
+    expect(search).toHaveBeenCalledTimes(2);
   } finally {
     await screen.unmount();
   }
@@ -1012,7 +1045,6 @@ test("Charity retries, appends unique results and shares only the link after a c
       }
       return propsOf(tab, LibraryScreen);
     };
-    await act(async () => charity().search.onSubmit?.());
     expect(charity().search.submitLabel).toBe("Try again");
     const initialKey = charity().scrollKey;
     await act(async () => charity().search.onSubmit?.());
@@ -1077,7 +1109,6 @@ test.each([
         }
         return propsOf(tab, LibraryScreen);
       };
-      await act(async () => charity().search.onSubmit?.());
       await act(async () => charity().list.items[0].onPress());
       await act(async () => {
         await new Promise<void>((resolve) => {

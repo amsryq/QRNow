@@ -15,7 +15,8 @@ import WordmarkDark from "../../assets/ui/WordmarkDark.svg.qrnow";
 import { spring, springs } from "../../theme/motion";
 import { useTheme } from "../../theme/ThemeProvider";
 import { radii, shape, space, spacing } from "../../theme/tokens";
-import { ConnectedTabs } from "../primitives/ConnectedTabs";
+import { FilterChip } from "../primitives/FilterChip";
+import type { FilterChipProps } from "../primitives/FilterChip";
 import { InfoDialog } from "../primitives/InfoDialog";
 import { MenuListRow } from "../primitives/MenuListRow";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
@@ -52,22 +53,13 @@ export type LibraryScreenProps = {
   readonly search: {
     readonly query: string;
     readonly placeholder: string;
-    readonly filtersLabel: string;
+    readonly chips: ReadonlyArray<FilterChipProps>;
     readonly onQueryChange: (text: string) => void;
-    readonly clearFiltersLabel: string;
-    readonly activeFilterLabel?: string;
-    readonly onOpenFilters: () => void;
-    readonly onClearFilters: () => void;
     readonly source?: {
       readonly credit: string;
       readonly title: string;
       readonly notice: string;
       readonly privacy: string;
-    };
-    readonly nearby?: {
-      label: string;
-      active: boolean;
-      onPress: () => void;
     };
     readonly submitLabel?: string;
     readonly onSubmit?: () => void;
@@ -139,30 +131,28 @@ function SearchSection({
         placeholder={search.placeholder}
         onSubmit={search.onSubmit}
         onChangeText={search.onQueryChange}
-        marginBottom={search.source ? 0 : spacing.md}
+        marginBottom={spacing.xs}
         style={{ cornerRadius: shape.full }}
         leading={<Glyph name="Search" color={c.onSurfaceVariant} />}
-        trailing={
+        trailing={search.onSubmit && (
           <Tap
             feedback="pill"
-            on={search.onOpenFilters}
-            label={search.filtersLabel}
-            testID="open-filters"
-            layout={{
-              width: 48,
-              height: 48,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-            style={{ cornerRadius: 24 }}
+            on={search.onSubmit}
+            disabled={busy}
+            label={search.submitLabel}
+            testID="directory-search"
+            layout={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
+            style={{ cornerRadius: shape.full }}
           >
-            <Glyph
-              name="SlidersHorizontal"
-              color={search.activeFilterLabel ? c.primary : c.onSurfaceVariant}
-            />
+            <Glyph name="ChevronRight" color={c.primary} />
           </Tap>
-        }
+        )}
       />
+      <View layout={{ ...row, flexWrap: "wrap", gap: spacing.sm, rowGap: 0 }}>
+        {search.chips.map((chip) => (
+          <FilterChip key={chip.testID} {...chip} />
+        ))}
+      </View>
       {search.source && (
         <View layout={{ ...row, justifyContent: "flex-end" }}>
           <InfoDialog
@@ -187,53 +177,6 @@ function SearchSection({
           </InfoDialog>
         </View>
       )}
-      {search.submitLabel && search.onSubmit && (
-        <View layout={{ marginBottom: spacing.sm }}>
-          <ConnectedTabs
-            disabled={busy}
-            first={{
-              testID: "directory-search",
-              label: search.submitLabel,
-              onSelect: search.onSubmit,
-            }}
-            second={
-              search.nearby && {
-                testID: "directory-nearby",
-                label: search.nearby.label,
-                onSelect: search.nearby.onPress,
-              }
-            }
-            secondSelected={!!search.nearby?.active}
-          />
-        </View>
-      )}
-      {search.activeFilterLabel ? (
-        <Tap
-          feedback="pill"
-          stateLayerColor={c.onSecondaryContainer}
-          on={search.onClearFilters}
-          label={`${search.clearFiltersLabel}, ${search.activeFilterLabel}`}
-          testID="clear-filters"
-          layout={{
-            ...row,
-            alignSelf: "flex-start",
-            maxWidth: "100%",
-            minHeight: 48,
-            marginBottom: spacing.sm,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: 10,
-          }}
-          style={{
-            cornerRadius: shape.full,
-            background: c.secondaryContainer,
-          }}
-        >
-          <Label font="labelLargeEmphasized" color={c.onSecondaryContainer}>
-            {search.activeFilterLabel}
-          </Label>
-          <Glyph name="X" size={18} color={c.onSecondaryContainer} />
-        </Tap>
-      ) : null}
     </>
   );
 }

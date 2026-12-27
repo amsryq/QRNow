@@ -5,25 +5,29 @@ name: discovery
     text: Charity
     retryTapIfNoChange: true
 - assertVisible: "Search by name or city"
+- assertVisible: ".*Masjid Damai.*"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: discover
 - tapOn:
-    id: open-filters
+    id: directory-type
 - assertVisible: "Surau"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: discover-filters
+- tapOn: "All"
 - tapOn:
-    id: close-sheet
-- assertNotVisible:
-    id: close-sheet
-- tapOn:
-    id: directory-search
+    id: directory-state
+- scrollUntilVisible:
+    element: "Selangor"
+    direction: DOWN
+    visibilityPercentage: 100
+- tapOn: "Selangor"
+- assertVisible: "State, Selangor, selected"
 - assertVisible: ".*Masjid Damai.*"
 - assertVisible: "Near me"
 - runFlow:
@@ -35,7 +39,7 @@ name: discovery
     element: "Surau Desa Permai.*"
     direction: DOWN
     visibilityPercentage: 100
-- assertVisible: "Browse all"
+- assertVisible: "Type"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}

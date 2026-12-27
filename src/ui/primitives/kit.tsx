@@ -30,13 +30,7 @@ import { avatarFor } from "../../theme/avatars";
 import { icons } from "../../theme/icons";
 import { spring, springs, timed, tween } from "../../theme/motion";
 import { useColors, useTheme } from "../../theme/ThemeProvider";
-import {
-  shape,
-  space,
-  spacing,
-  stateLayer,
-  type,
-} from "../../theme/tokens";
+import { shape, space, spacing, stateLayer, type } from "../../theme/tokens";
 import type { PaletteColors } from "../../theme/tokens";
 import { ProgressRing } from "./ProgressRing";
 import { ReducedMotion } from "./MotionPreference";
@@ -231,7 +225,9 @@ export function Tap({
   const holdingRef = useRef(false);
   const animRef = useRef<Animator | undefined>(undefined);
   const layerAnimRef = useRef<Animator | undefined>(undefined);
-  const pressOriginRef = useRef<{ x: number; y: number } | undefined>(undefined);
+  const pressOriginRef = useRef<{ x: number; y: number } | undefined>(
+    undefined,
+  );
   useLayoutEffect(() => {
     onRef.current = on;
     longPressRef.current = onLongPress;
@@ -510,7 +506,9 @@ export function Spinner({
   const dimension = size === "large" ? 36 : 20;
   const reduced = useContext(ReducedMotion);
   return (
-    <View layout={{ alignItems: "center", justifyContent: "center", ...layout }}>
+    <View
+      layout={{ alignItems: "center", justifyContent: "center", ...layout }}
+    >
       <ProgressRing
         layout={{ width: dimension, height: dimension }}
         diameter={dimension}
@@ -533,7 +531,10 @@ function NameAvatar({ name, size }: { name: string; size: number }) {
     height: imageSize,
   };
   return (
-    <View layout={{ width: size, height: size }} style={{ rotate: avatar.rotate }}>
+    <View
+      layout={{ width: size, height: size }}
+      style={{ rotate: avatar.rotate }}
+    >
       <Image
         image={avatar.body.load()}
         resizeMode="contain"
@@ -617,11 +618,7 @@ export function ListGroup({ children }: { children: ReactNode }) {
 }
 
 export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "tonal"
-  | "danger"
-  | "ghost";
+  "primary" | "secondary" | "tonal" | "danger" | "ghost";
 
 export type ButtonProps = {
   label: string;
@@ -633,6 +630,7 @@ export type ButtonProps = {
   iconOnly?: boolean;
   innerRadius?: number;
   lines?: number;
+  disabled?: boolean;
 };
 
 export function Button({
@@ -645,9 +643,10 @@ export function Button({
   iconOnly,
   innerRadius,
   lines,
+  disabled,
 }: ButtonProps) {
   const viewRef = useRef<ViewRef | null>(null);
-  const control = useControl(label, testID, on, viewRef);
+  const control = useControl(label, testID, disabled ? undefined : on, viewRef);
   const c = useColors();
   const reduced = useContext(ReducedMotion);
   const onRef = useRef(on);
@@ -666,6 +665,9 @@ export function Button({
   const layerAnimRef = useRef<Animator | undefined>(undefined);
 
   const gestures = useMemo(() => {
+    if (disabled) {
+      return [];
+    }
     const pressScale = iconOnly ? 0.94 : 0.97;
 
     const beginHold = () => {
@@ -757,7 +759,7 @@ export function Button({
       }
     };
     return [tap, press];
-  }, [iconOnly, reduced]);
+  }, [disabled, iconOnly, reduced]);
 
   const background = {
     primary: c.primary,
@@ -813,6 +815,7 @@ export function Button({
       style={{
         cornerRadius: restRadius,
         background: segment ? undefined : background,
+        opacity: disabled ? 0.65 : 1,
       }}
     >
       {segment && (
@@ -926,9 +929,7 @@ function ToggleSwitch({ value }: { value: boolean }) {
     const immediate = previous === null || previous === value || reduced;
     const targetX = value ? 20 : 0;
     const targetScale = value ? 1 : 0.72;
-    const trackBg = processColor(
-      value ? c.primary : c.surfaceContainerHighest,
-    );
+    const trackBg = processColor(value ? c.primary : c.surfaceContainerHighest);
     const borderCol = processColor(value ? c.primary : c.outline);
     const thumbBg = processColor(value ? c.onPrimary : c.outline);
 
@@ -962,7 +963,14 @@ function ToggleSwitch({ value }: { value: boolean }) {
         });
       }
     }
-  }, [value, reduced, c.primary, c.surfaceContainerHighest, c.outline, c.onPrimary]);
+  }, [
+    value,
+    reduced,
+    c.primary,
+    c.surfaceContainerHighest,
+    c.outline,
+    c.onPrimary,
+  ]);
 
   return (
     <View
@@ -1052,7 +1060,13 @@ export function ListRow({
   const reduced = useContext(ReducedMotion);
   const checkRef = useRef<ViewRef>(null);
   const wasSelectedRef = useRef(selected);
-  const appearance = resolveRowAppearance(variant, selected, grouped, single, c);
+  const appearance = resolveRowAppearance(
+    variant,
+    selected,
+    grouped,
+    single,
+    c,
+  );
   const isSwitch = checked !== undefined;
 
   useLayoutEffect(() => {

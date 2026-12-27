@@ -262,7 +262,6 @@ function SavedTabScreen({
       <LibraryScreen
         brandTitle={messages.app.brand}
         scrollKey={saved.revision}
-        bottomPadding={104}
         headerActions={sharedHeader}
         attention={
           library.unhandledScanCount
@@ -354,32 +353,24 @@ function DiscoverTabScreen({
             : listing.distanceKm < 0.1
               ? "<0.1 km"
               : `${listing.distanceKm.toFixed(1)} km`,
-        subtitle: [
-          listingLocation(listing),
-          listing.sourceOnly && messages.library.sourceOnly,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        subtitle: listingLocation(listing),
       })),
-    [discover.items, openSheet, messages],
+    [discover.items, openSheet],
   );
 
   return (
     <LibraryScreen
       brandTitle={messages.app.brand}
       scrollKey={discover.revision}
-      bottomPadding={104}
       headerActions={sharedHeader}
-      banner={
-        rows.length
-          ? undefined
-          : {
-              title: messages.library.discoverTitle,
-              subtitle: messages.library.discoverNotice,
-            }
-      }
       search={{
-        placeholder: messages.library.searchDiscoverPlaceholder,
+        placeholder: copy.searchDiscoverPlaceholder,
+        source: {
+          credit: copy.directoryCredit,
+          title: copy.directoryInfo,
+          notice: copy.discoverNotice,
+          privacy: copy.directoryPrivacy,
+        },
         filtersLabel: messages.sheets.titles.filters,
         query: discover.query,
         onQueryChange: discover.setQuery,
@@ -394,51 +385,36 @@ function DiscoverTabScreen({
             .join(", ") || undefined,
         onOpenFilters: () => openSheet({ kind: "filters", scope: "discover" }),
         onClearFilters: discover.clearFilters,
-        nearby:
-          !discover.loading && discover.findNearby
-            ? {
-                label: copy.nearby,
-                onPress: () => {
-                  void Keyboard.dismiss();
-                  void discover.findNearby?.();
-                },
-              }
-            : undefined,
-        submitLabel: rows.length
-          ? undefined
-          : discover.loading
-            ? copy.searching
-            : discover.failed
-              ? messages.sheets.pickers.retry
-              : discover.query.trim() || discover.filtered
-                ? copy.searchButton
-                : copy.browse,
-        onSubmit: () => {
-          void Keyboard.dismiss();
-          if (discover.failed && discover.nearby) {
-            void discover.findNearby?.();
-          } else {
-            void discover.lookup();
-          }
-        },
-      }}
-      list={{
-        heading: discover.nearby ? copy.nearest : copy.discoverTitle,
-        toggle: discover.findNearby
+        nearby: discover.findNearby
           ? {
-              label: discover.nearby ? copy.browse : copy.nearby,
+              label: copy.nearby,
+              active: discover.nearby,
               onPress: () => {
-                if (discover.nearby) {
-                  void discover.lookup();
-                } else {
-                  void discover.findNearby?.();
-                }
+                void Keyboard.dismiss();
+                void discover.findNearby?.();
               },
             }
           : undefined,
+        submitLabel:
+          discover.failed && !discover.nearby && !rows.length
+            ? messages.sheets.pickers.retry
+            : discover.query.trim() || discover.filtered
+              ? copy.searchButton
+              : copy.browse,
+        onSubmit: () => {
+          void Keyboard.dismiss();
+          void discover.lookup();
+        },
+      }}
+      list={{
+        heading: discover.nearby
+          ? copy.nearest
+          : discover.query.trim() || discover.filtered
+            ? copy.resultsHeading
+            : copy.discoverHeading,
         items: rows,
         directory: true,
-        loading: discover.loading,
+        loading: discover.loading ? copy.searching : undefined,
         more: discover.loadMore
           ? {
               label: discover.failed
@@ -468,9 +444,9 @@ function DiscoverTabScreen({
               : discover.searched
                 ? noMatches(copy, discover)
                 : {
-                    icon: "Search",
+                    icon: "Mosque",
                     title: copy.discoverHeading,
-                    message: copy.browseHint,
+                    message: discover.findNearby ? copy.browseHint : copy.filterHint,
                   }
       }
     />

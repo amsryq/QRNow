@@ -11,6 +11,7 @@ import ChevronRight from "../assets/ui/ChevronRight.svg.qrnow";
 import ArrowDownUp from "../assets/ui/ArrowDownUp.svg.qrnow";
 import Bookmark from "../assets/ui/Bookmark.svg.qrnow";
 import Compass from "../assets/ui/Compass.svg.qrnow";
+import Mosque from "../assets/ui/Mosque.svg.qrnow";
 import Plus from "../assets/ui/Plus.svg.qrnow";
 import X from "../assets/ui/X.svg.qrnow";
 import ScanLine from "../assets/ui/ScanLine.svg.qrnow";
@@ -43,6 +44,7 @@ export const icons = {
   ArrowDownUp,
   Bookmark,
   Compass,
+  Mosque,
   Plus,
   X,
   ScanLine,

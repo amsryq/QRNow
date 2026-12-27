@@ -22,15 +22,35 @@ name: discovery
     id: close-sheet
 - assertNotVisible:
     id: close-sheet
-- tapOn: "Browse all"
-- assertVisible: ".*Masjid TEST ONLY.*"
-- waitForAnimationToEnd
+- tapOn:
+    id: directory-search
+- assertVisible: ".*Masjid Damai.*"
+- assertVisible: "Near me"
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
     commands:
-      - takeScreenshot: charity-results
-- tapOn: ".*Masjid TEST ONLY.*"
+      - takeScreenshot: discover-results
+- scrollUntilVisible:
+    element: "Surau Desa Permai.*"
+    direction: DOWN
+    visibilityPercentage: 100
+- assertVisible: "Browse all"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: discover-end
+- tapOn:
+    id: directory-nearby
+- assertVisible: "Nearby"
+- assertVisible: "Masjid Damai.*0.1 km.*"
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: discover-nearby
+- tapOn: ".*Masjid Damai.*"
 - assertVisible: "Expand QR"
 - waitForAnimationToEnd
 - runFlow:

@@ -1,9 +1,9 @@
 import { adapters as native } from "../src/AndroidApp";
 import { eligibility } from "../src/domain/duitnow";
 import { App as QRNow } from "../src/App";
-import { parseInstitutionsResponse } from "../src/platform/directoryResponse";
 import type { AppAdapters } from "../src/domain/ports";
 import { makePayee } from "./factories";
+import { fixtureDirectory } from "./fixtures/directory";
 import cases from "./fixtures/qr-cases.json";
 
 async function seedLibrary() {
@@ -58,19 +58,7 @@ let photos: ReturnType<typeof gallery> | undefined;
 const adapters: AppAdapters = {
   ...native,
   directory: {
-    search: async () => ({
-      items: parseInstitutionsResponse({
-        institutions: [{
-          id: 1,
-          name: "Masjid TEST ONLY",
-          category: "masjid",
-          slug: "test-only",
-          city: "Klang",
-          state: "Selangor",
-        }],
-      }),
-      hasMore: false,
-    }),
+    ...fixtureDirectory,
     resolve: async () => payload("merchant-embedded-crc-marker"),
   },
   qrMedia: {

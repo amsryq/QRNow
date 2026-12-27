@@ -7,11 +7,16 @@ import {
   useSafeAreaInsets,
 } from "nitro-ui-renderer";
 import type { ViewRef } from "nitro-ui-renderer";
+import SedekahMasjid from "../../assets/ui/SedekahMasjid.svg.qrnow";
+import SedekahLight from "../../assets/ui/SedekahWordmark.svg.qrnow";
+import SedekahDark from "../../assets/ui/SedekahWordmarkDark.svg.qrnow";
 import WordmarkLight from "../../assets/ui/Wordmark.svg.qrnow";
 import WordmarkDark from "../../assets/ui/WordmarkDark.svg.qrnow";
 import { spring, springs } from "../../theme/motion";
 import { useTheme } from "../../theme/ThemeProvider";
 import { radii, shape, space, spacing } from "../../theme/tokens";
+import { ConnectedTabs } from "../primitives/ConnectedTabs";
+import { InfoDialog } from "../primitives/InfoDialog";
 import { MenuListRow } from "../primitives/MenuListRow";
 import type { EntityRowData, TileItemData } from "../primitives/Collection";
 import { EmptyState } from "../primitives/EmptyState";
@@ -34,16 +39,11 @@ import { TextField } from "../primitives/TextField";
 export type LibraryScreenProps = {
   readonly brandTitle: string;
   readonly scrollKey: number;
-  readonly bottomPadding: number;
   readonly headerActions: {
     readonly recentLabel: string;
     readonly settingsLabel: string;
     readonly onOpenRecent: () => void;
     readonly onOpenSettings: () => void;
-  };
-  readonly banner?: {
-    readonly title: string;
-    readonly subtitle: string;
   };
   readonly attention?: {
     readonly title: string;
@@ -58,7 +58,17 @@ export type LibraryScreenProps = {
     readonly activeFilterLabel?: string;
     readonly onOpenFilters: () => void;
     readonly onClearFilters: () => void;
-    readonly nearby?: { label: string; onPress: () => void };
+    readonly source?: {
+      readonly credit: string;
+      readonly title: string;
+      readonly notice: string;
+      readonly privacy: string;
+    };
+    readonly nearby?: {
+      label: string;
+      active: boolean;
+      onPress: () => void;
+    };
     readonly submitLabel?: string;
     readonly onSubmit?: () => void;
   };
@@ -70,8 +80,7 @@ export type LibraryScreenProps = {
     readonly heading: string;
     readonly items: Array<EntityRowData>;
     readonly directory?: boolean;
-    readonly toggle?: { label: string; onPress: () => void };
-    readonly loading?: boolean;
+    readonly loading?: string;
     readonly more?: { label: string; onPress: () => void };
     readonly sort?: {
       readonly label: string;
@@ -114,27 +123,23 @@ function Header({
 }
 
 function SearchSection({
-  banner,
+  busy,
   search,
 }: {
-  readonly banner?: LibraryScreenProps["banner"];
+  readonly busy: boolean;
   readonly search: LibraryScreenProps["search"];
 }) {
   const c = useColors();
+  const SedekahWordmark = useTheme().dark ? SedekahDark : SedekahLight;
   return (
     <>
-      {banner && (
-        <View layout={{ gap: spacing.xs, marginBottom: spacing.lg }}>
-          <Label font="headlineSmallEmphasized">{banner.title}</Label>
-          <Label muted>{banner.subtitle}</Label>
-        </View>
-      )}
       <TextField
         value={search.query}
+        accessibilityLabel={search.placeholder}
         placeholder={search.placeholder}
         onSubmit={search.onSubmit}
         onChangeText={search.onQueryChange}
-        marginBottom={spacing.md}
+        marginBottom={search.source ? 0 : spacing.md}
         style={{ cornerRadius: shape.full }}
         leading={<Glyph name="Search" color={c.onSurfaceVariant} />}
         trailing={
@@ -158,6 +163,50 @@ function SearchSection({
           </Tap>
         }
       />
+      {search.source && (
+        <View layout={{ ...row, justifyContent: "flex-end" }}>
+          <InfoDialog
+            title={search.source.title}
+            details={[search.source.notice]}
+            advice={search.source.privacy}
+          >
+            <View
+              layout={{
+                ...row,
+                gap: spacing.xs,
+                paddingHorizontal: spacing.sm,
+              }}
+            >
+              <Label font="meta" muted>
+                {search.source.credit}
+              </Label>
+              <SedekahMasjid width={22} height={22} />
+              <SedekahWordmark width={72} height={16} />
+              <Glyph name="Info" size={16} color={c.onSurfaceVariant} />
+            </View>
+          </InfoDialog>
+        </View>
+      )}
+      {search.submitLabel && search.onSubmit && (
+        <View layout={{ marginBottom: spacing.sm }}>
+          <ConnectedTabs
+            disabled={busy}
+            first={{
+              testID: "directory-search",
+              label: search.submitLabel,
+              onSelect: search.onSubmit,
+            }}
+            second={
+              search.nearby && {
+                testID: "directory-nearby",
+                label: search.nearby.label,
+                onSelect: search.nearby.onPress,
+              }
+            }
+            secondSelected={!!search.nearby?.active}
+          />
+        </View>
+      )}
       {search.activeFilterLabel ? (
         <Tap
           feedback="pill"
@@ -185,32 +234,13 @@ function SearchSection({
           <Glyph name="X" size={18} color={c.onSecondaryContainer} />
         </Tap>
       ) : null}
-      {search.submitLabel && search.onSubmit && (
-        <View layout={{ ...row, gap: spacing.sm }}>
-          <View layout={{ flex: 1 }}>
-            <Button label={search.submitLabel} on={search.onSubmit} />
-          </View>
-          {search.nearby && (
-            <View layout={{ flex: 1 }}>
-              <Button
-                variant="secondary"
-                icon="Compass"
-                label={search.nearby.label}
-                on={search.nearby.onPress}
-              />
-            </View>
-          )}
-        </View>
-      )}
     </>
   );
 }
 
 export function LibraryScreen({
   scrollKey,
-  bottomPadding,
   headerActions,
-  banner,
   attention,
   search,
   favorites,
@@ -250,9 +280,15 @@ export function LibraryScreen({
       }}
       style={{ background: c.surface }}
     >
-      <View layout={{ paddingHorizontal: space.screen, paddingTop: spacing.md }}>
+      <View
+        layout={{ paddingHorizontal: space.screen, paddingTop: spacing.md }}
+      >
         <Header {...headerActions} />
-        <SearchSection key={scrollKey} banner={banner} search={search} />
+        <SearchSection
+          key={list.directory ? undefined : scrollKey}
+          search={search}
+          busy={!!list.loading}
+        />
         {attention && (
           <Tap
             feedback="row"
@@ -278,85 +314,7 @@ export function LibraryScreen({
           </Tap>
         )}
       </View>
-      {list.directory && list.items.length ? (
-        <ScrollView
-          key={scrollKey}
-          contentInsetAdjustmentBehavior="never"
-          layout={{ flex: 1, marginBottom: 84 + safe.bottom }}
-        >
-          <ScrollViewContent
-            layout={{
-              paddingHorizontal: space.screen,
-              paddingBottom: spacing.sm,
-            }}
-          >
-            <View layout={row}>
-              <Label
-                font="titleMediumEmphasized"
-                grow
-                layout={{ paddingVertical: spacing.md }}
-              >
-                {list.heading}
-              </Label>
-              {list.toggle && !list.loading && (
-                <Tap
-                  feedback="pill"
-                  on={list.toggle.onPress}
-                  layout={{
-                    ...row,
-                    minHeight: 48,
-                    gap: 6,
-                    paddingHorizontal: spacing.sm,
-                  }}
-                  style={{ cornerRadius: shape.full }}
-                >
-                  <Glyph name="Compass" size={16} color={c.primary} />
-                  <Label color={c.primary} font="labelLargeEmphasized">
-                    {list.toggle.label}
-                  </Label>
-                </Tap>
-              )}
-            </View>
-            <ListGroup>
-              {list.items.map((item) => (
-                <MenuListRow key={item.key} item={item}>
-                  <Avatar name={item.title} />
-                  <View layout={{ flex: 1, gap: 3 }}>
-                    <Label font="bodyLarge">{item.title}</Label>
-                    {item.subtitle ? (
-                      <Label muted font="bodySmall">
-                        {item.subtitle}
-                      </Label>
-                    ) : null}
-                  </View>
-                  {item.distance ? (
-                    <Label font="labelMedium" color={c.primary}>
-                      {item.distance}
-                    </Label>
-                  ) : (
-                    <Glyph
-                      name="ChevronRight"
-                      size={18}
-                      color={c.onSurfaceVariant}
-                    />
-                  )}
-                </MenuListRow>
-              ))}
-            </ListGroup>
-            {list.loading ? (
-              <Spinner color={c.primary} layout={{ padding: spacing.xl }} />
-            ) : list.more ? (
-              <View layout={{ marginTop: spacing.sm }}>
-                <Button
-                  variant="ghost"
-                  label={list.more.label}
-                  on={list.more.onPress}
-                />
-              </View>
-            ) : null}
-          </ScrollViewContent>
-        </ScrollView>
-      ) : list.items.length ? (
+      {list.items.length ? (
         <ScrollView
           key={scrollKey}
           contentInsetAdjustmentBehavior="never"
@@ -366,10 +324,10 @@ export function LibraryScreen({
             ref={listAnimRef}
             layout={{
               paddingHorizontal: space.screen,
-              paddingBottom: bottomPadding + safe.bottom,
+              paddingBottom: space.dockClearance + safe.bottom,
             }}
           >
-            {favorites && favorites.items.length > 0 && (
+            {!list.directory && favorites && favorites.items.length > 0 && (
               <View layout={{ marginBottom: spacing.xs }}>
                 <Label
                   font="titleMediumEmphasized"
@@ -462,7 +420,7 @@ export function LibraryScreen({
               <Label font="titleMediumEmphasized" grow>
                 {list.heading}
               </Label>
-              {list.sort && (
+              {!list.directory && list.sort ? (
                 <Tap
                   feedback="pill"
                   on={list.sort.onPress}
@@ -485,39 +443,96 @@ export function LibraryScreen({
                     {list.sort.label}
                   </Label>
                 </Tap>
-              )}
+              ) : null}
             </View>
             <ListGroup>
               {list.items.map((item) => (
-                <MenuListRow key={item.key} item={item}>
+                <MenuListRow
+                  key={item.key}
+                  item={item}
+                  accessibilityLabel={
+                    list.directory
+                      ? [item.title, item.distance, item.subtitle]
+                          .filter(Boolean)
+                          .join(", ")
+                      : undefined
+                  }
+                >
                   <Avatar
                     size={42}
                     radius={21}
-                    icon={item.avatarIcon}
+                    icon={list.directory ? undefined : item.avatarIcon}
                     name={item.title}
                     background={c.primaryContainer}
                     color={c.onPrimaryContainer}
                   />
                   <View layout={{ flex: 1, gap: 2 }}>
-                    <Label font="bodyLarge" lines={1}>
+                    <Label font="bodyLarge" lines={list.directory ? 2 : 1}>
                       {item.title}
                     </Label>
-                    {item.subtitle ? (
-                      <Label muted font="bodySmall" lines={1}>
-                        {item.subtitle}
-                      </Label>
-                    ) : null}
+                    {(item.distance || item.subtitle) && (
+                      <View
+                        layout={{
+                          ...row,
+                          alignItems: "flex-start",
+                          gap: spacing.sm,
+                        }}
+                      >
+                        {item.distance ? (
+                          <Label
+                            font="labelMedium"
+                            color={c.primary}
+                            layout={{ flexShrink: 0 }}
+                          >
+                            {item.distance}
+                          </Label>
+                        ) : null}
+                        {item.subtitle ? (
+                          <Label
+                            muted
+                            font="bodySmall"
+                            lines={list.directory ? undefined : 1}
+                          >
+                            {item.subtitle}
+                          </Label>
+                        ) : null}
+                      </View>
+                    )}
                   </View>
                   <Glyph
-                    name={item.trailingAccent ? "Star" : "ChevronRight"}
-                    size={19}
-                    color={
-                      item.trailingAccent ? c.primary : c.onSurfaceVariant
+                    name={
+                      item.trailingAccent
+                        ? "Star"
+                        : (item.trailingIcon ?? "ChevronRight")
                     }
+                    size={19}
+                    color={item.trailingAccent ? c.primary : c.onSurfaceVariant}
                   />
                 </MenuListRow>
               ))}
             </ListGroup>
+            {list.loading ? (
+              <View
+                layout={{
+                  alignItems: "center",
+                  gap: spacing.sm,
+                  padding: spacing.xl,
+                }}
+              >
+                <Spinner color={c.primary} />
+                <Label muted align="center">
+                  {list.loading}
+                </Label>
+              </View>
+            ) : list.more ? (
+              <View layout={{ marginTop: spacing.sm }}>
+                <Button
+                  variant="ghost"
+                  label={list.more.label}
+                  on={list.more.onPress}
+                />
+              </View>
+            ) : null}
           </ScrollViewContent>
         </ScrollView>
       ) : list.loading || emptyState ? (
@@ -527,15 +542,22 @@ export function LibraryScreen({
               flexGrow: 1,
               justifyContent: keyboardInset ? "flex-start" : "center",
               paddingHorizontal: space.screen,
-              paddingBottom: keyboardInset || bottomPadding + safe.bottom,
+              paddingBottom: keyboardInset || space.dockClearance + safe.bottom,
             }}
           >
             {list.loading && (
-              <Spinner
-                size="large"
-                color={c.primary}
-                layout={{ padding: spacing.xl }}
-              />
+              <View
+                layout={{
+                  alignItems: "center",
+                  gap: spacing.sm,
+                  paddingVertical: spacing.xl,
+                }}
+              >
+                <Spinner size="large" color={c.primary} />
+                <Label muted align="center">
+                  {list.loading}
+                </Label>
+              </View>
             )}
             {emptyState && <EmptyState {...emptyState} />}
           </ScrollViewContent>

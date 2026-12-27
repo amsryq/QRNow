@@ -20,7 +20,7 @@ import {
   tween,
 } from "../../theme/motion";
 import { useTheme } from "../../theme/ThemeProvider";
-import { shape, spacing } from "../../theme/tokens";
+import { shape, space, spacing } from "../../theme/tokens";
 import { Glyph, Label, Tap, fillLayout } from "./kit";
 import { ReducedMotion } from "./MotionPreference";
 
@@ -393,12 +393,30 @@ export function LibraryDock({
         bottom: 0,
         left: insets.left,
         right: insets.right,
-        ...(menu === "closed" ? { height: 76 + insets.bottom } : { top: 0 }),
+        ...(menu === "closed"
+          ? { height: space.dockClearance + insets.bottom }
+          : { top: 0 }),
         justifyContent: "flex-end",
         alignItems: "center",
         paddingBottom: insets.bottom + spacing.md,
       }}
     >
+      <View
+        isUserInteractionEnabled={false}
+        layout={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: space.dockClearance + insets.bottom,
+        }}
+        style={{
+          background: {
+            type: "linear-gradient",
+            colors: [c.surface + "00", c.surface + "99", c.surface],
+          },
+        }}
+      />
       {menu !== "closed" && (
         <View
           ref={scrimRef}
@@ -578,11 +596,7 @@ export function LibraryDock({
                         color={c.onPrimaryContainer}
                       />
                     </View>
-                    <Label
-                      font="labelLargeEmphasized"
-                      lines={1}
-                      color={tint}
-                    >
+                    <Label font="labelLargeEmphasized" lines={1} color={tint}>
                       {tab.label}
                     </Label>
                   </View>

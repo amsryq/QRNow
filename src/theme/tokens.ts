@@ -153,6 +153,7 @@ export const space = {
   inner: shape.extraSmall,
   seam: spacing.xxs,
   screen: spacing.lg,
+  dockClearance: 104,
 } as const;
 
 export const radii = {
@@ -174,7 +175,11 @@ export const type = {
     fontWeight: "semibold",
   },
   titleLarge: { fontSize: 22, lineHeight: 28, fontWeight: "regular" },
-  titleLargeEmphasized: { fontSize: 22, lineHeight: 28, fontWeight: "semibold" },
+  titleLargeEmphasized: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "semibold",
+  },
   titleMedium: { fontSize: 16, lineHeight: 24, fontWeight: "medium" },
   titleMediumEmphasized: {
     fontSize: 16,
@@ -186,7 +191,11 @@ export const type = {
   bodyMedium: { fontSize: 14, lineHeight: 20, fontWeight: "regular" },
   bodySmall: { fontSize: 12, lineHeight: 16, fontWeight: "regular" },
   labelLarge: { fontSize: 14, lineHeight: 20, fontWeight: "medium" },
-  labelLargeEmphasized: { fontSize: 14, lineHeight: 20, fontWeight: "semibold" },
+  labelLargeEmphasized: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "semibold",
+  },
   labelMedium: { fontSize: 12, lineHeight: 16, fontWeight: "medium" },
   labelSmall: { fontSize: 11, lineHeight: 16, fontWeight: "medium" },
   // Legacy presets. Migrate to the roles above, then delete.

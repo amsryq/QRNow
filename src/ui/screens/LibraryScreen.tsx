@@ -320,7 +320,7 @@ export function LibraryScreen({
             <ListGroup>
               {list.items.map((item) => (
                 <MenuListRow key={item.key} item={item}>
-                  <Avatar label={item.avatarText} />
+                  <Avatar name={item.title} />
                   <View layout={{ flex: 1, gap: 3 }}>
                     <Label font="bodyLarge">{item.title}</Label>
                     {item.subtitle ? (
@@ -418,23 +418,17 @@ export function LibraryScreen({
                         }}
                       >
                         <View layout={row}>
-                          {tile.avatarText ? (
-                            <Label
-                              font="labelLargeEmphasized"
-                              grow
-                              color={c.onPrimaryContainer}
-                            >
-                              {tile.avatarText}
-                            </Label>
-                          ) : (
-                            <View layout={{ flex: 1 }}>
+                          <View layout={{ flex: 1 }}>
+                            {tile.avatarIcon ? (
                               <Glyph
-                                name={tile.avatarIcon ?? "Bookmark"}
+                                name={tile.avatarIcon}
                                 size={18}
                                 color={c.onPrimaryContainer}
                               />
-                            </View>
-                          )}
+                            ) : (
+                              <Avatar name={tile.title} size={32} />
+                            )}
+                          </View>
                           {tile.badge ? (
                             <Label
                               font="labelMedium"
@@ -500,7 +494,7 @@ export function LibraryScreen({
                     size={42}
                     radius={21}
                     icon={item.avatarIcon}
-                    label={item.avatarText}
+                    name={item.title}
                     background={c.primaryContainer}
                     color={c.onPrimaryContainer}
                   />

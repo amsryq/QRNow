@@ -5,7 +5,6 @@ import type { QrSheetView } from "../../app/sheetState";
 import { findSavedItemById, inspectQrPayload } from "../../domain/library";
 import { DeleteQrDialog } from "./DeleteQrDialog";
 import { payeeDisplayName } from "../../domain/model";
-import { entryInitials } from "../presenters/libraryView";
 import { MoveQr } from "./MoveQr";
 import { useMessages } from "../../theme/Localization";
 import { shape, space, spacing } from "../../theme/tokens";
@@ -132,7 +131,7 @@ export function QrSheet({
             }}
           >
             <Avatar
-              label={entryInitials(name)}
+              name={name}
               background={colors.primaryContainer}
               color={colors.onPrimaryContainer}
             />

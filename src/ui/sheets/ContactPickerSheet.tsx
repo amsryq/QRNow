@@ -4,7 +4,6 @@ import type { ContactRecord } from "../../domain/ports";
 import { useWindowSize } from "../../host/native";
 import { useMessages } from "../../theme/Localization";
 import { shape, space, spacing } from "../../theme/tokens";
-import { entryInitials } from "../presenters/libraryView";
 import { TextField } from "../primitives/TextField";
 import {
   Avatar,
@@ -191,7 +190,7 @@ export function ContactPickerSheet({
                   }}
                 >
                   <Avatar
-                    label={entryInitials(item.displayName)}
+                    name={item.displayName}
                     background={c.primaryContainer}
                     color={c.onPrimaryContainer}
                   />

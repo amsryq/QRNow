@@ -594,11 +594,13 @@ function AppWorkspace({
             sort={{ recent: saved.recent, setRecent: saved.setRecent }}
             filters={{
               saved: {
+                groupHeading: messages.sheets.filters.qrCountHeading,
                 group: saved.group,
                 groups: messages.sheets.filters.savedGroups,
                 setGroup: saved.setGroup,
               },
               discover: {
+                groupHeading: messages.sheets.filters.typeHeading,
                 group: discover.group,
                 groups: messages.sheets.filters.discoverGroups,
                 setGroup: discover.setGroup,

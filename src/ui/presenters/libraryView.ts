@@ -133,7 +133,13 @@ export function presentSavedLibrary({
   }
 
   const visibleItems = items.filter((item) =>
-    matchesSavedItem(item, payeesById, query, group),
+    matchesSavedItem(
+      item,
+      payeesById,
+      query,
+      group,
+      item.kind === "qr" ? (qrsByPayee.get(item.payeeId)?.length ?? 0) : 0,
+    ),
   );
   if (recent) {
     visibleItems.sort((left, right) => {

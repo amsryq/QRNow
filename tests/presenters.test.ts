@@ -49,6 +49,7 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
   });
   const qr4 = makeQr("q4", "p3", cases[1].raw, {
     favorite: true,
+    qrNameOverride: "Unique alias",
     position: 3,
   });
   const bookmark: BookmarkedListing = {
@@ -64,7 +65,7 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
   };
 
   const opened: Array<string> = [];
-  const presented = presentSavedLibrary({
+  const options: Parameters<typeof presentSavedLibrary>[0] = {
     items: [qr1, qr2, qr3, qr4, bookmark],
     payees,
     query: "",
@@ -74,7 +75,17 @@ test("maps saved QRs, multi-QR payees, bookmarks, and favorites into pure UI mod
     onOpenQr: (id) => opened.push(`qr:${id}`),
     onOpenPayee: (id) => opened.push(`payee:${id}`),
     onOpenListing: (item) => opened.push(`listing:${item.id}`),
+  };
+  const presented = presentSavedLibrary(options);
+  const single = presentSavedLibrary({ ...options, group: "One QR" });
+  expect(single.rows.map((row) => row.key)).toEqual(["q1", "q2"]);
+  const multiple = presentSavedLibrary({
+    ...options,
+    query: "Unique alias",
+    group: "Multiple QRs",
   });
+  expect(multiple.rows.map((row) => row.key)).toEqual(["p3"]);
+  expect(multiple.rows[0]?.subtitle).toBe("2 QRs");
 
   expect(presented.rows).toHaveLength(4);
   expect(presented.rows[0]).toMatchObject({

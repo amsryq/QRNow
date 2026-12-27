@@ -248,6 +248,31 @@ test("an empty library offers both import methods even after a blank query", asy
   }
 });
 
+test("Saved filters payees by QR count and clears the selection", async () => {
+  const { adapters } = createFakeAdapters({
+    payees: [makePayee("a", "Ali"), makePayee("b", "Bo")],
+    items: [
+      makeQr("one", "a", cases[0].raw),
+      makeQr("two", "b", cases[1].raw),
+      makeQr("three", "b", cases[2].raw),
+    ],
+  });
+  const screen = await renderScreen(<App adapters={adapters} />);
+  const library = () => propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
+  try {
+    await press(findTapByTestId(screen.root, "open-filters"));
+    expect(allLabels(screen.root)).toContain("QRs per payee");
+    await press(findListRow(screen.root, "Multiple QRs"));
+    await press(findButton(screen.root, "Apply filters"));
+    expect(library().search.activeFilterLabel).toBe("Multiple QRs");
+    expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
+    await press(findTapByTestId(screen.root, "clear-filters"));
+    expect(library().list.items).toHaveLength(2);
+  } finally {
+    await screen.unmount();
+  }
+});
+
 test("Saved and Favorites open one payee with a choice of QRs", async () => {
   const payee = makePayee("ali", "Ali", {
     lookupKey: "contact",

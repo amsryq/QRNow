@@ -1,0 +1,101 @@
+import { spawnSync } from "node:child_process";
+import { expect, test } from "bun:test";
+import { quickChecks } from "../scripts/test-quick.mjs";
+import { findDevice, needsInstall } from "../scripts/test-device.mjs";
+
+test("quick checks focus on edited suites and broaden for shared code", () => {
+  expect(quickChecks([])).toEqual([["test"]]);
+  expect(quickChecks(["tests/engine.test.ts", "README.md"])).toEqual([
+    ["test", "tests/engine.test.ts"],
+  ]);
+  expect(quickChecks(["tests/ui/Preview.smoke.tsx"])).toEqual([
+    ["run", "test:ui:fast", "--runTestsByPath", "tests/ui/Preview.smoke.tsx"],
+  ]);
+  expect(
+    quickChecks(["src/ui/sheets/Preview.tsx", "tests/ui/Preview.smoke.tsx"]),
+  ).toEqual([
+    ["test"],
+    ["run", "test:ui:fast", "--runTestsByPath", "tests/ui/Preview.smoke.tsx"],
+  ]);
+  expect(
+    quickChecks(["src/ui/sheets/Preview.tsx", "src/theme/messages.ts"]),
+  ).toEqual([["test"], ["run", "test:ui:fast"]]);
+  expect(quickChecks(["tests/ui/deleted.smoke.tsx"])).toEqual([
+    ["run", "test:ui:fast"],
+  ]);
+  for (const file of [
+    "Modules/Store/src/Store.nitro.ts",
+    "android/app/build.gradle.kts",
+    "tests/fixtures/qr-variations.json",
+  ]) {
+    expect(quickChecks([file])).toEqual([
+      ["test"],
+      ["run", "verify", "--native"],
+    ]);
+  }
+});
+
+test("only reuse a prepared fixture with unchanged native inputs and same installed APK", () => {
+  const previous = { key: "a", path: "package:/original/base.apk" };
+  const device = (...args) => {
+    if (args.includes("accessibility")) {
+      return "";
+    }
+    if (args.includes("list")) {
+      return "package:dev.amsryq.qrnow";
+    }
+    if (args.includes("dumpsys")) {
+      return "versionName=1-live-maestro";
+    }
+    return previous.path;
+  };
+  expect(needsInstall(device, "a", previous, true)).toBe(false);
+  expect(needsInstall(device, "b", previous, true)).toBe(true);
+  expect(needsInstall(device, "a", previous, false)).toBe(true);
+  expect(
+    needsInstall(device, "a", { ...previous, path: "another" }, true),
+  ).toBe(true);
+  expect(needsInstall(() => "", "a", previous, true)).toBe(true);
+  expect(() =>
+    needsInstall(
+      (...args) =>
+        args.includes("package") ? "versionName=1" : device(...args),
+      "a",
+      previous,
+      true,
+    ),
+  ).toThrow(/protected/);
+  expect(() =>
+    needsInstall(() => "Ui Automation[busy]", "a", previous, true),
+  ).toThrow(/busy/);
+});
+
+test("only select the named AVD even when a phone and another emulator are connected", () => {
+  const seen = [];
+  const getDevice = (serial) => () => {
+    seen.push(serial);
+    return serial === "emulator-5558" ? "Medium_Phone_API_35" : "Other";
+  };
+  const devices =
+    "phone\tdevice\r\nemulator-5554\tdevice\r\nemulator-5556\toffline";
+  expect(findDevice(devices, getDevice)).toBeUndefined();
+  expect(seen).toEqual(["emulator-5554"]);
+  expect(findDevice(devices + "\r\nemulator-5558\tdevice", getDevice)).toBe(
+    "emulator-5558",
+  );
+});
+
+test("invalid device arguments fail before boot or deployment", () => {
+  for (const args of [
+    [],
+    ["typo"],
+    ["recent", "--device", "phone"],
+    ["recent", "--device"],
+    ["recent", "--baseline"],
+    ["recent", "--capture", "--compare"],
+  ]) {
+    const result = spawnSync("node", ["scripts/test-device.mjs", ...args]);
+    expect(result.status).toBe(1);
+    expect(result.stdout.toString()).toContain("Flows:");
+  }
+});

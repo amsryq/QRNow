@@ -111,7 +111,9 @@ name: scan reviews
 - tapOn:
     id: close-sheet
 - waitForAnimationToEnd
-- launchApp
+- launchApp:
+    arguments:
+      NitroUIDevServerURL: ${FIXTURE_SERVER}
 - extendedWaitUntil:
     visible: "Recent scans"
     timeout: 15000

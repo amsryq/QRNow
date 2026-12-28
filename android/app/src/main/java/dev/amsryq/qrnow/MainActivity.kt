@@ -33,7 +33,11 @@ class MainActivity : NitroActivity(), PhotoPickerHost {
     }
   }
 
-  override val useDevServer get() = BuildConfig.DEBUG && !BuildConfig.BUNDLED
+  override val useDevServer get() = BuildConfig.DEBUG && (
+    !BuildConfig.BUNDLED ||
+      (BuildConfig.VERSION_NAME.endsWith("-live-maestro") &&
+        intent.getStringExtra("NitroUIDevServerURL") == "http://localhost:8082")
+    )
   private val shareOwner = Any()
 
   override fun onCreate(savedInstanceState: Bundle?) {

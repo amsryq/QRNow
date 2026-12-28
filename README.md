@@ -42,7 +42,7 @@ Save a friend's QR code once and find it by name the next time you need to pay t
 You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Android SDK platforms 36 and 37, NDK 29.0.14206865, CMake 3.22.1, Ninja and Python 3.
 
 1. Install dependencies with `bun install --frozen-lockfile`.
-2. Start an Android emulator or connect a device with USB debugging enabled.
+2. For [synthetic Android testing](docs/android-testing.md#maestro-journeys), reuse `Medium_Phone_API_35` and follow that guide instead of steps 3–4. For regular development, connect a device with USB debugging enabled.
 3. Start the NitroUI development server with `bun start`.
 4. In another terminal, run `bun run android` to build, install, and open QRNow.
 
@@ -50,8 +50,9 @@ You'll need [Bun](https://bun.sh), Node.js (22.13+, 24.3+, or 26+), JDK 17, Andr
 
 - `bun run android:dev doctor` checks your Android development setup.
 - `bun run android:dev build` builds the debug APK.
-- `bun test` runs the fast logic, storage and tooling suite.
+- `bun run test:quick` chooses local checks for changed files.
+- `bun run test:ui:fast Preview.smoke` runs a single React suite without type checking.
 - `bun run verify` runs all device-free checks, including Android JVM tests.
-- `bun run test:maestro` runs app journeys on a disposable emulator with [Maestro setup](docs/android-testing.md#maestro-journeys).
+- Install the [Maestro CLI](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli) for device journeys. Run `bun run test:device recent` with a disposable x86_64 AVD named `Medium_Phone_API_35` and no regular QRNow install. See [Maestro setup](docs/android-testing.md#maestro-journeys) for faster retries.
 
 See the [contributor guides](./docs/README.md) for QR rules, Android testing and release checks.

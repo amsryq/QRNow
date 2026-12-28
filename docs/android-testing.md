@@ -4,11 +4,19 @@ Follow the [setup instructions](../README.md#getting-started) first. Run command
 
 ## Choose a check
 
-| Command                | Coverage                                                         |
-| ---------------------- | ---------------------------------------------------------------- |
-| `bun test`             | Fast logic, storage, contract and tooling tests                  |
-| `bun run verify`       | Lint, three TypeScript projects, Bun, Jest and Android JVM tests |
-| `bun run test:maestro` | User journeys on a disposable Android emulator                   |
+Run `bun run test:quick` during local edits. It reads staged, unstaged and untracked paths relative to HEAD. It runs Bun by default, adds Jest for UI changes and JVM checks for Android, Nitro modules and shared QR fixtures. Edits confined to existing test files can run just those suites. With no edits it runs Bun. This is a shortcut for iteration. Use `bun run verify` for all device-free checks.
+
+For a specific regression, substitute the affected test or flow in these examples.
+
+| What changed | Run first | When to go further |
+| --- | --- | --- |
+| Logic, storage, contracts or scripts | `bun test tests/engine.test.ts` | `bun test` for shared logic |
+| React component, hook or adapter | `bun run test:ui:fast Preview.smoke` | Add `-t "shares a card"` for one test. Use `bun run test:ui` for UI types and all Jest suites |
+| Kotlin internals | `bun run verify --native` | Rebuild for on-device behavior |
+| Navigation, gestures or a cross-screen regression | `bun run test:device recent` | Pass multiple flow names together for related changes |
+| Android rendering or temporary gallery files | [Instrumentation](#instrumented-tests) | Physical phone for bank scanner compatibility |
+| Visual change | Add `--capture` to one journey | Compare against reviewed baselines with identical device settings |
+| Before PR or release | `bun run verify` | Lint, three TypeScript projects, Bun, Jest and Android JVM tests. Follow [release checks](release.md) separately |
 
 Pull requests and release builds use the same device-free verification command. It ignores Git state. For a focused run use `bun run test:ui` for Jest, `bun run verify --js` to skip Gradle or `bun run verify --native` for JVM tests only. The old `--all` flag is equivalent to the default.
 
@@ -38,11 +46,23 @@ These tests exercise rendering and a temporary gallery copy. Test bank scanner c
 
 ## Maestro journeys
 
-Install the [Maestro CLI](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli) and boot one disposable Android emulator with synthetic data.
+Run `bun run test:device settings --capture` for a fresh settings screenshot set. Omit `--capture` for assertions alone. Use `--help` to list flows. Review the contact sheet in `build/maestro-screenshots/latest` and return the original PNG paths printed by the command. They survive subsequent runs. Omit `--device` for automatic selection. An explicit serial must match the running test AVD.
 
-1. Close any active T3 Device panel session. Run `bun run test:maestro --deploy` to build and install a standalone debug APK and run all journeys. The [test entry](../tests/MaestroApp.tsx) seeds an isolated SQLCipher library with two fixture QRs for one payee and empty scan history. The screenshot fixture supplies synthetic gallery results, and Charity uses a [synthetic directory](../tests/fixtures/directory.ts) so its journey can scroll through listings and switch to nearby results offline. These journeys exercise the UI without testing native photo decoding or live directory requests. Rebuild after edits.
-2. For repeat runs without rebuilding, run `bun run test:maestro` for all journeys or `bun run test:maestro recent settings` for selected flows. Use `--help` to list flows and `--device emulator-5554` when multiple emulators are connected. A missing synthetic multi-QR payee fails the run.
-3. Use a dedicated emulator without a regular QRNow install. The fixture shares `dev.amsryq.qrnow` with the app. The runner checks the `-maestro` version suffix before replacing an install or clearing its data once per invocation. Maestro also installs its own Android automation helpers. Never distribute the fixture build.
+The command boots or reuses the existing disposable `Medium_Phone_API_35`. On the first run it prepares NitroUI and deploys the synthetic fixture. Later runs check native files, dependencies, generated configuration and the installed APK path. JS edits use a temporary NitroUI server without rebuilding. The runner restores the device port forwarding when it finishes. Only one automatic run can hold local port 18082 at a time.
+
+Use `bun run android:dev doctor` to inspect the device. Do not create another AVD for a busy device or failed test. Release your own Device panel session or wait for the active session to finish. If server startup fails inspect `build/fixture-server.log`.
+
+### Manual controls
+
+1. **First install or native edits** — `bun run test:maestro recent --deploy` builds for the device ABI, installs the fixture and checks the bundled app. Repeat for Android resources, native dependencies or regenerated specs.
+2. **JS or TS edits** — Keep `bun run start:fixture` running in one terminal. In another, repeat `bun run test:maestro recent --live`. This forwards port 8082 and loads current JS without Gradle or installation. For a one-off check without a server use `--deploy`.
+3. **YAML edits or retries** — `bun run test:maestro recent` reuses the installed bundle. This skips JS edits since deployment. Keep `--live` if testing those edits. For multiple flows pass names together to share Maestro startup. Omit names for all flows. Use `--help` to list them.
+
+Use `library` for sorting, `payees` for editing, `qr-details` for saved QR actions, `sharing` for sharing, `sources` for photo selection, `reviews` for scan results, `recent` for empty history, `discovery` for Charity and `settings` for language or theme.
+
+The [fixture](../tests/MaestroApp.tsx) seeds two QRs for one payee and empty scan history. Gallery results and the [directory](../tests/fixtures/directory.ts) are synthetic. Verify real decoding, permission prompts and network behavior separately when affected. Never authorize a payment.
+
+Both modes use one `dev.amsryq.qrnow` install. The runner selects the only connected emulator or the unique marked fixture. Resolve ambiguity with `--device <serial>`. It clears fixture data once per run and refuses to replace or clear a regular install. Live mode requires the `-live-maestro` debug build. Do not run `bun run android` on this AVD because it replaces the fixture with regular QRNow. Maestro installs its own automation helpers. Never distribute the fixture.
 
 ## Optional visual checks
 

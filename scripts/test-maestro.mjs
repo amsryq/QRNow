@@ -6,7 +6,12 @@ import {
   prepareScreenshot,
   visualRegression,
 } from "./visual-regression.mjs";
-import { assertFixtureTarget } from "./android-dev.mjs";
+import {
+  assertAutomationFree,
+  assertFixtureTarget,
+  connectedEmulators,
+  selectEmulator,
+} from "./android-dev.mjs";
 import sharp from "sharp";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -23,6 +28,7 @@ const flows = (await readdir(join(repoRoot, ".maestro", "flows")))
   .map((file) => basename(file, ".yaml"));
 const rawArgs = process.argv.slice(2);
 let deploy = false;
+let live = false;
 let capture = false;
 let baseline = false;
 let compare = false;
@@ -33,6 +39,8 @@ for (let i = 0; i < rawArgs.length; i++) {
   const arg = rawArgs[i];
   if (arg === "--deploy") {
     deploy = true;
+  } else if (arg === "--live") {
+    live = true;
   } else if (arg === "--capture") {
     capture = true;
   } else if (arg === "--baseline") {
@@ -58,22 +66,43 @@ if (
   requested.some((name) => !flows.includes(name))
 ) {
   process.stdout.write(
-    "bun run test:maestro [flow ...] [--deploy] [--device <serial>] [--capture | --baseline | --compare]\nFlows: " +
+    "bun run test:maestro [flow ...] [--deploy] [--live] [--device <serial>] [--capture | --baseline | --compare]\nFirst install or native edits: bun run test:maestro recent --deploy\nJS edits: keep bun run start:fixture running, then bun run test:maestro recent --live\nRetry installed bundle: bun run test:maestro recent\nOmit flow names for all journeys. Flows: " +
       flows.join(", ") +
       "\n",
   );
   process.exit(help ? 0 : 1);
 }
 if (!device) {
-  const devices = execFileSync("adb", ["devices"], { encoding: "utf8" })
-    .split(/\r?\n/)
-    .filter((line) => /^emulator-\d+\s+device$/.test(line.trim()));
-  if (devices.length !== 1) {
+  device = selectEmulator(
+    connectedEmulators((...args) =>
+      execFileSync("adb", args, { encoding: "utf8" }).trim(),
+    ),
+  );
+}
+process.stdout.write(
+  `Maestro on ${device} · ${requested.join(", ") || "all journeys"} · ${deploy ? "deploying" : "installed"} · ${live ? "dev server" : "bundled JS"}\n`,
+);
+const adb = (...args) =>
+  execFileSync("adb", ["-s", device, ...args], { encoding: "utf8" }).trim();
+assertAutomationFree(adb);
+const server = "http://localhost:8082";
+const hostPort = Number(process.env.QRNOW_FIXTURE_PORT || 8082);
+if (live) {
+  try {
+    const response = await fetch(
+      `http://localhost:${hostPort}/manifest?platform=android`,
+      {
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    if (!(await response.json()).versions?.["client.js"]) {
+      throw new Error("Expected a NitroUI manifest");
+    }
+  } catch {
     throw new Error(
-      "Select one disposable Android emulator with --device emulator-<port>.",
+      "Start bun run start:fixture in another terminal, then retry.",
     );
   }
-  device = devices[0].split(/\s+/)[0];
 }
 if (deploy) {
   execFileSync(
@@ -85,10 +114,19 @@ if (deploy) {
       stdio: "inherit",
     },
   );
+  assertAutomationFree(adb);
 }
-const adb = (...args) =>
-  execFileSync("adb", ["-s", device, ...args], { encoding: "utf8" }).trim();
 assertFixtureTarget(adb);
+if (live) {
+  if (
+    !/^\s*versionName=\S+-live-maestro\s*$/m.test(
+      adb("shell", "dumpsys", "package", "dev.amsryq.qrnow"),
+    )
+  ) {
+    throw new Error("Older fixture. Add --deploy once to enable --live.");
+  }
+  adb("reverse", "tcp:8082", "tcp:" + hostPort);
+}
 if (adb("shell", "pm", "clear", "dev.amsryq.qrnow") !== "Success") {
   throw new Error("Could not reset the Maestro fixture");
 }
@@ -118,6 +156,8 @@ const maestroArgs = [
   device,
   "-e",
   visual ? "VISUAL=yes" : "VISUAL=no",
+  "-e",
+  "FIXTURE_SERVER=" + (live ? server : "bundled"),
   ...targets,
 ];
 const maestro = spawn("maestro", maestroArgs, {
@@ -141,11 +181,20 @@ const exitCode = await new Promise((resolveExit, reject) => {
 
 if (exitCode !== 0) {
   process.stderr.write(
-    logTail.trim().split(/\r?\n/).slice(-18).join("\n") + "\n",
+    logTail
+      .trim()
+      .split(/\r?\n/)
+      .filter((line) => !/^\s+at /.test(line))
+      .slice(-18)
+      .join("\n") + "\n",
   );
-  if (/UiAutomationService/i.test(logTail)) {
+  if (
+    /UiAutomationService|AndroidDriverTimeoutException|driver did not start up in time/i.test(
+      logTail,
+    )
+  ) {
     process.stderr.write(
-      "Hint: close the active T3 Device panel session (device_close) to release Android UI automation, then rerun.\n",
+      "Check for another Android automation session. Release your own Device panel session or wait for the other session to finish, then retry on this emulator.\n",
     );
   }
   process.exit(exitCode);
@@ -280,3 +329,8 @@ await sharp({
 process.stdout.write(
   `${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"} in ${relative(repoRoot, latestScreenshots)} (see contact-sheet.png)\n`,
 );
+if (capture) {
+  process.stdout.write(
+    "Original PNGs from this run\n" + screenshots.join("\n") + "\n",
+  );
+}

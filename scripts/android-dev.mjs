@@ -12,19 +12,66 @@ function printLine(...parts) {
   process.stdout.write(parts.join(" ") + "\n");
 }
 
-export function assertFixtureTarget(adb, allowMissing = false) {
+export function qrnowInstall(adb) {
   const id = "dev.amsryq.qrnow";
   const packages = adb("shell", "pm", "list", "packages", id).split(/\r?\n/);
   if (!packages.includes("package:" + id)) {
-    if (allowMissing) {
-      return;
+    if (packages.some((line) => line && !line.startsWith("package:"))) {
+      throw new Error("Could not inspect installed packages.");
     }
-  } else if (/^\s*versionName=\S+-maestro\s*$/m.test(
-    adb("shell", "dumpsys", "package", id),
-  )) {
-    return;
+    return "empty";
   }
-  throw new Error("Maestro needs a dedicated emulator. Use --deploy on one without a regular QRNow install.");
+  return /^\s*versionName=\S+-maestro\s*$/m.test(
+    adb("shell", "dumpsys", "package", id),
+  )
+    ? "fixture"
+    : "regular";
+}
+
+export function assertFixtureTarget(adb, allowMissing = false) {
+  const install = qrnowInstall(adb);
+  if (install === "regular") {
+    throw new Error(
+      "Regular QRNow is protected. Reuse the existing Maestro emulator.",
+    );
+  }
+  if (install === "empty" && !allowMissing) {
+    throw new Error(
+      "Missing fixture. Run again with --deploy on a disposable emulator.",
+    );
+  }
+  return install;
+}
+
+export function connectedEmulators(adb) {
+  return Array.from(
+    adb("devices").matchAll(/^(emulator-\d+)[ \t]+device\s*$/gm),
+    ([, serial]) => ({
+      serial,
+      install: qrnowInstall((...args) => adb("-s", serial, ...args)),
+    }),
+  );
+}
+
+export function selectEmulator(devices) {
+  if (devices.length === 1) {
+    return devices[0].serial;
+  }
+  const fixtures = devices.filter((device) => device.install === "fixture");
+  if (fixtures.length === 1) {
+    return fixtures[0].serial;
+  }
+  throw new Error(
+    "Start the existing disposable AVD or select one with --device emulator-<port>. Check bun run android:dev doctor.",
+  );
+}
+
+export function assertAutomationFree(adb) {
+  if (/^\s*Ui Automation\[/m.test(adb("shell", "dumpsys", "accessibility"))) {
+    throw new Error(
+      "Android UI automation is busy. Release your Device panel session or wait for the active test, then retry on this emulator.",
+    );
+  }
 }
 
 export function selectAbi(abis) {
@@ -108,6 +155,10 @@ function main() {
     execFileSync("adb", [...device, ...args], { encoding: "utf8" }).trim();
   if (action === "doctor") {
     printLine(adb("devices", "-l"));
+    for (const { serial, install } of connectedEmulators(adb)) {
+      const name = adb("-s", serial, "emu", "avd", "name").split(/[\r\n]/)[0];
+      printLine(serial, name, "QRNow:", install);
+    }
     printLine(
       "NitroUI prepared:",
       existsSync(resolve(root, ".nitro/android/paths.properties")),
@@ -122,6 +173,9 @@ function main() {
   if (fixture && !/^emulator-\d+$/.test(values.serial ?? "")) {
     throw new Error("Fixture builds require a disposable emulator serial");
   }
+  if (fixture && action === "deploy") {
+    assertFixtureTarget(adb, true);
+  }
   if (!values["no-build"]) {
     const abi =
       values.abi ||
@@ -130,6 +184,7 @@ function main() {
         : "");
     const args = [
       ":app:assembleDebug",
+      ...(fixture ? ["--quiet"] : []),
       ...(values.bundled ? ["-Pqrnow.bundled=true"] : []),
       ...(abi ? ["-PnitroUIAbis=" + selectAbi(abi)] : []),
     ];
@@ -151,7 +206,9 @@ function main() {
       );
       const marked = metadata.elements[0].versionName.endsWith("-maestro");
       if (fixture !== marked || metadata.applicationId !== "dev.amsryq.qrnow") {
-        throw new Error("Cached APK does not match this deployment. Rebuild first.");
+        throw new Error(
+          "Cached APK does not match this deployment. Rebuild first.",
+        );
       }
     }
     if (fixture) {

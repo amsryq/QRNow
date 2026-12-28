@@ -1,7 +1,9 @@
 appId: dev.amsryq.qrnow
 name: Launch synthetic library
 ---
-- launchApp
+- launchApp:
+    arguments:
+      NitroUIDevServerURL: ${FIXTURE_SERVER}
 - extendedWaitUntil:
     visible:
       text: "TEST ONLY"

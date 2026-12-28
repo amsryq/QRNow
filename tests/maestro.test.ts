@@ -32,5 +32,8 @@ test("journeys use QRNow and leave data resets to the guarded runner", async () 
     const yaml = await readFile(join(root, file), "utf8");
     expect(yaml).toMatch(/^appId: dev\.amsryq\.qrnow\r?\n/);
     expect(yaml).not.toContain("clearState");
+    const launches = yaml.match(/^\s*- launchApp\b/gm) ?? [];
+    const servers = yaml.match(/NitroUIDevServerURL: \$\{FIXTURE_SERVER\}/g) ?? [];
+    expect(servers.length).toBe(launches.length);
   }
 });

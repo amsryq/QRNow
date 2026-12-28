@@ -1,15 +1,25 @@
 ---
 name: qrnow-testing
-description: Build and verify QRNow's NitroUI Android app, run Maestro journeys and inspect emulator screenshots.
+description: Pick the smallest QRNow check or capture a synthetic Android journey.
 ---
 
-# QRNow Android checks
+# QRNow testing
 
-Read [Android testing](../../../docs/android-testing.md) for setup and coverage.
+1. For local edits run `bun run test:quick`. It chooses device-free checks from Git changes. Before a PR or release run `bun run verify`.
+2. For Android run `bun run test:device recent`. Replace `recent` with one or more matching flows below. This starts the existing Medium_Phone_API_35 if needed, prepares and installs the fixture when necessary and serves current JS. Never create another AVD, install regular QRNow over the fixture or start a second automation session. Wait for busy sessions.
+3. For screenshots run e.g. `bun run test:device settings --capture`. No device flag needed. Open the original PNG paths printed by the command and return the requested images with what they show. These survive later runs. Use the saved captures because the temporary server disconnects after the test. Use `--compare` only for approved baselines.
+4. Report failures or coverage gaps. Only synthetic data. Never authorize payments.
 
-1. Run `bun run android:dev doctor` to check the device, prepared NitroUI configuration and debug APK. Run `bun install --frozen-lockfile` on a fresh checkout. Regenerate bindings with `bunx nitro-ui prepare` after native spec changes.
-2. Run `bun run verify` for device-free checks. Use `--js` or `--native` for a focused run. Native JVM tests run in the runtime module that compiles the Kotlin implementations.
-3. For interactive changes use `bun start` and `bun run android`. For a standalone build use `bun run android:dev build --abi x86_64 --bundled` or `bun run android:dev deploy --bundled --serial <serial>`. Rebuild after Android resource, dependency or native code changes.
-4. Use only disposable emulators with synthetic data for screenshots and Maestro. Never authorize a payment. See [release checks](../../../docs/release.md) for upgrade and physical device checks.
-5. Use `bun run test:maestro --device <serial> --deploy --compare` for journeys with a baseline. Use `--capture` when no approved baseline exists. Review the PNGs in `build/maestro-screenshots/latest`. Never replace a baseline without reviewing the changes.
-6. Check scanner denial, retry and camera teardown, partial photo access, gallery paging, contact cancellation with unsaved edits, sheet dismissal, predictive back cancellation and reduced motion. Report which checks ran. Keep personal data out of reports and screenshots.
+| Flow | What it covers |
+| --- | --- |
+| settings | Bahasa Melayu, English, dark and light themes |
+| discovery | Charity directory, filters, nearby, details and QR preview |
+| recent | Empty history and add QR sheet |
+| reviews | Scans, saved and unsaved results |
+| library | Library sorting and filters |
+| payees | Payee editing |
+| qr-details | QR info, bank selection, move and delete confirmation |
+| sharing | Sharing and how it works |
+| sources | Synthetic photo selection |
+
+See [Android testing](../../../docs/android-testing.md) for manual commands, platform checks and troubleshooting.

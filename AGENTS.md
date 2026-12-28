@@ -23,8 +23,8 @@ Edit [LibraryStore](Modules/LibraryStore/src/LibraryStore.nitro.ts) and the othe
 ## Build and verify
 
 - Install dependencies with `bun install --frozen-lockfile`. See the [README](README.md) for prerequisites.
-- Run `bun test` during development and `bun run verify` for all device-free checks. Use Jest with React Test Renderer for isolated React tests and `bun run test:maestro` for user journeys. See [Android testing](docs/android-testing.md) for setup.
-- Use the NitroUI dev server for JavaScript and TypeScript edits. Rebuild for native code, Nitro specs, Android resources or native dependencies.
+- Run `bun run test:quick` for Git changes and `bun run verify` before PR or release.
+- For Android run `bun run test:device <flow>`. Add `--capture` for screenshots. See the testing skill for flow names. The command manages the existing Medium_Phone_API_35, fixture, build and dev server. Never create another AVD or package.
 - Load the [qrnow-testing skill](.agents/skills/qrnow-testing/SKILL.md) for build, deploy, emulator, WSA and Maestro workflows. Use only disposable emulators with synthetic data for screenshots. Never authorize a payment.
 
 ## Documentation

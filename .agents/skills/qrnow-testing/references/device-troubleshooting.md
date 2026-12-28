@@ -8,7 +8,7 @@ Use `bun run android:dev doctor` to inspect the configuration. Select a connecte
 
 ## Android Emulator & Maestro
 
-Use a disposable emulator with the [seeded fixture](emulator-recipes.md). Maestro needs exclusive access to Android UI automation. If another session owns it, choose another emulator or wait for that session to finish.
+Use a disposable emulator with the [seeded fixture](emulator-recipes.md). Maestro needs exclusive access to Android UI automation. If another session owns it, wait for that session to finish. Reuse Medium_Phone_API_35. Do not create another emulator.
 
 ## Android builds
 

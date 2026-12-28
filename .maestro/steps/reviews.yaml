@@ -14,6 +14,15 @@ name: scan reviews
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: scan-review
+- scrollUntilVisible:
+    element: "Save QR"
+- tapOn: "Save QR"
+- assertVisible: "Payee name"
+- assertVisible: "Category"
+- assertNotVisible: "Edit QR"
+- tapOn:
+    id: close-sheet
+- assertVisible: "Recent scan"
 - tapOn:
     id: close-sheet
 - waitForAnimationToEnd
@@ -124,6 +133,22 @@ name: scan reviews
       - takeScreenshot: unsaved-qr-menu
 - back
 - assertNotVisible: "Dismiss"
+- assertVisible: "Recent scans"
+- tapOn: "Save"
+- assertVisible: "Payee name"
+- tapOn:
+    id: payee-business
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - waitForAnimationToEnd
+      - takeScreenshot: save-payee
+- tapOn:
+    id: save-payee
+- assertVisible: "QR details"
+- tapOn:
+    id: close-sheet
 - assertVisible: "Recent scans"
 - tapOn:
     id: close-sheet

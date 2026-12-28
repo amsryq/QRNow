@@ -152,15 +152,16 @@ test("stacks sheets and dismisses top sheet on back or whole stack on close", ()
   ).toEqual([]);
 });
 
-test("reviewQr replaces scan in-place behind stacked edit sheet", () => {
+test("confirming a payee replaces the scan with details without opening Edit QR", () => {
   const root = transition(EMPTY, { kind: "scan", scanId: 42 });
-  const review = transition(root, { kind: "reviewQr", qrId: "one" });
+  const form = transition(root, { kind: "scan", scanId: 42, view: "save" });
+  expect(transition(form, { kind: "dismissed", id: 1 }).stack).toEqual(root.stack);
+  const review = transition(form, { kind: "reviewQr", qrId: "one" });
   expect(review.stack).toEqual([
     { id: 0, sheet: { kind: "qr", qrId: "one", view: "details" }, closing: false },
-    { id: 1, sheet: { kind: "qr", qrId: "one", view: "edit" }, closing: false },
+    { id: 1, sheet: { kind: "scan", scanId: 42, view: "save" }, closing: true },
   ]);
-  const closingEdit = transition(review, "back");
-  const main = transition(closingEdit, { kind: "dismissed", id: 1 });
+  const main = transition(review, { kind: "dismissed", id: 1 });
   expect(main.stack).toEqual([
     { id: 0, sheet: { kind: "qr", qrId: "one", view: "details" }, closing: false },
   ]);
@@ -170,20 +171,14 @@ test("reviewQr replaces scan in-place behind stacked edit sheet", () => {
 test("resuming preserves an editor and dismissing returns to Stashes after saving", () => {
   const stashes = transition(EMPTY, "resume");
   expect(stashes.stack.map((entry) => entry.sheet.kind)).toEqual(["stashes"]);
-  const editor = transition(stashes, { kind: "reviewQr", qrId: "one" });
+  const editor = transition(stashes, { kind: "scan", scanId: 42, view: "save" });
   expect(transition(editor, "resume")).toBe(editor);
-  expect(editor.stack).toEqual([
+  const saved = transition(editor, { kind: "reviewQr", qrId: "one" });
+  expect(saved.stack).toEqual([
     { id: 0, sheet: { kind: "stashes" }, closing: false },
-    {
-      id: 1,
-      sheet: { kind: "qr", qrId: "one", view: "details" },
-      closing: false,
-      animated: false,
-    },
-    { id: 2, sheet: { kind: "qr", qrId: "one", view: "edit" }, closing: false },
+    { id: 1, sheet: { kind: "qr", qrId: "one", view: "details" }, closing: false },
   ]);
-  const afterEdit = transition(editor, { kind: "dismissed", id: 2 });
-  const afterDetails = transition(afterEdit, { kind: "dismissed", id: 1 });
+  const afterDetails = transition(saved, { kind: "dismissed", id: 1 });
   expect(afterDetails.stack.map((entry) => entry.sheet.kind)).toEqual([
     "stashes",
   ]);

@@ -304,6 +304,38 @@ test("engine resumes stashes on startup/foreground and manages scan -> save -> l
   }
 });
 
+test("saving a scan stores the chosen payee category and contact label without editing the QR", async () => {
+  const { adapters, repository } = createTestAdapters();
+  const engine = createLibraryEngine(adapters, () => {});
+  const stop = engine.start();
+  await flush();
+  try {
+    const payload = cases[0].raw;
+    const scan = await engine.scan({ payload });
+    if (scan?.kind !== "scan") {
+      throw new Error("Missing scan");
+    }
+    const saved = await engine.saveScan(scan.scanId, {
+      name: "My shop",
+      category: "Business",
+      contact: { lookupKey: "shop", displayName: "Shop contact" },
+    });
+    const snapshot = await repository.loadSnapshot();
+    expect(snapshot.payees[0]).toMatchObject({
+      manualName: "TEST ONLY",
+      cachedName: "Shop contact",
+      nameOverride: "My shop",
+      category: "Business",
+    });
+    expect(snapshot.items[0]).toMatchObject({ payload, qrType: "Personal" });
+    expect(snapshot.history[0]).toMatchObject({ status: "SAVED", payeeId: saved?.qr.payeeId });
+    expect(await engine.saveScan(scan.scanId)).toBeNull();
+    expect(await repository.loadSnapshot()).toEqual(snapshot);
+  } finally {
+    stop();
+  }
+});
+
 test("engine routes connected app launch to PayeeSheet without triggering stashes", async () => {
   const payee = createPayee("Ali", "lookup-1", "Ali");
   const { repository, adapters } = createTestAdapters({

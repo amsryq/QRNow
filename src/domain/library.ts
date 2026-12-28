@@ -8,10 +8,15 @@ import type {
   InstitutionKind,
   LibraryItem,
   Payee,
+  PayeeCategory,
   SavedQr,
 } from "./model";
 
-export type SavedFilterGroup = "All" | "One QR" | "Multiple QRs";
+export type SavedFilterGroup = "All" | "One QR" | "Multiple QRs" | PayeeCategory;
+
+export function suggestedPayeeCategory(category?: string): PayeeCategory {
+  return category && category !== "0000" ? "Business" : "Personal";
+}
 
 export type DiscoverFilterGroup = "All" | InstitutionKind;
 
@@ -79,10 +84,13 @@ export function matchesSavedItem(
   qrCount: number,
   metadata?: QrMetadata,
 ): boolean {
+  const payee = item.kind === "qr" ? payeesById.get(item.payeeId) : undefined;
   const groupMatch =
     group === "All" ||
     (item.kind === "qr" &&
-      (group === "One QR" ? qrCount === 1 : qrCount > 1));
+      ((group === "One QR" && qrCount === 1) ||
+        (group === "Multiple QRs" && qrCount > 1) ||
+        group === payee?.category));
   if (!groupMatch) {
     return false;
   }
@@ -92,7 +100,6 @@ export function matchesSavedItem(
   }
   let parts: Array<string | null | undefined>;
   if (item.kind === "qr") {
-    const payee = payeesById.get(item.payeeId);
     const { code, provider, providerInfo, cityHint } =
       metadata ?? inspectQrPayload(item.payload, item.providerOverride);
     parts = [
@@ -104,7 +111,7 @@ export function matchesSavedItem(
       item.qrNameOverride,
       code?.qrName,
       cityHint,
-      item.qrType,
+      payee?.category,
     ];
   } else {
     parts = [item.name, item.city, item.state, item.institutionType];

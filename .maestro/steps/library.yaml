@@ -4,6 +4,15 @@ name: library
 - assertNotVisible: "One QR"
 - assertNotVisible: "Multiple QRs"
 - tapOn:
+    id: saved-business
+- assertVisible: "No matches"
+- tapOn:
+    id: saved-personal
+- assertVisible:
+    id: multi-qr-payee
+- tapOn:
+    id: saved-personal
+- tapOn:
     id: open-sort
 - assertVisible: "Recently used"
 - runFlow:

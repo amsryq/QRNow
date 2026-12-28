@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
-import { inspectQrPayload } from "../../domain/library";
+import { inspectQrPayload, suggestedPayeeCategory } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { SavedQr } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
@@ -16,6 +16,7 @@ import {
   useColors,
 } from "../primitives/kit";
 import { TextField } from "../primitives/TextField";
+import { PayeeCategoryField } from "./PayeeSheet";
 
 export function MoveQr({ qr }: { readonly qr: SavedQr }) {
   const { state, engine, sheets, tell } = useApp();
@@ -29,6 +30,7 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
     qr.payload,
     qr.providerOverride,
   );
+  const [category, setCategory] = useState(suggestedPayeeCategory(code?.category));
 
   const counts = new Map<string, number>();
   for (const item of state.items) {
@@ -49,6 +51,7 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
       existingQrId: qr.id,
       payload: qr.payload,
       qrType: qr.qrType,
+      category,
       providerOverride: qr.providerOverride,
       qrNameOverride: qr.qrNameOverride,
       payeeId: selected?.id,
@@ -126,12 +129,15 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
           })}
       </ListGroup>
       {target === null && (
-        <TextField
-          accessibilityLabel={copy.payee.nameLabel}
-          placeholder={copy.payee.nameLabel}
-          value={name}
-          onChangeText={setName}
-        />
+        <>
+          <TextField
+            accessibilityLabel={copy.payee.nameLabel}
+            placeholder={copy.payee.nameLabel}
+            value={name}
+            onChangeText={setName}
+          />
+          <PayeeCategoryField value={category} onChange={setCategory} />
+        </>
       )}
       {target !== undefined && (
         <View layout={{ marginTop: spacing.xs }}>

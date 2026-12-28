@@ -474,6 +474,7 @@ test("cancelling ContactPickerSheet preserves the unsaved payee name, and select
       editingPayeeSheet().findByType(TextField),
       "Unsaved Payee Rename",
     );
+    await press(findTapByTestId(editingPayeeSheet(), "payee-business"));
     await press(findListRow(editingPayeeSheet(), "Link phone contact"));
     expect(screen.root.findAllByType(ContactPickerSheet)).toHaveLength(1);
     await closeTopSheet();
@@ -498,7 +499,7 @@ test("cancelling ContactPickerSheet preserves the unsaved payee name, and select
     await press(findButton(editingPayeeSheet(), "Save changes"));
     expect(renamePayee).toHaveBeenCalledWith("p1", "My label", {
       lookupKey: "k-syn", displayName: "Synthetic Contact",
-    });
+    }, "Business");
   } finally {
     await screen.unmount();
   }

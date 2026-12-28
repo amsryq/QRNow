@@ -8,6 +8,7 @@ export function makePayee(
   return {
     id,
     manualName,
+    category: "Personal",
     lookupKey: null,
     cachedName: null,
     ...overrides,

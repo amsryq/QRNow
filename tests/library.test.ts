@@ -50,6 +50,10 @@ test("matches saved QRs, bookmarked listings, and directory listings", () => {
   const saved = [qrA, qrB, bookmarkedListing];
 
   const renamed = { ...qrA, qrNameOverride: "Corner Cafe" };
+  expect(matchesSavedItem(qrB, payees, "", "Business", 2)).toBe(false);
+  expect(matchesSavedItem(qrB, payees, "second", "Personal", 2)).toBe(true);
+  expect(matchesSavedItem(qrB, payees, "business", "All", 2)).toBe(false);
+  expect(matchesSavedItem(bookmarkedListing, payees, "", "Personal", 0)).toBe(false);
   expect(matchesSavedItem(renamed, payees, "corner", "All", 1)).toBe(true);
   expect(matchesSavedItem(qrA, payees, "first", "One QR", 1)).toBe(true);
   expect(matchesSavedItem(qrA, payees, "first", "Multiple QRs", 1)).toBe(false);

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const DEFAULT_THEME = "System" as const;
 export const DEFAULT_HISTORY_LIMIT = 100;
 
@@ -6,7 +6,7 @@ export const ITEM_SELECT_SQL =
   "SELECT id, payee_id, payload, name, tags, fav, used, kind, url, city, position, provider_id, display_name FROM qr_entries LEFT JOIN qr_provider_overrides ON qr_provider_overrides.qr_id = qr_entries.id LEFT JOIN qr_name_overrides ON qr_name_overrides.qr_id = qr_entries.id";
 
 export const PAYEE_SELECT_SQL =
-  "SELECT id, manual_name, lookup_key, cached_name, name_override FROM payees LEFT JOIN payee_name_overrides ON payee_id = payees.id";
+  "SELECT id, manual_name, lookup_key, cached_name, name_override, category FROM payees LEFT JOIN payee_name_overrides ON payee_id = payees.id";
 
 export const STARTUP_SNAPSHOT_QUERIES = {
   userVersion: "PRAGMA user_version",

@@ -4,6 +4,7 @@ import { createPayee, parseListingUrl, payeeDisplayName } from "../src/domain/mo
 import type { DirectoryListing } from "../src/domain/model";
 import { createSqliteLibraryRepository } from "../src/storage/sqliteLibraryRepository";
 import { createInMemoryConnection } from "./sqliteHelper";
+import cases from "./fixtures/qr-cases.json";
 
 test("payees exist only while a saved QR references them", async () => {
   const repo = createSqliteLibraryRepository(createInMemoryConnection());
@@ -230,9 +231,30 @@ test("upgrading a linked v1 payee keeps its contact and original name", async ()
   const payee = createPayee("Original", "contact", "Ali");
   await repo.saveQr({ id: "legacy", payload: "a", qrType: "Personal", payee });
   await db.execute("DROP TABLE payee_name_overrides");
+  await db.execute("ALTER TABLE payees DROP COLUMN category");
   await db.execute("PRAGMA user_version = 1");
   const upgraded = createSqliteLibraryRepository(db);
   expect((await upgraded.loadSnapshot()).payees).toEqual([payee]);
   await upgraded.renamePayee(payee.id, "Abang");
   expect(payeeDisplayName((await upgraded.loadSnapshot()).payees[0])).toBe("Abang");
+});
+
+test("v2 payees use the first QR as a suggestion and keep later category edits on reopen", async () => {
+  const db = createInMemoryConnection();
+  const repo = createSqliteLibraryRepository(db);
+  const payee = createPayee("Shop", "contact", "Shop contact");
+  await repo.saveQr({ id: "first", payload: cases[1].raw, qrType: "Personal", payee });
+  await repo.saveQr({ id: "second", payload: cases[0].raw, qrType: "Personal", payee });
+  await repo.renamePayee(payee.id, "Local shop");
+  await db.execute("ALTER TABLE payees DROP COLUMN category");
+  await db.execute("PRAGMA user_version = 2");
+
+  const upgraded = createSqliteLibraryRepository(db);
+  const snapshot = await upgraded.loadSnapshot();
+  expect(snapshot.payees).toEqual([{ ...payee, category: "Business", nameOverride: "Local shop" }]);
+  expect(snapshot.items.map((item) => item.id)).toEqual(["second", "first"]);
+  await upgraded.renamePayee(payee.id, "Local shop", undefined, "Personal");
+  const reopened = await createSqliteLibraryRepository(db).loadSnapshot();
+  expect(reopened.payees).toEqual([{ ...payee, nameOverride: "Local shop" }]);
+  expect(reopened.items).toEqual(snapshot.items);
 });

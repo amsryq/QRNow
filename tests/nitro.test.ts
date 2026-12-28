@@ -32,6 +32,7 @@ test("NitroUI saves, reloads, detects duplicates and removes a QR through the SQ
       qrNameOverride: "Test friend",
       payee: {
         id: "payee-1",
+        category: "Personal",
         manualName: code.qrName,
         lookupKey: null,
         cachedName: null,
@@ -65,6 +66,7 @@ test("NitroUI saves, reloads, detects duplicates and removes a QR through the SQ
         qrNameOverride: "Duplicate",
         payee: {
           id: "payee-2",
+          category: "Personal",
           manualName: code.qrName,
           lookupKey: null,
           cachedName: null,

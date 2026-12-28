@@ -9,7 +9,7 @@ import type {
   LibrarySnapshot,
   ListingUrl,
   Payee,
-  QrType,
+  PayeeCategory,
   SavedQr,
   ScanEvent,
   ThemePreference,
@@ -18,7 +18,7 @@ import type {
 export type SaveQrCommand = {
   readonly id: string;
   readonly payload: string;
-  readonly qrType: QrType;
+  readonly qrType: PayeeCategory;
   readonly providerOverride?: string;
   readonly qrNameOverride?: string;
   readonly payee: Payee;
@@ -48,7 +48,12 @@ export type LibraryRepository = {
     limit?: number,
     offset?: number,
   ) => Promise<Array<ScanEvent>>;
-  readonly renamePayee: (payeeId: string, manualName: string, contact?: ContactRecord | null) => Promise<Payee>;
+  readonly renamePayee: (
+    payeeId: string,
+    manualName: string,
+    contact?: ContactRecord | null,
+    category?: PayeeCategory,
+  ) => Promise<Payee>;
   readonly linkPayeeContact: (
     payeeId: string,
     lookupKey: string,

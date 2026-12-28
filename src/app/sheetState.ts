@@ -27,7 +27,7 @@ export type SheetState =
   | {
       readonly kind: "scan";
       readonly scanId: number;
-      readonly view?: "review" | "preview" | "info";
+      readonly view?: "review" | "preview" | "info" | "save";
     }
   | {
       readonly kind: "listing";
@@ -293,7 +293,8 @@ export function transition(
     };
   }
   if (event.kind === "reviewQr") {
-    if (!top || top.closing || state.stack[0].closing) {
+    if (top?.sheet.kind !== "scan" || top.sheet.view !== "save" ||
+        top.closing || state.stack[0].closing) {
       return state;
     }
     const details: ActiveSheet = {
@@ -301,26 +302,20 @@ export function transition(
       qrId: event.qrId,
       view: "details",
     };
-    const edit: ActiveSheet = { kind: "qr", qrId: event.qrId, view: "edit" };
-    if (top.sheet.kind === "recent" || top.sheet.kind === "stashes") {
+    const parent = state.stack.at(-2);
+    if (parent?.sheet.kind === "scan" && parent.sheet.scanId === top.sheet.scanId) {
       return {
         ...state,
-        nextId: state.nextId + 2,
         stack: [
-          ...state.stack,
-          { id: state.nextId, sheet: details, closing: false, animated: false },
-          { id: state.nextId + 1, sheet: edit, closing: false },
+          ...state.stack.slice(0, -2),
+          { ...parent, sheet: details },
+          { ...top, closing: true },
         ],
       };
     }
     return {
       ...state,
-      nextId: state.nextId + 1,
-      stack: [
-        ...state.stack.slice(0, -1),
-        { ...top, sheet: details },
-        { id: state.nextId, sheet: edit, closing: false },
-      ],
+      stack: [...state.stack.slice(0, -1), { ...top, sheet: details }],
     };
   }
   if (state.stack.length > 0 && state.stack[0].closing) {

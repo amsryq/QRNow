@@ -1,7 +1,7 @@
 import type { BankId } from "../domain/banks";
 import { eligibility, handoff } from "../domain/duitnow";
 import type { HandoffOutcome } from "../domain/duitnow";
-import { donationQr, findSavedItemById, findSavedQrByPayload } from "../domain/library";
+import { donationQr, findSavedItemById, findSavedQrByPayload, suggestedPayeeCategory } from "../domain/library";
 import { buildConnectedAppLinks, createId, createPayee } from "../domain/model";
 import type {
   BookmarkedListing,
@@ -9,7 +9,7 @@ import type {
   LibraryItem,
   ListingUrl,
   Payee,
-  QrType,
+  PayeeCategory,
   SavedQr,
   ScanEvent,
   ThemePreference,
@@ -45,7 +45,9 @@ export type EngineEvent =
 export type SaveQrInput = {
   readonly existingQrId?: string;
   readonly payload: string;
-  readonly qrType: QrType;
+  readonly qrType: PayeeCategory;
+  readonly category?: PayeeCategory;
+  readonly nameOverride?: string;
   readonly providerOverride?: string;
   readonly qrNameOverride?: string;
   readonly name: string;
@@ -268,15 +270,17 @@ export function createLibraryEngine(
       if (linked) {
         return linked;
       }
-      const label =
-        input.contact.displayName.trim() || input.name.trim() || "Payee";
-      return createPayee(
-        label,
-        input.contact.lookupKey,
-        input.contact.displayName.trim() || null,
-      );
+      return {
+        ...createPayee(
+          input.name.trim() || input.contact.displayName.trim() || "Payee",
+          input.contact.lookupKey,
+          input.contact.displayName.trim() || null,
+          input.category ?? input.qrType,
+        ),
+        nameOverride: input.nameOverride,
+      };
     }
-    return createPayee(input.name.trim() || "Payee");
+    return createPayee(input.name.trim() || "Payee", null, null, input.category ?? input.qrType);
   }
 
   async function persistQr(
@@ -473,20 +477,22 @@ export function createLibraryEngine(
       runExclusive(async (repo) => {
         const saved = new Set<string>();
         for (const { payload, name } of selection) {
+          const checked = eligibility(payload);
           if (
             saved.has(payload) ||
             findSavedQrByPayload(state.items, payload) ||
             !name.trim() ||
-            eligibility(payload).verdict !== "eligible"
+            checked.verdict !== "eligible"
           ) {
             continue;
           }
           try {
+            const category = suggestedPayeeCategory(checked.category);
             await repo.saveQr({
               id: createId("qr"),
               payload,
-              qrType: "Personal",
-              payee: createPayee(name.trim()),
+              qrType: category,
+              payee: createPayee(name.trim(), null, null, category),
             });
             saved.add(payload);
           } catch {
@@ -506,7 +512,10 @@ export function createLibraryEngine(
         return saved;
       }),
 
-    saveScan: (scanId: number) =>
+    saveScan: (
+      scanId: number,
+      draft?: { name: string; category: PayeeCategory; contact?: ContactRecord },
+    ) =>
       runExclusive(async (repo) => {
         const event =
           state.history.find((item) => item.id === scanId) ??
@@ -517,12 +526,19 @@ export function createLibraryEngine(
           throw new Error("scan_not_found");
         }
         const checked = eligibility(event.payload);
-        const name = "qrName" in checked ? checked.qrName.trim() : "";
+        if (checked.verdict !== "eligible" || findSavedQrByPayload(state.items, event.payload)) {
+          throw new Error("scan_not_saveable");
+        }
+        const original = checked.qrName.trim() || "QR code";
+        const name = draft?.name.trim();
         return persistQr(repo, {
           payload: event.payload,
-          qrType: "Personal",
-          name: name || "QR code",
-          fromScanId: event.id,
+          qrType: suggestedPayeeCategory(checked.category),
+          category: draft?.category,
+          name: draft?.contact ? original : name || original,
+          nameOverride: draft?.contact && name ? name : undefined,
+          contact: draft?.contact,
+          fromScanId: event.status === "UNHANDLED" ? event.id : undefined,
         });
       }),
 
@@ -641,12 +657,17 @@ export function createLibraryEngine(
         await refresh(repo);
       }),
 
-    renamePayee: (payeeId: string, manualName: string, contact?: ContactRecord | null) =>
+    renamePayee: (
+      payeeId: string,
+      manualName: string,
+      contact?: ContactRecord | null,
+      category?: PayeeCategory,
+    ) =>
       runExclusiveBool(async (repo) => {
         if (contact && !(await adapters.contacts.ensureReadAccess())) {
           throw new Error("contacts_permission_denied");
         }
-        const updated = await repo.renamePayee(payeeId, manualName, contact);
+        const updated = await repo.renamePayee(payeeId, manualName, contact, category);
         await refresh(repo);
         if (updated.lookupKey || contact === null) {
           await syncConnectedApps(state.payees, Boolean(contact));

@@ -23,6 +23,8 @@ Keep card geometry, encoding parameters, supported formats and resource limits i
 
 A scan records an event. A saved QR belongs to a payee. Compare the complete payload for duplicates. Two codes with the same name or acquirer can carry different references.
 
+The payee owns the Personal or Business category used by Saved. Suggest Personal for DuitNow field `52` equal to `0000` and Business for other eligible categories. Schema version 3 initializes existing payees from their first saved QR, preserving an explicit Business type. Moving a QR to an existing payee keeps the destination’s category. Changing a category leaves the encoded payload and QR type intact.
+
 [SharedPhotos](../src/ui/sheets/SharedPhotos.tsx) collects QR payloads across all files in an Android share. [QrCodec](../Modules/LibraryStore/android/src/main/java/com/margelo/nitro/app/qrtools/QrCodec.kt) scans images and PDF pages. For Office, OpenDocument and ZIP files, it looks for embedded images and PDFs. Page and archive limits mean a scan can miss codes in large files.
 
 For a shared batch or a photo with multiple codes, the engine drops invalid and unsupported payloads and counts distinct remaining strings. Exactly one follows the single-scan path below. Otherwise the engine returns the inbox without recording a scan. The [engine tests](../tests/engine.test.ts) cover both paths.

@@ -18,19 +18,23 @@ export type SavedSearchState = {
 
 export function useSavedSearch(): SavedSearchState {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<SavedFilterGroup>("All");
+  const [group, setSavedGroup] = useState<SavedFilterGroup>("All");
   const [recent, setRecent] = useState(false);
   const [revision, setRevision] = useState(0);
 
+  const setGroup = useCallback((next: SavedFilterGroup) => {
+    setSavedGroup(next);
+    setRevision((value) => value + 1);
+  }, []);
+
   const clearFilters = useCallback(() => {
     setGroup("All");
-  }, []);
+  }, [setGroup]);
 
   const clearSearch = useCallback(() => {
     setQuery("");
     setGroup("All");
-    setRevision((value) => value + 1);
-  }, []);
+  }, [setGroup]);
 
   return {
     query,

@@ -35,6 +35,7 @@ import { AppProvider, useApp } from "./app/AppProvider";
 import { useDirectorySearch, useSavedSearch } from "./app/search";
 import type { DirectorySearchState, SavedSearchState } from "./app/search";
 import { useSheet } from "./app/sheetState";
+import { PAYEE_CATEGORIES } from "./domain/model";
 import type { AppAdapters } from "./domain/ports";
 import {
   dispatchBackPress,
@@ -277,6 +278,12 @@ function SavedTabScreen({
           placeholder: messages.library.searchSavedPlaceholder,
           query: saved.query,
           onQueryChange: saved.setQuery,
+          chips: PAYEE_CATEGORIES.map((category) => ({
+            testID: `saved-${category.toLowerCase()}`,
+            label: messages.sheets.editor[category],
+            selected: saved.group === category,
+            onPress: () => saved.setGroup(saved.group === category ? "All" : category),
+          })),
         }}
         favorites={{
           title: messages.library.favorites,

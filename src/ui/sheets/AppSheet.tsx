@@ -39,6 +39,9 @@ function resolveSheetHeader(
     case "qr":
       return { title: messages.sheets.titles[sheet.view] };
     case "scan": {
+      if (sheet.view === "save") {
+        return { title: messages.sheets.payee.save };
+      }
       if (sheet.view === "preview" || sheet.view === "info") {
         return { title: messages.sheets.titles[sheet.view] };
       }

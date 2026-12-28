@@ -1,8 +1,9 @@
 import { useApp } from "../../app/AppProvider";
-import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
+import { findSavedQrByPayload, inspectQrPayload, suggestedPayeeCategory } from "../../domain/library";
 import { useMessages } from "../../theme/Localization";
 import { ListRow, Label, ListGroup } from "../primitives/kit";
 import { QrCodeShell, QrInfoDetails } from "./QrSummary";
+import { PayeeEditor } from "./PayeeSheet";
 
 export function ScanReviewSheet({
   scanId,
@@ -11,7 +12,7 @@ export function ScanReviewSheet({
 }: {
   readonly fromInbox?: boolean;
   readonly scanId: number;
-  readonly view?: "review" | "preview" | "info";
+  readonly view?: "review" | "preview" | "info" | "save";
 }) {
   const messages = useMessages();
   const { state, engine, sheets } = useApp();
@@ -28,6 +29,16 @@ export function ScanReviewSheet({
 
   if (view === "info") {
     return <QrInfoDetails code={code} />;
+  }
+  if (view === "save") {
+    return (
+      <PayeeEditor
+        key={event.id}
+        scanId={event.id}
+        manualName={code.qrName.trim()}
+        category={suggestedPayeeCategory(code.category)}
+      />
+    );
   }
 
   const savedMatch = findSavedQrByPayload(state.items, event.payload);
@@ -83,13 +94,7 @@ export function ScanReviewSheet({
             icon="Bookmark"
             chevron
             label={messages.sheets.entry.saveToLibrary}
-            on={() => {
-              void engine.saveScan(event.id).then((saved) => {
-                if (saved) {
-                  sheets.reviewQr(saved.qr.id);
-                }
-              });
-            }}
+            on={() => sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" })}
           />
         )}
         <ListRow

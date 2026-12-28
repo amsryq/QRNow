@@ -24,10 +24,11 @@ import {
   Tap,
 } from "../../src/ui/primitives/kit";
 import { SplitButton } from "../../src/ui/primitives/SplitButton";
+import { TextField } from "../../src/ui/primitives/TextField";
 import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
-import { PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
+import { PayeeEditor, PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
 import { Preview } from "../../src/ui/sheets/Preview";
 import { QrInbox } from "../../src/ui/sheets/QrInbox";
 import { QrSheet } from "../../src/ui/sheets/QrSheet";
@@ -43,10 +44,12 @@ import {
   findListRow,
   findTapByTestId,
   findTapByText,
+  getInputValue,
   longPress,
   press,
   propsOf,
   renderScreen,
+  typeText,
 } from "./helpers";
 import type { RenderedScreen } from "./helpers";
 import { animationSpy, setMockAutoRunAnimations } from "./renderer";
@@ -273,9 +276,9 @@ test.each([false, true])("chip selection and disclosure respect reduced motion (
   }
 });
 
-test("Saved shows all QR counts without filter controls", async () => {
+test("Saved filters by payee category across QR counts and combines it with search", async () => {
   const { adapters } = createFakeAdapters({
-    payees: [makePayee("a", "Ali"), makePayee("b", "Bo")],
+    payees: [makePayee("a", "Ali"), makePayee("b", "Bo", { category: "Business" })],
     items: [
       makeQr("one", "a", cases[0].raw),
       makeQr("two", "b", cases[1].raw),
@@ -285,9 +288,16 @@ test("Saved shows all QR counts without filter controls", async () => {
   const screen = await renderScreen(<App adapters={adapters} />);
   const library = () => propsOf(screen.root.findByType(LibraryScreen), LibraryScreen);
   try {
-    expect(library().search.chips).toBeUndefined();
+    expect(library().search.chips?.map((chip) => chip.label)).toEqual(["Personal", "Business"]);
     expect(library().list.items).toHaveLength(2);
+    await press(findTapByTestId(screen.root, "saved-business"));
+    expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
+    expect(library().list.items[0].subtitle).toBe("2 QRs");
+    await press(findTapByTestId(screen.root, "saved-personal"));
+    expect(library().list.items.map((row) => row.title)).toEqual(["Ali"]);
     await act(async () => library().search.onQueryChange("Bo"));
+    expect(library().list.items).toHaveLength(0);
+    await press(findTapByTestId(screen.root, "saved-personal"));
     expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
   } finally {
     await screen.unmount();
@@ -630,6 +640,43 @@ test("recent scans opens partially and expands only one pending scan at a time",
       recent.find((node) => node.props.testID === "recent-tab-review"),
     );
     expect(recent.findAllByType(SplitButton)).toHaveLength(2);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("saving from review or recent scans stages a payee and leaves QR fields alone", async () => {
+  const { adapters, openRepository } = createFakeAdapters({ getPendingCount: () => 2 });
+  const repository = await openRepository();
+  const saveQr = jest.spyOn(repository, "saveQr").mockImplementation(async (command) =>
+    makeQr(command.id, command.payee.id, command.payload),
+  );
+  openRepository.mockResolvedValue(repository);
+  const screen = await renderScreen(<App adapters={adapters} />);
+  try {
+    const stashes = screen.root.findByType(Stashes);
+    await press(stashes.findAllByType(Tap).filter((tap) => tap.props.testID === "scan-row")[1]);
+    await press(findListRow(screen.root, "Save QR"));
+    const nameField = () => screen.root.findByType(PayeeEditor).findByType(TextField);
+    expect(getInputValue(nameField())).toBe("TEST 6304 MART");
+    expect(propsOf(findTapByTestId(screen.root, "payee-business"), Tap).label).toBe("Business, selected");
+    await press(findTopSheetCloseButton(screen.root));
+    expect(saveQr).not.toHaveBeenCalled();
+    await press(findTopSheetCloseButton(screen.root));
+    await press(findButton(stashes, "Save"));
+    expect(propsOf(findTapByTestId(screen.root, "payee-personal"), Tap).label).toBe("Personal, selected");
+    await typeText(nameField(), "Corner shop");
+    await press(findTapByTestId(screen.root, "payee-business"));
+    expect(saveQr).not.toHaveBeenCalled();
+    await press(findButton(screen.root, "Save payee"));
+    expect(saveQr).toHaveBeenCalledTimes(1);
+    expect(saveQr.mock.calls[0][0]).toMatchObject({
+      fromScanId: 0,
+      payload: cases[0].raw,
+      payee: { manualName: "Corner shop", category: "Business" },
+      qrNameOverride: undefined,
+      providerOverride: undefined,
+    });
   } finally {
     await screen.unmount();
   }

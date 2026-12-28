@@ -2,7 +2,8 @@ import { useState } from "react";
 import { View } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { inspectQrPayload } from "../../domain/library";
-import type { Payee, SavedQr } from "../../domain/model";
+import { PAYEE_CATEGORIES } from "../../domain/model";
+import type { Payee, PayeeCategory, SavedQr } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
 import { space, spacing } from "../../theme/tokens";
@@ -17,6 +18,7 @@ import {
   useColors,
 } from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
+import { FilterChip } from "../primitives/FilterChip";
 import { TextField } from "../primitives/TextField";
 
 export function PayeeSheet({
@@ -180,20 +182,55 @@ function PayeeCodes({ payee }: { readonly payee: Payee }) {
   );
 }
 
-function PayeeEditor({ payee }: { readonly payee: Payee }) {
+export function PayeeCategoryField({
+  value,
+  onChange,
+}: {
+  readonly value: PayeeCategory;
+  readonly onChange: (category: PayeeCategory) => void;
+}) {
+  const { sheets } = useMessages();
+  const c = useColors();
+  return (
+    <View layout={{ gap: spacing.xxs }}>
+      <Label font="titleSmall" color={c.onSurfaceVariant} layout={{ paddingHorizontal: spacing.xs }}>
+        {sheets.payee.category}
+      </Label>
+      <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, rowGap: 0 }}>
+        {PAYEE_CATEGORIES.map((category) => (
+          <FilterChip
+            key={category}
+            testID={`payee-${category.toLowerCase()}`}
+            label={sheets.editor[category]}
+            selected={value === category}
+            onPress={() => onChange(category)}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function PayeeEditor(props:
+  | { readonly payee: Payee }
+  | { readonly scanId: number; readonly manualName: string; readonly category: PayeeCategory }
+) {
   const messages = useMessages();
   const c = useColors();
   const { engine, sheets, tell } = useApp();
   const copy = messages.sheets.payee;
+  const payee = "payee" in props ? props.payee : undefined;
+  const initial = "payee" in props ? props.payee : props;
+  const [category, setCategory] = useState(initial.category);
   const [name, setName] = useState(
-    payee.lookupKey ? (payee.nameOverride ?? "") : payee.manualName,
+    payee?.lookupKey ? (payee.nameOverride ?? "") : initial.manualName,
   );
   // Undefined keeps the live contact, null stages an unlink.
   const [change, setChange] = useState<ContactRecord | null>();
   const linked =
-    change === undefined ? Boolean(payee.lookupKey) : Boolean(change);
+    change === undefined ? Boolean(payee?.lookupKey) : Boolean(change);
   const contactName =
-    change?.displayName || payee.cachedName || payee.manualName;
+    change?.displayName || payee?.cachedName || initial.manualName;
 
   async function pick() {
     try {
@@ -205,7 +242,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
         engine
           .getState()
           .payees.some(
-            (p) => p.id !== payee.id && p.lookupKey === picked.lookupKey,
+            (p) => p.id !== payee?.id && p.lookupKey === picked.lookupKey,
           )
       ) {
         tell(copy.taken);
@@ -223,7 +260,16 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
       tell(copy.blankName);
       return;
     }
-    if (await engine.renamePayee(payee.id, name.trim(), change)) {
+    if ("scanId" in props) {
+      const saved = await engine.saveScan(props.scanId, {
+        name: name.trim(),
+        category,
+        contact: change ?? undefined,
+      });
+      if (saved) {
+        sheets.reviewQr(saved.qr.id);
+      }
+    } else if (await engine.renamePayee(props.payee.id, name.trim(), change, category)) {
       sheets.back();
     }
   }
@@ -232,7 +278,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
     <>
       <View layout={{ alignItems: "center", paddingVertical: spacing.xs }}>
         <Avatar
-          name={name.trim() || (linked ? contactName : payee.manualName)}
+          name={name.trim() || (linked ? contactName : initial.manualName)}
           size={72}
           radius={36}
           background={c.primaryContainer}
@@ -254,6 +300,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
           onChangeText={setName}
         />
       </View>
+      <PayeeCategoryField value={category} onChange={setCategory} />
       <View layout={{ gap: spacing.sm }}>
         <Label
           font="titleSmall"
@@ -275,7 +322,7 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
               label={copy.unlinkContact}
               on={() => {
                 setChange(null);
-                setName(name.trim() || payee.manualName);
+                setName(name.trim() || initial.manualName);
               }}
             />
           )}
@@ -284,7 +331,8 @@ function PayeeEditor({ payee }: { readonly payee: Payee }) {
       <View layout={{ marginTop: spacing.xs }}>
         <Button
           variant="primary"
-          label={messages.sheets.editor.saveChanges}
+          testID="save-payee"
+          label={payee ? messages.sheets.editor.saveChanges : copy.save}
           on={() => void save()}
         />
       </View>

@@ -1,3 +1,4 @@
+import { inspectQrPayload, suggestedPayeeCategory } from "../domain/library";
 import { parseListingUrl, payeeDisplayName } from "../domain/model";
 import type {
   BookmarkedListing,
@@ -45,12 +46,14 @@ export type SqlConnection = {
   readonly close?: () => void;
 };
 
+const CATEGORY_COLUMN = "category TEXT NOT NULL DEFAULT 'Personal' CHECK (category IN ('Personal', 'Business'))";
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS payees (
     id TEXT PRIMARY KEY NOT NULL,
     manual_name TEXT NOT NULL CHECK (length(trim(manual_name)) > 0),
     lookup_key TEXT UNIQUE,
-    cached_name TEXT
+    cached_name TEXT,
+    ${CATEGORY_COLUMN}
   )`,
   `CREATE TABLE IF NOT EXISTS payee_name_overrides (
     payee_id TEXT PRIMARY KEY REFERENCES payees(id) ON DELETE CASCADE,
@@ -277,7 +280,7 @@ export function createSqliteLibraryRepository(
     listScans: (limit = DEFAULT_HISTORY_LIMIT, offset = 0) =>
       transaction((tx) => readScanPage(tx, limit, offset)),
 
-    renamePayee: (payeeId, name, contact) =>
+    renamePayee: (payeeId, name, contact, category) =>
       transaction(async (tx) => {
         const existing = await selectPayeeBy(tx, "id", payeeId);
         if (!existing) {
@@ -291,15 +294,15 @@ export function createSqliteLibraryRepository(
         }
         const updated: Payee = {
           id: payeeId,
+          category: category ?? existing.category,
           manualName: linked ? existing.manualName : trimmed,
           lookupKey: linked,
           cachedName,
           ...(linked && trimmed ? { nameOverride: trimmed } : null),
         };
         await upsertPayee(tx, updated);
-        await tx.execute("DELETE FROM payee_name_overrides WHERE payee_id = ?", [payeeId]);
-        if (updated.nameOverride) {
-          await tx.execute("INSERT INTO payee_name_overrides VALUES (?, ?)", [payeeId, updated.nameOverride]);
+        if (!updated.nameOverride) {
+          await tx.execute("DELETE FROM payee_name_overrides WHERE payee_id = ?", [payeeId]);
         }
         await syncPayeeQrNames(tx, payeeId, payeeDisplayName(updated));
         return updated;
@@ -377,6 +380,24 @@ async function initialize(connection: SqlConnection): Promise<void> {
     for (const sql of SCHEMA) {
       await tx.execute(sql);
     }
+    const category = await queryOne(tx, "SELECT name FROM pragma_table_info('payees') WHERE name = 'category'");
+    if (!category) {
+      await tx.execute(`ALTER TABLE payees ADD COLUMN ${CATEGORY_COLUMN}`);
+      // Earlier scans always wrote Personal. Use the first saved QR as the
+      // same starting suggestion a new payee would get today.
+      const { rows } = await tx.execute(
+        `SELECT payee_id, kind, payload FROM payees p JOIN qr_entries q ON q.id = (
+           SELECT id FROM qr_entries WHERE payee_id = p.id AND url IS NULL
+           ORDER BY position DESC, id LIMIT 1
+         )`,
+      );
+      for (const row of rows) {
+        const code = inspectQrPayload(stringValue(row.payload)).code;
+        if (row.kind === "Business" || suggestedPayeeCategory(code?.category) === "Business") {
+          await tx.execute("UPDATE payees SET category = 'Business' WHERE id = ?", [stringValue(row.payee_id)]);
+        }
+      }
+    }
     await tx.execute(
       "DELETE FROM payees WHERE NOT EXISTS (SELECT 1 FROM qr_entries WHERE payee_id = payees.id)",
     );
@@ -426,11 +447,19 @@ async function upsertPayee(executor: SqlExecutor, payee: Payee): Promise<void> {
     }
   }
   await executor.execute(
-    `INSERT INTO payees (id, manual_name, lookup_key, cached_name) VALUES (?, ?, ?, ?)
+    `INSERT INTO payees (id, manual_name, lookup_key, cached_name, category) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET manual_name = excluded.manual_name,
-       lookup_key = excluded.lookup_key, cached_name = excluded.cached_name`,
-    [payee.id, payee.manualName, lookupKey, payee.cachedName],
+       lookup_key = excluded.lookup_key, cached_name = excluded.cached_name,
+       category = excluded.category`,
+    [payee.id, payee.manualName, lookupKey, payee.cachedName, payee.category],
   );
+  if (payee.nameOverride) {
+    await executor.execute(
+      `INSERT INTO payee_name_overrides (payee_id, name_override) VALUES (?, ?)
+       ON CONFLICT(payee_id) DO UPDATE SET name_override = excluded.name_override`,
+      [payee.id, payee.nameOverride],
+    );
+  }
 }
 
 async function syncPayeeQrNames(
@@ -590,6 +619,7 @@ async function upsertBookmark(
   await upsertPayee(executor, {
     id: payeeId,
     manualName: listing.name,
+    category: "Personal",
     lookupKey: null,
     cachedName: null,
   });
@@ -710,6 +740,7 @@ function mapPayee(row: SqlRow): Payee {
   return {
     id: stringValue(row.id),
     manualName: stringValue(row.manual_name),
+    category: row.category === "Business" ? "Business" : "Personal",
     ...(row.name_override ? { nameOverride: stringValue(row.name_override) } : null),
     lookupKey: nullableStringValue(row.lookup_key),
     cachedName: nullableStringValue(row.cached_name),

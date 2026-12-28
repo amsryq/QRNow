@@ -309,6 +309,8 @@ export function createMessages(isMalay: boolean) {
           "Penerima ini belum mempunyai kod QR tersimpan.",
         ),
         edit: t("Edit payee", "Edit penerima"),
+        save: t("Save payee", "Simpan penerima"),
+        category: t("Category", "Kategori"),
         nameLabel: t("Payee name", "Nama penerima"),
         move: t("Move to another payee", "Pindahkan kepada penerima lain"),
         destination: t("Move to", "Pindahkan kepada"),
@@ -338,7 +340,6 @@ export function createMessages(isMalay: boolean) {
         groupLabel: (group: string) =>
           isMalay ? (malayGroups.get(group) ?? group) : group,
         typeHeading: t("Type", "Jenis"),
-        savedGroups: ["One QR", "Multiple QRs"] as const,
         discoverGroups: ["All", "Masjid", "Surau"] as const,
         stateHeading: t("State", "Negeri"),
         allOption: t("All", "Semua"),

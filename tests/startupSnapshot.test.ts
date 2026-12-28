@@ -209,7 +209,7 @@ test("native startup snapshot matches sqliteLibraryRepository after reconciliati
     await repo.setTheme("Dark");
 
     const payeeZ = createPayee("zara");
-    const payeeA = createPayee("Ali");
+    const payeeA = createPayee("Ali", null, null, "Business");
     const payeeB = createPayee("ali");
 
     const qr1 = await repo.saveQr({

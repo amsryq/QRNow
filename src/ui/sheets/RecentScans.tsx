@@ -262,13 +262,7 @@ function ScanList({
                   }
                   sheets.openSheet({ kind: "scan", scanId: event.id });
                 }}
-                onSave={() => {
-                  void engine.saveScan(event.id).then((saved) => {
-                    if (saved) {
-                      sheets.reviewQr(saved.qr.id);
-                    }
-                  });
-                }}
+                onSave={() => sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" })}
                 onDismiss={() => {
                   void engine.dismissScan(event.id);
                 }}

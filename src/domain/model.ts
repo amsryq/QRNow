@@ -1,5 +1,6 @@
 export type ThemePreference = "System" | "Light" | "Dark";
-export type QrType = "Personal" | "Business";
+export const PAYEE_CATEGORIES = ["Personal", "Business"] as const;
+export type PayeeCategory = (typeof PAYEE_CATEGORIES)[number];
 export type InstitutionKind = "Masjid" | "Surau";
 export type ScanStatus = "UNHANDLED" | "SAVED" | "DISMISSED";
 
@@ -19,6 +20,7 @@ export function parseListingUrl(url: string): ListingUrl | null {
 
 export type Payee = {
   readonly id: string;
+  readonly category: PayeeCategory;
   readonly nameOverride?: string;
   readonly manualName: string;
   readonly lookupKey: string | null;
@@ -30,7 +32,7 @@ export type SavedQr = {
   readonly id: string;
   readonly payload: string;
   readonly payeeId: string;
-  readonly qrType: QrType;
+  readonly qrType: PayeeCategory;
   readonly providerOverride?: string;
   readonly qrNameOverride?: string;
   readonly favorite: boolean;
@@ -94,9 +96,11 @@ export function createPayee(
   manualName: string,
   lookupKey: string | null = null,
   cachedName: string | null = null,
+  category: PayeeCategory = "Personal",
 ): Payee {
   return {
     id: createId("payee"),
+    category,
     manualName,
     lookupKey,
     cachedName,

@@ -192,6 +192,9 @@ export function LibraryScreen({
 }: LibraryScreenProps) {
   const safe = useSafeAreaInsets();
   const keyboardInset = useKeyboardInset();
+  const review = keyboardInset ? undefined : attention;
+  const dockTop = space.dockClearance + safe.bottom;
+  const bottomClearance = dockTop + (review ? 60 : 0);
   const { colors: c } = useTheme();
   const reduced = useContext(ReducedMotion);
   const listAnimRef = useRef<ViewRef>(null);
@@ -232,30 +235,6 @@ export function LibraryScreen({
           search={search}
           busy={!!list.loading}
         />
-        {attention && (
-          <Tap
-            feedback="row"
-            stateLayerColor={c.onPrimaryContainer}
-            on={attention.onPress}
-            layout={{
-              ...row,
-              paddingHorizontal: 14,
-              paddingVertical: spacing.md,
-              minHeight: 48,
-              marginBottom: spacing.md,
-            }}
-            style={{
-              background: c.primaryContainer,
-              cornerRadius: shape.large,
-            }}
-          >
-            <Glyph name="ScanLine" color={c.onPrimaryContainer} />
-            <Label grow color={c.onPrimaryContainer} weight="semibold">
-              {attention.title}
-            </Label>
-            <Glyph name="ChevronRight" size={18} color={c.onPrimaryContainer} />
-          </Tap>
-        )}
       </View>
       {list.items.length ? (
         <ScrollView
@@ -267,7 +246,7 @@ export function LibraryScreen({
             ref={listAnimRef}
             layout={{
               paddingHorizontal: space.screen,
-              paddingBottom: space.dockClearance + safe.bottom,
+              paddingBottom: bottomClearance,
             }}
           >
             {!list.directory && favorites && favorites.items.length > 0 && (
@@ -485,7 +464,7 @@ export function LibraryScreen({
               flexGrow: 1,
               justifyContent: keyboardInset ? "flex-start" : "center",
               paddingHorizontal: space.screen,
-              paddingBottom: keyboardInset || space.dockClearance + safe.bottom,
+              paddingBottom: keyboardInset || bottomClearance,
             }}
           >
             {list.loading && (
@@ -507,6 +486,37 @@ export function LibraryScreen({
         </ScrollView>
       ) : (
         <View layout={{ flex: 1 }} />
+      )}
+      {review && (
+        <Tap
+          feedback="pill"
+          label={review.title}
+          stateLayerColor={c.inverseOnSurface}
+          on={review.onPress}
+          layout={{
+            ...row,
+            position: "absolute",
+            bottom: dockTop,
+            alignSelf: "center",
+            maxWidth: "90%",
+            minHeight: 48,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.sm,
+          }}
+          style={{
+            background: c.inverseSurface,
+            cornerRadius: shape.full,
+            boxShadow: [
+              { offsetX: 0, offsetY: 4, blurRadius: 12, color: "rgba(0,0,0,0.22)" },
+            ],
+          }}
+        >
+          <Glyph name="ScanLine" size={20} color={c.inversePrimary} />
+          <Label layout={{ flexShrink: 1 }} color={c.inverseOnSurface} weight="semibold">
+            {review.title}
+          </Label>
+          <Glyph name="ChevronRight" size={18} color={c.inversePrimary} />
+        </Tap>
       )}
     </View>
   );

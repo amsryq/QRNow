@@ -27,6 +27,15 @@ Edit [LibraryStore](Modules/LibraryStore/src/LibraryStore.nitro.ts) and the othe
 - For Android run `bun run test:device <flow>`. Add `--capture` for screenshots. See the testing skill for flow names. The command manages the existing Medium_Phone_API_35, fixture, build and dev server. Never create another AVD or package.
 - Load the [qrnow-testing skill](.agents/skills/qrnow-testing/SKILL.md) for build, deploy, emulator, WSA and Maestro workflows. Use only disposable emulators with synthetic data for screenshots. Never authorize a payment.
 
+## Commits and pull requests
+
+- Use plain-language Conventional Commits for both PR titles and direct commits on `master`: `<type>(<scope>): <lowercase summary>` (no trailing period, max 100 chars). Validate with `node scripts/commit-title.mjs "<title>"`.
+- Allowed types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `chore`, `build`, `revert`.
+- Recommended scopes (omit when cross-cutting): `scan`, `library`, `payees`, `handoff`, `charity`, `import`, `ui`, `l10n`, `storage`, `android`, `ci`, `docs`, `test`.
+- PRs squash-merge using the PR title and a blank commit body. Keep one problem per PR and follow [.github/pull_request_template.md](.github/pull_request_template.md).
+- List exact verification commands and observed results in PR descriptions. Upload UI screenshots or short recordings to GitHub; never commit PR-only assets.
+- For numbered releases with curated highlights, run `node scripts/release-notes.mjs --prepare` and follow [Release checks](docs/release.md).
+
 ## Documentation
 
 Before finishing, check whether your change makes a guide, command or example inaccurate. Update the affected page in the same change. Skip documentation edits when the guidance still holds.

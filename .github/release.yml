@@ -1,0 +1,17 @@
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+        - feat
+    - title: Fixes & Performance
+      labels:
+        - bug
+        - fix
+        - perf
+    - title: Other Changes
+      labels:
+        - "*"

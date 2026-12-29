@@ -8,6 +8,11 @@ on:
         type: choice
         options: [patch, minor]
         default: patch
+      highlights:
+        description: Optional release highlights (Markdown bullets or JSON from scripts/release-notes.mjs --prepare). Leave blank for automatic notes.
+        type: string
+        required: false
+        default: ''
   pull_request:
   push:
     branches: [master]
@@ -71,6 +76,8 @@ jobs:
       CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -155,6 +162,8 @@ jobs:
             version="$version-nightly.$GITHUB_RUN_NUMBER"
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "PREVIOUS_TAG=$latest" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
           echo "CODE=$((GITHUB_RUN_NUMBER+3))" >> "$GITHUB_ENV"
       - name: Sign APK with the QRNow release key
         env:
@@ -164,6 +173,27 @@ jobs:
       - name: Verify signature, version, alignment and embedded Hermes bundle
         run: bash scripts/ci-apk.sh verify
 
+      - name: Generate release notes
+        env:
+          RELEASE_HIGHLIGHTS: ${{ inputs.highlights }}
+        run: |
+          channel=release
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            channel=nightly
+          fi
+          node scripts/release-notes.mjs \
+            --version "$VERSION" \
+            --channel "$channel" \
+            --since "$PREVIOUS_TAG" \
+            --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --output release-notes.md
+          {
+            echo '### Release notes'
+            echo ''
+            cat release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Publish GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -172,18 +202,32 @@ jobs:
           mv android/app/build/outputs/apk/release/app-release.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            gh release create "v$VERSION" "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
-              --title "QRNow $VERSION" --prerelease --generate-notes
+            gh release create "v$VERSION" "$apk" "$apk.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "QRNow v$VERSION" \
+              --notes-file release-notes.md \
+              --prerelease \
+              --draft
+            gh release edit "v$VERSION" \
+              --tag "v$VERSION" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --draft=false
           else
-            title="QRNow $VERSION"
-            notes=$(git log -1 --format='%h %s')
+            title="QRNow Nightly $VERSION ($SHORT_SHA)"
             if gh release view nightly >/dev/null 2>&1; then
               gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" \
                 -f sha="$GITHUB_SHA" -F force=true --silent
               gh release upload nightly "$apk" "$apk.sha256" --clobber
-              gh release edit nightly --title "$title" --notes "$notes" --prerelease
+              gh release edit nightly \
+                --title "$title" \
+                --notes-file release-notes.md \
+                --prerelease
             else
-              gh release create nightly "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
-                --title "$title" --notes "$notes" --prerelease
+              gh release create nightly "$apk" "$apk.sha256" \
+                --target "$GITHUB_SHA" \
+                --title "$title" \
+                --notes-file release-notes.md \
+                --prerelease
             fi
           fi

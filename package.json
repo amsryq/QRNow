@@ -23,6 +23,7 @@
     "start:fixture": "QRNOW_MAESTRO=1 NITRO_DEV_SERVER_URL=http://localhost:8082 nitro-ui start",
     "android": "nitro-ui android",
     "typecheck": "tsc --noEmit",
+    "phone": "node scripts/android/phone.mjs",
     "android:dev": "node scripts/android/dev.mjs",
     "test:quick": "node scripts/test/quick.mjs",
     "test:device": "node scripts/test/device.mjs",

@@ -33,6 +33,12 @@ Use `bun run android:dev build --abi x86_64` for an emulator APK or `bun run and
 
 To avoid cold Hermes C++ rebuilds after clean builds or dependency updates, install `ccache` (or `sccache`) on `PATH`. `bun run android:dev` enables it automatically unless `CMAKE_C_COMPILER_LAUNCHER` or `CMAKE_CXX_COMPILER_LAUNCHER` is already set. For direct `bun run android` or Gradle runs, set `CMAKE_C_COMPILER_LAUNCHER=ccache`, `CMAKE_CXX_COMPILER_LAUNCHER=ccache`, and `CCACHE_COMPILERCHECK=content` in your shell environment.
 
+### Personal phone
+
+Run `bun run phone` to build the arm64 release APK and upload it to [tmpfiles.org](https://tmpfiles.org/api). The phone APK version comes from `git describe` (fetch tags with `git fetch --tags` if needed). The filename adds a UTC timestamp down to milliseconds, for example `qrnow-v0.1.1-12-ga6f4f83-dirty-20261229T050000123Z-arm64.apk`. The `dirty` suffix indicates tracked edits. Each upload gets a new link that anyone can use for one hour.
+
+This local release build uses the debug key. It cannot update a GitHub-signed install. Uninstalling deletes local data. Use [GitHub releases](release.md) for distribution.
+
 ## Instrumented tests
 
 Use one disposable Android 10 or later emulator. Gradle can install and remove the app. Match the ABI to the emulator. In PowerShell, run the following for x86_64.

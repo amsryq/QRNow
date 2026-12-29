@@ -19,7 +19,7 @@ android {
     val bundled = fixture || providers.gradleProperty("qrnow.bundled").orNull == "true"
     buildConfigField("boolean", "BUNDLED", bundled.toString())
     versionCode = 3
-    versionName = "0.1.0"
+    versionName = providers.gradleProperty("qrnow.phoneVersion").getOrElse("0.1.0")
   }
   signingConfigs {
     getByName("debug") {

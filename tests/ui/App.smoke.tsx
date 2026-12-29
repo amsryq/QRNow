@@ -30,6 +30,7 @@ import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
 import { PayeePage } from "../../src/ui/sheets/PayeePage";
+import { PayeePickerSheet } from "../../src/ui/sheets/PayeePickerSheet";
 import { PayeeEditor, PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
 import { Preview } from "../../src/ui/sheets/Preview";
 import { QrInbox } from "../../src/ui/sheets/QrInbox";
@@ -141,9 +142,8 @@ test("shared photos open an inbox, then review one code at a time across queued 
     expect(recordScan).toHaveBeenCalledWith(cases[1].raw);
     expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(1);
     await press(
-      findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"),
+      findButton(screen.root.findByType(ScanReviewSheet), "Save payee"),
     );
-    await press(findButton(screen.root.findByType(PayeeEditor), "Save payee"));
     expect(screen.root.findByType(PayeePage)).toBeTruthy();
     expect(queue).toHaveLength(3);
     await press(findTapByTestId(screen.root.findByType(PayeePage), "close-sheet"));
@@ -695,7 +695,7 @@ test("recent scans opens partially and expands only one pending scan at a time",
   }
 });
 
-test("saving from review or recent scans stages a payee and leaves QR fields alone", async () => {
+test("saving from review or recent scans supports 1-tap save and Edit details first", async () => {
   const { adapters, openRepository } = createFakeAdapters({ getPendingCount: () => 2 });
   const repository = await openRepository();
   const saveQr = jest.spyOn(repository, "saveQr").mockImplementation(async (command) =>
@@ -707,15 +707,19 @@ test("saving from review or recent scans stages a payee and leaves QR fields alo
     const stashes = screen.root.findByType(Stashes);
     await press(stashes.findAllByType(Tap).filter((tap) => tap.props.testID === "scan-row")[1]);
     await press(
-      findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"),
+      findTapByTestId(screen.root.findByType(ScanReviewSheet), "scan-save-options"),
     );
+    await press(findTapByText(screen.root, "Edit details first"));
     const nameField = () => screen.root.findByType(PayeeEditor).findByType(TextField);
     expect(getInputValue(nameField())).toBe("TEST 6304 MART");
     expect(propsOf(findTapByTestId(screen.root, "payee-business"), Tap).label).toBe("Business, selected");
     await press(findTopSheetCloseButton(screen.root));
     expect(saveQr).not.toHaveBeenCalled();
     await press(findTopSheetCloseButton(screen.root));
-    await press(findButton(stashes, "Save"));
+    await press(
+      stashes.findAllByType(SplitButton)[0].findByType(Tap),
+    );
+    await press(findTapByText(screen.root, "Edit details first"));
     expect(propsOf(findTapByTestId(screen.root, "payee-personal"), Tap).label).toBe("Personal, selected");
     await typeText(nameField(), "Corner shop");
     await press(findTapByTestId(screen.root, "payee-business"));
@@ -868,9 +872,8 @@ test("Save payee replaces the review with the new front card after the repositor
   try {
     await press(findTapByTestId(screen.root.findByType(Stashes), "scan-row"));
     await press(
-      findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"),
+      findButton(screen.root.findByType(ScanReviewSheet), "Save payee"),
     );
-    await press(findButton(screen.root.findByType(PayeeEditor), "Save payee"));
     const page = screen.root.findByType(PayeePage);
     expect(propsOf(page.findByType(Preview), Preview).raw).toBe(cases[0].raw);
     expect(allLabels(page)).toContain("Add another QR");
@@ -1364,6 +1367,228 @@ test("a single linked QR opens directly from Contacts with payee editing availab
     expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
     expect(allLabels(screen.root.findByType(PayeePage))).toContain("Add another QR");
     expect(allLabels(screen.root)).toContain("Ali");
+  } finally {
+    await screen.unmount();
+  }
+});
+
+function tlv(id: string, value: string): string {
+  return `${id}${value.length.toString().padStart(2, "0")}${value}`;
+}
+
+function buildTestDuitNowQr(name: string, acquirer: string, mcc = "0000"): string {
+  const merchant =
+    tlv("00", "A0000006150001") +
+    tlv("01", acquirer) +
+    tlv("02", "EXAMPLEONLY");
+  const body =
+    tlv("00", "02") +
+    tlv("01", "11") +
+    tlv("26", merchant) +
+    tlv("52", mcc) +
+    tlv("53", "458") +
+    tlv("58", "MY") +
+    tlv("59", name) +
+    tlv("60", "BANGI") +
+    "6304";
+  return body + crc16(body);
+}
+
+test("ScanReviewSheet adapts matched split button for short vs long names and supports PayeePickerSheet", async () => {
+  const matched = makePayee("p-match", "Original", { nameOverride: "Bro" });
+  const other = makePayee("p-other", "Kedai Buku Jaya");
+  const existingQr = makeQr(
+    "q-existing",
+    matched.id,
+    buildTestDuitNowQr("MUHAMMAD AMIRUL HAKIM BIN", "588734"),
+  );
+  const otherQr = makeQr(
+    "q-other",
+    other.id,
+    buildTestDuitNowQr("KEDAI BUKU JAYA SDN BHD", "588735", "5999"),
+  );
+  const incomingRaw = buildTestDuitNowQr("ENCIK MUHAMMAD AMIRUL HAK", "588735");
+  const items: Array<LibraryItem> = [existingQr, otherQr];
+  const payees = [matched, other];
+  const { adapters, openRepository } = createFakeAdapters({
+    items,
+    payees,
+  });
+  const repository = await openRepository();
+  const saveQr = jest.fn(async (command: Parameters<typeof repository.saveQr>[0]) => {
+    const qr = makeQr(command.id, command.payee.id, command.payload);
+    items.push(qr);
+    return qr;
+  });
+  openRepository.mockResolvedValue({
+    ...repository,
+    recordScan: async (payload) => ({
+      event: { id: 9, payload, timestamp: 1000, payeeId: null, status: "UNHANDLED" as const },
+      existingQr: null,
+    }),
+    loadSnapshot: async () => ({
+      theme: "System" as const,
+      payees: [...payees],
+      items: [...items],
+      history: [{ id: 9, payload: incomingRaw, timestamp: 1000, payeeId: null, status: "UNHANDLED" as const }],
+      unhandledScanCount: 1,
+    }),
+    saveQr,
+  });
+  const screen = await renderScreen(
+    <App
+      adapters={{
+        ...adapters,
+        qrMedia: {
+          ...adapters.qrMedia,
+          captureQr: async () => ({ kind: "captured" as const, payload: incomingRaw }),
+        },
+      }}
+    />,
+  );
+  try {
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    const review = screen.root.findByType(ScanReviewSheet);
+    // Short name uses centered single-line pill with Plus icon
+    const primary = findButton(review, "Add to Bro");
+    expect(propsOf(primary, Button).icon).toBe("Plus");
+    expect(propsOf(primary, Button).eyebrow).toBeUndefined();
+
+    // Open split menu, inspect full match hint, and pick another payee via PayeePickerSheet
+    await press(findTapByTestId(review, "scan-save-options"));
+    expect(allLabels(screen.root)).toContain("Matches QR: MUHAMMAD AMIRUL HAKIM BIN");
+    await press(findTapByText(screen.root, "Choose another payee"));
+    expect(screen.root.findByType(PayeePickerSheet)).toBeTruthy();
+    const searchField = screen.root
+      .findAllByType(TextField)
+      .find((node) => propsOf(node, TextField).placeholder === "Search payees");
+    if (!searchField) {
+      throw new Error("Missing payee search field");
+    }
+    await typeText(searchField, "Buku");
+    await press(findTapByTestId(screen.root, "payee-picker-row"));
+    expect(saveQr).toHaveBeenCalledTimes(1);
+    expect(saveQr.mock.calls[0][0].payee.id).toBe(other.id);
+    expect(screen.root.findByType(PayeePage)).toBeTruthy();
+
+    // Long 4-word name adapts to the compact 2-line left-aligned pill and saves in 1 tap
+    payees[0] = makePayee("p-match", "Original", {
+      nameOverride: "Muhammad Amirul Hakim Razak",
+    });
+    items.pop();
+    await press(findTapByTestId(screen.root.findByType(PayeePage), "close-sheet"));
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    const reviewLong = screen.root.findByType(ScanReviewSheet);
+    const primaryLong = findButton(reviewLong, "Muhammad Amirul Hakim Razak");
+    expect(propsOf(primaryLong, Button).eyebrow).toBe("Add to");
+    expect(propsOf(primaryLong, Button).icon).toBeUndefined();
+    await press(primaryLong);
+    expect(saveQr).toHaveBeenCalledTimes(2);
+    expect(saveQr.mock.calls[1][0].payee.id).toBe(matched.id);
+
+    // Medium name (17-19 chars) adapts to centered 1-line without icon; Save as new payee overrides
+    payees[0] = makePayee("p-match", "Original", {
+      nameOverride: "Kopi Kampung",
+    });
+    items.pop();
+    await press(findTapByTestId(screen.root.findByType(PayeePage), "close-sheet"));
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    const reviewMed = screen.root.findByType(ScanReviewSheet);
+    const primaryMed = findButton(reviewMed, "Add to Kopi Kampung");
+    expect(propsOf(primaryMed, Button).eyebrow).toBeUndefined();
+    expect(propsOf(primaryMed, Button).icon).toBeUndefined();
+    await press(findTapByTestId(reviewMed, "scan-save-options"));
+    await press(findTapByText(screen.root, "Save as new payee"));
+    expect(saveQr).toHaveBeenCalledTimes(3);
+    expect(saveQr.mock.calls[2][0].payee.id).not.toBe(matched.id);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("ScanReviewSheet Save to phone contact auto-creates linked payee or adds to existing linked payee", async () => {
+  const existingPayee = makePayee("p-linked", "Existing", {
+    lookupKey: "k-existing",
+    cachedName: "Amirul Hakim",
+  });
+  const items: Array<LibraryItem> = [
+    makeQr("q-1", existingPayee.id, buildTestDuitNowQr("SOME OTHER QR", "588734")),
+  ];
+  const payees = [existingPayee];
+  const incomingRaw = buildTestDuitNowQr("NURUL AISYAH BINTI HAMID", "588735");
+  let pickedContact = { lookupKey: "k-new", displayName: "Aisyah Hamid" };
+  const { adapters, openRepository } = createFakeAdapters({
+    items,
+    payees,
+  });
+  const repository = await openRepository();
+  const saveQr = jest.fn(async (command: Parameters<typeof repository.saveQr>[0]) => {
+    const qr = makeQr(command.id, command.payee.id, command.payload);
+    items.push(qr);
+    if (!payees.some((p) => p.id === command.payee.id)) {
+      payees.push(command.payee);
+    }
+    return qr;
+  });
+  openRepository.mockResolvedValue({
+    ...repository,
+    recordScan: async (payload) => ({
+      event: { id: 12, payload, timestamp: 1000, payeeId: null, status: "UNHANDLED" as const },
+      existingQr: null,
+    }),
+    loadSnapshot: async () => ({
+      theme: "System" as const,
+      payees: [...payees],
+      items: [...items],
+      history: [{ id: 12, payload: incomingRaw, timestamp: 1000, payeeId: null, status: "UNHANDLED" as const }],
+      unhandledScanCount: 1,
+    }),
+    saveQr,
+  });
+  const screen = await renderScreen(
+    <App
+      adapters={{
+        ...adapters,
+        qrMedia: {
+          ...adapters.qrMedia,
+          captureQr: async () => ({ kind: "captured" as const, payload: incomingRaw }),
+        },
+        contacts: {
+          ...adapters.contacts,
+          ensureReadAccess: async () => true,
+          pickContact: async () => pickedContact,
+        },
+      }}
+    />,
+  );
+  try {
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    const review = screen.root.findByType(ScanReviewSheet);
+    await press(findTapByTestId(review, "scan-save-options"));
+    await press(findTapByText(screen.root, "Save to phone contact"));
+    expect(saveQr).toHaveBeenCalledTimes(1);
+    expect(saveQr.mock.calls[0][0].payee).toMatchObject({
+      lookupKey: "k-new",
+      cachedName: "Aisyah Hamid",
+      manualName: "NURUL AISYAH BINTI HAMID",
+    });
+    expect(screen.root.findByType(PayeePage)).toBeTruthy();
+
+    // Also verify picking an already-linked contact adds directly to that payee
+    pickedContact = { lookupKey: "k-existing", displayName: "Amirul Hakim" };
+    items.pop(); // allow re-saving same payload in fake test
+    await press(findTapByTestId(screen.root.findByType(PayeePage), "close-sheet"));
+    await press(findTapByTestId(screen.root, "add-qr"));
+    await press(findTapByTestId(screen.root, "dock-photo"));
+    const review2 = screen.root.findByType(ScanReviewSheet);
+    await press(findTapByTestId(review2, "scan-save-options"));
+    await press(findTapByText(screen.root, "Save to phone contact"));
+    expect(saveQr).toHaveBeenCalledTimes(2);
+    expect(saveQr.mock.calls[1][0].payee.id).toBe(existingPayee.id);
   } finally {
     await screen.unmount();
   }

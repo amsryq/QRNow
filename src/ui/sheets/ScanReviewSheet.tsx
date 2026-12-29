@@ -1,8 +1,16 @@
+import { useMemo, useState } from "react";
 import { View } from "nitro-ui-renderer";
 import { Preview, QrCardFrame } from "./Preview";
 import { useApp, useExitWrite } from "../../app/AppProvider";
 import { findSavedQrByPayload, inspectQrPayload, suggestedPayeeCategory } from "../../domain/library";
+import { payeeDisplayName } from "../../domain/model";
+import {
+  findMatchingPayeesFromIndex,
+  indexSavedPayeeQrs,
+} from "../../domain/payeeMatch";
 import { useMessages } from "../../theme/Localization";
+import type { AnchoredMenuItem } from "../primitives/AnchoredMenu";
+import { SplitButton } from "../primitives/SplitButton";
 import {
   Glyph,
   Tap,
@@ -11,6 +19,7 @@ import {
   Label,
   ListGroup,
 } from "../primitives/kit";
+import { PayeePickerSheet } from "./PayeePickerSheet";
 import { PaymentPanel, QrCodeShell, QrInfoDetails } from "./QrSummary";
 import { PayeeEditor } from "./PayeeSheet";
 
@@ -28,14 +37,32 @@ export function ScanReviewSheet({
   const { state, engine, sheets, tell } = useApp();
   const c = useColors();
   const copy = messages.sheets.payee;
+  const [payeePickerOpen, setPayeePickerOpen] = useState(false);
+
+  const matchIndex = useMemo(
+    () => indexSavedPayeeQrs(state.payees, state.items),
+    [state.payees, state.items],
+  );
+  const activePayeeCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of state.items) {
+      if (item.kind === "qr") {
+        ids.add(item.payeeId);
+      }
+    }
+    return state.payees.filter((p) => ids.has(p.id)).length;
+  }, [state.items, state.payees]);
 
   const event = state.history.find((item) => item.id === scanId);
-  if (!event) {
-    return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
-  }
+  const inspected = event ? inspectQrPayload(event.payload) : null;
+  const code = inspected?.code ?? null;
+  const providerInfo = inspected?.providerInfo ?? null;
+  const qrName = code?.qrName ?? "";
+  const match = qrName
+    ? findMatchingPayeesFromIndex(qrName, matchIndex)
+    : { best: null, candidates: [] };
 
-  const { code, providerInfo } = inspectQrPayload(event.payload);
-  if (!code) {
+  if (!event || !code) {
     return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
   }
 
@@ -75,6 +102,140 @@ export function ScanReviewSheet({
       : undefined;
 
   if (!savedMatch && code.verdict === "eligible" && view === "review") {
+    const saveToNew = () => {
+      void exitWrite(() => engine.saveScan(event.id)).then((saved) => {
+        if (saved) {
+          sheets.savedScan(event.id, saved.qr.id);
+        }
+      });
+    };
+
+    const saveToPayee = (payeeId: string) => {
+      void exitWrite(() => engine.saveScan(event.id, payeeId)).then((saved) => {
+        if (saved) {
+          sheets.savedScan(event.id, saved.qr.id);
+        }
+      });
+    };
+
+    const saveToContact = async () => {
+      try {
+        const picked = await engine.pickContact();
+        if (!picked) {
+          return;
+        }
+        const existing = engine
+          .getState()
+          .payees.find((p) => p.lookupKey === picked.lookupKey);
+        const saved = await exitWrite(() =>
+          existing
+            ? engine.saveScan(event.id, existing.id)
+            : engine.saveScan(event.id, {
+                name: "",
+                category: suggestedPayeeCategory(code.category),
+                contact: picked,
+              }),
+        );
+        if (saved) {
+          sheets.savedScan(event.id, saved.qr.id);
+        }
+      } catch {
+        tell(copy.contactFailed);
+      }
+    };
+
+    const autoMatch = owner ? null : match.best;
+    const autoMatchName = autoMatch ? payeeDisplayName(autoMatch.payee) : undefined;
+    const autoInlineLabel = autoMatchName ? copy.addToPayee(autoMatchName) : undefined;
+    const primaryAction =
+      autoMatch && autoMatchName && autoInlineLabel
+        ? !messages.isMalay && autoInlineLabel.length <= 16
+          ? {
+              icon: "Plus" as const,
+              label: autoInlineLabel,
+              lines: 1,
+              testID: "save-scan-primary",
+              on: () => saveToPayee(autoMatch.payee.id),
+            }
+          : autoInlineLabel.length <= 19
+            ? {
+                label: autoInlineLabel,
+                lines: 1,
+                testID: "save-scan-primary",
+                on: () => saveToPayee(autoMatch.payee.id),
+              }
+            : {
+                eyebrow: copy.addToPrefix,
+                label: autoMatchName,
+                lines: 1,
+                testID: "save-scan-primary",
+                on: () => saveToPayee(autoMatch.payee.id),
+              }
+        : {
+            icon: "Check" as const,
+            label: copy.save,
+            lines: 1,
+            testID: "save-scan-primary",
+            on: saveToNew,
+          };
+    const possibleMatches = owner || autoMatch ? [] : match.candidates.slice(0, 2);
+    const menuItems: Array<AnchoredMenuItem> = [];
+
+    if (autoMatch) {
+      menuItems.push({
+        key: "save-new",
+        label: copy.saveAsNew,
+        icon: "Plus",
+        testID: "save-scan-new",
+        on: saveToNew,
+      });
+      if (activePayeeCount > 1) {
+        menuItems.push({
+          key: "choose-other",
+          label: copy.chooseAnotherPayee,
+          icon: "ArrowRightLeft",
+          testID: "save-scan-existing",
+          on: () => setPayeePickerOpen(true),
+        });
+      }
+    } else {
+      for (const candidate of possibleMatches) {
+        menuItems.push({
+          key: `match:${candidate.payee.id}`,
+          label: copy.addToPayee(payeeDisplayName(candidate.payee)),
+          icon: "Plus",
+          variant: "accent",
+          on: () => saveToPayee(candidate.payee.id),
+        });
+      }
+      if (activePayeeCount > possibleMatches.length) {
+        menuItems.push({
+          key: "choose-existing",
+          label: copy.addToExisting,
+          icon: "ArrowRightLeft",
+          testID: "save-scan-existing",
+          on: () => setPayeePickerOpen(true),
+        });
+      }
+    }
+
+    menuItems.push(
+      {
+        key: "save-contact",
+        label: copy.saveToContact,
+        icon: "Contact",
+        testID: "save-scan-contact",
+        on: () => void saveToContact(),
+      },
+      {
+        key: "edit-first",
+        label: copy.editBeforeSaving,
+        icon: "Pencil",
+        testID: "save-scan-edit",
+        on: () => sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" }),
+      },
+    );
+
     return (
       <View>
         <View layout={{ alignItems: "center", paddingTop: 6, paddingBottom: 4 }}>
@@ -97,17 +258,25 @@ export function ScanReviewSheet({
           handoffTarget={{ payload: event.payload }}
           onHowItWorks={() => sheets.openSheet({ kind: "howItWorks" })}
         />
-        <View layout={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 14,
+          }}
+        >
           <Tap
             label={copy.dismiss}
             on={onDismiss ?? sheets.back}
             feedback="pill"
             layout={{
-              flex: 1,
               minHeight: 52,
+              paddingHorizontal: 18,
               borderWidth: 1,
               alignItems: "center",
               justifyContent: "center",
+              flexShrink: 0,
             }}
             style={{ cornerRadius: 26, borderColor: c.outline }}
           >
@@ -115,36 +284,57 @@ export function ScanReviewSheet({
               {copy.dismiss}
             </Label>
           </Tap>
-          <Tap
-            label={copy.save}
-            on={() => {
-              if (!owner) {
-                sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" });
-                return;
+          {owner ? (
+            <Tap
+              label={copy.save}
+              on={() => saveToPayee(owner)}
+              feedback="pill"
+              layout={{
+                flex: 1,
+                minHeight: 52,
+                flexDirection: "row",
+                gap: 8,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              style={{ cornerRadius: 26, background: c.primary }}
+            >
+              <Glyph name="Check" color={c.onPrimary} size={20} />
+              <Label weight="semibold" size={15} color={c.onPrimary}>
+                {copy.save}
+              </Label>
+            </Tap>
+          ) : (
+            <SplitButton
+              fill
+              minHeight={52}
+              menuTestID="scan-save-options"
+              menuLabel={copy.saveOptions}
+              menuTitle={
+                autoMatch ? payeeDisplayName(autoMatch.payee) : undefined
               }
-              void exitWrite(() => engine.saveScan(event.id, owner)).then((saved) => {
-                if (saved) {
-                  sheets.savedScan(event.id, saved.qr.id);
-                }
-              });
-            }}
-            feedback="pill"
-            layout={{
-              flex: 1.4,
-              minHeight: 52,
-              flexDirection: "row",
-              gap: 8,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-            style={{ cornerRadius: 26, background: c.primary }}
-          >
-            <Glyph name="Check" color={c.onPrimary} size={20} />
-            <Label weight="semibold" size={15} color={c.onPrimary}>
-              {copy.save}
-            </Label>
-          </Tap>
+              menuSubtitle={
+                autoMatch ? copy.matchedQr(autoMatch.matchedQrName) : undefined
+              }
+              primary={primaryAction}
+              items={menuItems}
+            />
+          )}
         </View>
+        {payeePickerOpen && (
+          <PayeePickerSheet
+            payees={state.payees}
+            items={state.items}
+            suggested={match.candidates}
+            selectedPayeeId={autoMatch?.payee.id}
+            onSettle={(picked) => {
+              setPayeePickerOpen(false);
+              if (picked) {
+                saveToPayee(picked.id);
+              }
+            }}
+          />
+        )}
       </View>
     );
   }

@@ -622,6 +622,8 @@ export type ButtonVariant =
 
 export type ButtonProps = {
   label: string;
+  eyebrow?: string;
+  accessibilityLabel?: string;
   testID?: string;
   icon?: IconName;
   variant?: ButtonVariant;
@@ -630,11 +632,15 @@ export type ButtonProps = {
   iconOnly?: boolean;
   innerRadius?: number;
   lines?: number;
+  grow?: boolean;
+  minHeight?: number;
   disabled?: boolean;
 };
 
 export function Button({
   label,
+  eyebrow,
+  accessibilityLabel,
   testID = "",
   icon,
   variant = "primary",
@@ -643,10 +649,19 @@ export function Button({
   iconOnly,
   innerRadius,
   lines,
+  grow,
+  minHeight: customMinHeight,
   disabled,
 }: ButtonProps) {
   const viewRef = useRef<ViewRef | null>(null);
-  const control = useControl(label, testID, disabled ? undefined : on, viewRef);
+  const controlLabel =
+    accessibilityLabel ?? (eyebrow ? `${eyebrow} ${label}` : label);
+  const control = useControl(
+    controlLabel,
+    testID,
+    disabled ? undefined : on,
+    viewRef,
+  );
   const c = useColors();
   const reduced = useContext(ReducedMotion);
   const onRef = useRef(on);
@@ -655,11 +670,11 @@ export function Button({
     onRef.current = on;
   });
 
+  const height = customMinHeight ?? (segment || iconOnly ? 48 : 52);
+  const pillRadius = Math.round(height / 2);
   const restRadius = segment
     ? (innerRadius ?? (iconOnly ? shape.small : shape.extraSmall))
-    : iconOnly
-      ? 24
-      : 26;
+    : pillRadius;
   const holdingRef = useRef(false);
   const animRef = useRef<Animator | undefined>(undefined);
   const layerAnimRef = useRef<Animator | undefined>(undefined);
@@ -796,17 +811,18 @@ export function Button({
       gestureRecognizers={gestures}
       layout={{
         ...row,
-        justifyContent: "center",
+        justifyContent: eyebrow ? "flex-start" : "center",
         gap: spacing.sm,
-        minHeight: segment || iconOnly ? 48 : 52,
+        minHeight: height,
         overflow: "hidden",
+        ...(grow ? { flex: 1, minWidth: 0 } : undefined),
         width: iconOnly ? (segment ? 52 : 48) : undefined,
-        minWidth: segment && !iconOnly ? 108 : undefined,
+        minWidth: segment && !iconOnly && !grow ? 108 : undefined,
         paddingHorizontal: iconOnly ? 0 : segment ? spacing.lg : spacing.xl,
-        paddingVertical: iconOnly ? 0 : segment ? spacing.sm : spacing.md,
+        paddingVertical: iconOnly ? 0 : eyebrow ? 6 : segment ? spacing.sm : spacing.md,
         ...iconOffset,
         ...(segment === "start" && !iconOnly
-          ? { paddingLeft: 20, paddingRight: 14 }
+          ? { paddingLeft: eyebrow ? 18 : 20, paddingRight: eyebrow ? 12 : 14 }
           : undefined),
         ...(segment === "end" && !iconOnly
           ? { paddingLeft: 14, paddingRight: 20 }
@@ -824,7 +840,7 @@ export function Button({
           layout={fillLayout}
           style={{
             background,
-            cornerRadius: 24,
+            cornerRadius: pillRadius,
             maskedCorners: [...outerCorners],
           }}
         />
@@ -836,23 +852,56 @@ export function Button({
         style={{
           background: color,
           opacity: 0,
-          cornerRadius: segment ? 24 : undefined,
+          cornerRadius: segment ? pillRadius : undefined,
           maskedCorners: segment ? [...outerCorners] : undefined,
         }}
       />
       {icon && <Glyph name={icon} size={20} color={color} />}
-      {!iconOnly && (
-        <Label
-          font="labelLargeEmphasized"
-          size={segment ? 14 : 15}
-          color={color}
-          align="center"
-          lines={lines}
-          layout={segment ? { flexShrink: 0, paddingHorizontal: 2 } : undefined}
-        >
-          {label}
-        </Label>
-      )}
+      {!iconOnly &&
+        (eyebrow ? (
+          <View
+            layout={{
+              flex: 1,
+              minWidth: 0,
+              justifyContent: "center",
+            }}
+          >
+            <Label
+              font="labelSmall"
+              size={11}
+              lineHeight={13}
+              color={color}
+              lines={1}
+              style={{ opacity: 0.84 }}
+            >
+              {eyebrow}
+            </Label>
+            <Label
+              font="labelLargeEmphasized"
+              size={13.5}
+              lineHeight={17}
+              color={color}
+              lines={1}
+            >
+              {label}
+            </Label>
+          </View>
+        ) : (
+          <Label
+            font="labelLargeEmphasized"
+            size={segment ? 14 : 15}
+            color={color}
+            align="center"
+            lines={lines}
+            layout={
+              segment && !grow
+                ? { flexShrink: 0, paddingHorizontal: 2 }
+                : undefined
+            }
+          >
+            {label}
+          </Label>
+        ))}
     </View>
   );
 }

@@ -11,7 +11,10 @@ import { ReducedMotion } from "./MotionPreference";
 
 type PrimaryAction = {
   readonly label: string;
+  readonly eyebrow?: string;
+  readonly accessibilityLabel?: string;
   readonly icon?: IconName;
+  readonly lines?: number;
   readonly testID?: string;
   readonly on: () => void;
 };
@@ -19,11 +22,24 @@ type PrimaryAction = {
 type Props = {
   readonly primary?: PrimaryAction;
   readonly menuLabel: string;
+  readonly menuTitle?: string;
+  readonly menuSubtitle?: string;
   readonly menuTestID?: string;
+  readonly fill?: boolean;
+  readonly minHeight?: number;
   readonly items: ReadonlyArray<AnchoredMenuItem>;
 };
 
-export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
+export function SplitButton({
+  primary,
+  menuLabel,
+  menuTitle,
+  menuSubtitle,
+  menuTestID,
+  fill = false,
+  minHeight = 48,
+  items,
+}: Props) {
   const colors = useColors();
   const reduced = useContext(ReducedMotion);
   const [anchor, setAnchor] = useState<MenuAnchor>();
@@ -32,6 +48,7 @@ export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
   const chevronRef = useRef<ViewRef>(null);
   const mountedRef = useRef(false);
   const segmented = Boolean(primary);
+  const pillRadius = Math.round(minHeight / 2);
 
   useLayoutEffect(() => {
     const view = triggerRef.current;
@@ -41,7 +58,7 @@ export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
     const animators: Array<Animator> = [];
 
     if (view && segmented) {
-      const radius = expanded ? 24 : shape.extraSmall;
+      const radius = expanded ? pillRadius : shape.extraSmall;
       if (isInitial || reduced || view.cornerRadius === radius) {
         view.cornerRadius = radius;
       } else {
@@ -76,7 +93,7 @@ export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
         animator.stopAnimation(true);
       }
     };
-  }, [expanded, segmented, reduced]);
+  }, [expanded, segmented, reduced, pillRadius]);
 
   function openMenu() {
     if (anchor) {
@@ -94,15 +111,28 @@ export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
     <View
       layout={{
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: segmented ? "stretch" : "center",
         gap: spacing.xxs,
+        ...(fill ? { flex: 1, minWidth: 0 } : undefined),
       }}
     >
-      {primary && <Button {...primary} variant="primary" segment="start" />}
+      {primary && (
+        <Button
+          {...primary}
+          variant="primary"
+          segment="start"
+          grow={fill}
+          minHeight={minHeight}
+        />
+      )}
       <View
         ref={triggerRef}
-        layout={{ width: 48, height: 48, overflow: "hidden" }}
-        style={{ cornerRadius: segmented ? shape.extraSmall : 24 }}
+        layout={{
+          width: 48,
+          ...(segmented ? { minHeight } : { height: minHeight }),
+          overflow: "hidden",
+        }}
+        style={{ cornerRadius: segmented ? shape.extraSmall : pillRadius }}
       >
         <Tap
           label={menuLabel}
@@ -123,7 +153,7 @@ export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
               : expanded
                 ? colors.primaryContainer
                 : colors.surfaceContainerHigh,
-            cornerRadius: 24,
+            cornerRadius: pillRadius,
             maskedCorners: segmented ? ["topRight", "bottomRight"] : undefined,
           }}
         >
@@ -145,6 +175,8 @@ export function SplitButton({ primary, menuLabel, menuTestID, items }: Props) {
       {anchor && (
         <AnchoredMenu
           anchor={anchor}
+          title={menuTitle}
+          subtitle={menuSubtitle}
           items={items}
           align="end"
           onClosing={() => setExpanded(false)}

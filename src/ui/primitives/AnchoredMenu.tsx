@@ -55,6 +55,7 @@ export type AnchoredMenuProps = {
   readonly anchor: MenuAnchor;
   readonly items: ReadonlyArray<AnchoredMenuItem>;
   readonly title?: string;
+  readonly subtitle?: string;
   /** Alignment relative to `anchor` when `anchor.touchX` is absent. */
   readonly align?: "start" | "center" | "end";
   /** Dim the surface behind the menu. */
@@ -64,7 +65,7 @@ export type AnchoredMenuProps = {
   readonly onClose: () => void;
 };
 
-const MENU_MAX_WIDTH = 248;
+const MENU_MAX_WIDTH = 268;
 const MENU_MIN_WIDTH = 180;
 const ANCHOR_GAP = 6;
 const SCRIM_OPACITY = 0.16;
@@ -73,6 +74,7 @@ function AnchoredMenuSurface({
   anchor,
   items,
   title,
+  subtitle,
   align = "end",
   scrim = false,
   onClosing,
@@ -122,7 +124,17 @@ function AnchoredMenuSurface({
     Math.min(18, (originX - (left + width / 2)) * 0.16),
   );
 
-  const chromeHeight = (title ? 36 : 0) + spacing.sm + 4;
+  const titleLines = title
+    ? subtitle
+      ? Math.max(1, Math.ceil(title.length / 26))
+      : 1
+    : 0;
+  const subtitleLines = subtitle
+    ? Math.max(1, Math.ceil(subtitle.length / 30))
+    : 0;
+  const headerHeight =
+    title || subtitle ? 14 + titleLines * 20 + subtitleLines * 18 : 0;
+  const chromeHeight = headerHeight + spacing.sm + 4;
   const contentHeight = items.length * 52 + Math.max(0, items.length - 1) * space.seam;
   const available = window.height - safe.top - safe.bottom - 2 * margin;
   const menuHeight = Math.min(available, chromeHeight + 6.5 * (52 + space.seam));
@@ -369,17 +381,29 @@ function AnchoredMenuSurface({
             : undefined,
         }}
       >
-        {title ? (
+        {title || subtitle ? (
           <View
             layout={{
               paddingHorizontal: 14,
               paddingTop: 8,
               paddingBottom: 6,
+              gap: 2,
             }}
           >
-            <Label font="labelMedium" muted lines={1}>
-              {title}
-            </Label>
+            {title ? (
+              <Label
+                font={subtitle ? "titleSmall" : "labelMedium"}
+                color={subtitle ? colors.onSurface : colors.onSurfaceVariant}
+                lines={subtitle ? undefined : 1}
+              >
+                {title}
+              </Label>
+            ) : null}
+            {subtitle ? (
+              <Label font="bodySmall" muted>
+                {subtitle}
+              </Label>
+            ) : null}
           </View>
         ) : null}
         {scroll ? (

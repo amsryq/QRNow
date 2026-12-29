@@ -295,6 +295,9 @@ export function createMessages(isMalay: boolean) {
         bankTitle: t("Choose bank", "Pilih bank"),
         bankSearch: t("Search banks", "Cari bank"),
         bankEmpty: t("No banks found", "Tiada bank ditemui"),
+        payeeTitle: t("Add to payee", "Tambah kepada penerima"),
+        payeeSearch: t("Search payees", "Cari penerima"),
+        payeeEmpty: t("No payees found", "Tiada penerima ditemui"),
       },
       stashes: {
         done: t("All caught up", "Semua sudah disemak"),
@@ -326,6 +329,25 @@ export function createMessages(isMalay: boolean) {
         ),
         edit: t("Edit payee", "Edit penerima"),
         save: t("Save payee", "Simpan penerima"),
+        addToPrefix: t("Add to", "Tambah kepada"),
+        addToPayee: (name: string) =>
+          isMalay ? `Tambah kepada ${name}` : `Add to ${name}`,
+        saveOptions: t("More save options", "Pilihan simpan lain"),
+        saveAsNew: t("Save as new payee", "Simpan sebagai penerima baharu"),
+        addToExisting: t(
+          "Add to existing payee",
+          "Tambah kepada penerima sedia ada",
+        ),
+        chooseAnotherPayee: t("Choose another payee", "Pilih penerima lain"),
+        saveToContact: t(
+          "Save to phone contact",
+          "Simpan ke kenalan telefon",
+        ),
+        editBeforeSaving: t("Edit details first", "Edit butiran dahulu"),
+        matchedQr: (qrName: string) =>
+          isMalay ? `Padan dengan QR: ${qrName}` : `Matches QR: ${qrName}`,
+        matchedPayeeShort: (name: string) =>
+          isMalay ? `Padan: ${name}` : `Matches ${name}`,
         category: t("Category", "Kategori"),
         nameLabel: t("Payee name", "Nama penerima"),
         move: t("Move to another payee", "Pindahkan kepada penerima lain"),

@@ -1,7 +1,7 @@
 {
   "extends": "nitro-ui-cli/tsconfig.json",
   "files": [
-    "src/assets.d.ts"
+    "src/types/assets.d.ts"
   ],
   "include": [
     "src",
@@ -10,7 +10,7 @@
   "compilerOptions": {
     "paths": {
       "@qrnow/asset-types": [
-        "./src/host/assets.tsx"
+        "./src/native/assets.tsx"
       ]
     }
   }

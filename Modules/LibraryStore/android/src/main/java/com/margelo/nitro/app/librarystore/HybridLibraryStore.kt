@@ -90,7 +90,7 @@ object NativeBridge {
   }
 }
 
-// Generated from BANK_OPTIONS by bun scripts/sync-bank-apps.mjs
+// Generated from BANK_OPTIONS by bun scripts/sync/bank-apps.mjs
 private val bankPackages = setOf(
   "com.maybank2u.life",
   "com.cimb.cimbocto",
@@ -690,7 +690,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
     @Volatile private var preloadStarted = false
     @Volatile private var snapshotConsumed = false
 
-    // Generated from STARTUP_SNAPSHOT by bun scripts/sync-startup-snapshot.mjs
+    // Generated from STARTUP_SNAPSHOT by bun scripts/sync/startup-snapshot.mjs
     private const val SCHEMA_VERSION = 3L
     private const val DEFAULT_THEME = "System"
     private const val DEFAULT_HISTORY_LIMIT = 100

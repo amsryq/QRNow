@@ -1,24 +1,25 @@
 import { act } from "react-test-renderer";
-import { App } from "../../src/App";
-import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
+import { App } from "../../src/app/App";
+import type { LibraryItem, Payee, ScanEvent } from "../../src/types/models";
 import type {
   AppAdapters,
   CaptureResult,
   ContactRecord,
   PhotoPage,
   SaveQrCommand,
-} from "../../src/domain/ports";
-import { LocalizationProvider } from "../../src/theme/Localization";
-import { ThemeProvider } from "../../src/theme/ThemeProvider";
-import { lightTheme } from "../../src/theme/tokens";
-import { MotionPreference } from "../../src/ui/primitives/MotionPreference";
-import { IconButton, Tap } from "../../src/ui/primitives/kit";
-import { TextField } from "../../src/ui/primitives/TextField";
-import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
-import { ContactPickerSheet } from "../../src/ui/sheets/ContactPickerSheet";
-import { PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
-import { PhotoPickerSheet } from "../../src/ui/sheets/PhotoPickerSheet";
-import { makePayee, makeQr } from "../factories";
+} from "../../src/app/adapters";
+import { LocalizationProvider } from "../../src/i18n/Localization";
+import { ThemeProvider } from "../../src/ui/theme/ThemeProvider";
+import { lightTheme } from "../../src/ui/theme/tokens";
+import { MotionPreference } from "../../src/ui/components/MotionPreference";
+import { IconButton } from "../../src/ui/components/IconButton";
+import { Tap } from "../../src/ui/components/Tap";
+import { TextField } from "../../src/ui/components/TextField";
+import { LibraryScreen } from "../../src/features/library/LibraryScreen";
+import { ContactPickerSheet } from "../../src/ui/pickers/ContactPickerSheet";
+import { PayeeSheet } from "../../src/features/payees/PayeeSheet";
+import { PhotoPickerSheet } from "../../src/ui/pickers/PhotoPickerSheet";
+import { makePayee, makeQr } from "../support/factories";
 import cases from "../fixtures/qr-cases.json";
 import {
   allLabels,
@@ -44,8 +45,8 @@ import {
   ScrollView,
   ScrollViewContent,
   View,
-} from "./renderer";
-import type { PanGestureRecognizer } from "./renderer";
+} from "./mocks/renderer";
+import type { PanGestureRecognizer } from "./mocks/renderer";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

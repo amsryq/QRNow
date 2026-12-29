@@ -5,8 +5,8 @@ The acquirer in a QR identifies the recipient's provider. A user can pay with a 
 ## Adding a shortcut
 
 1. Check the Malaysian Play listing for the package name and confirm that the app supports scanning the intended codes. For example, [Fave limits its scanner to FavePay](https://help.myfave.com/hc/en-us/articles/900005177566-How-do-I-FavePay-using-FavePay-DuitNow-QR). Keep its provider metadata separate.
-2. Update the [bank catalog](../src/domain/banks.ts). Use `additionalApps` for a standalone app without a distinct acquirer. Register its [bundled icon](../src/assets/icons) in [bankIcons.ts](../src/theme/bankIcons.ts).
-3. Run `bun scripts/sync-bank-apps.mjs` to update the manifest queries and Kotlin allowlist. Run `bun run verify --all` to check both lists against `BANK_OPTIONS`.
+2. Update the [bank catalog](../src/features/banks/catalog.ts). Use `additionalApps` for a standalone app without a distinct acquirer. Register its [bundled icon](../src/assets/banks/app-icons) in [icon registry](../src/features/banks/icons.ts).
+3. Run `bun scripts/sync/bank-apps.mjs` to update the manifest queries and Kotlin allowlist. Run `bun run verify --all` to check both lists against `BANK_OPTIONS`.
 4. Run the [physical bank check](release.md#physical-bank-check) before claiming gallery support. A launch intent establishes only that Android can open the app.
 
 ## Temporary gallery copies

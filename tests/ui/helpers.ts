@@ -1,10 +1,14 @@
 import type { ReactElement } from "react";
 import { act, create } from "react-test-renderer";
 import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
-import type { LibraryItem, Payee, ScanEvent } from "../../src/domain/model";
-import type { AppAdapters, LibraryRepository } from "../../src/domain/ports";
-import { Label, ListRow, Button, IconButton, Tap } from "../../src/ui/primitives/kit";
-import { makePayee } from "../factories";
+import type { LibraryItem, Payee, ScanEvent } from "../../src/types/models";
+import type { AppAdapters, LibraryRepository } from "../../src/app/adapters";
+import { Label } from "../../src/ui/components/Label";
+import { ListRow } from "../../src/ui/components/ListRow";
+import { Button } from "../../src/ui/components/Button";
+import { IconButton } from "../../src/ui/components/IconButton";
+import { Tap } from "../../src/ui/components/Tap";
+import { makePayee } from "../support/factories";
 import cases from "../fixtures/qr-cases.json";
 import {
   GestureRecognizerState,
@@ -13,12 +17,12 @@ import {
   isLongPressGestureRecognizer,
   isMockTextInputRef,
   isTapGestureRecognizer,
-} from "./renderer";
+} from "./mocks/renderer";
 import type {
   LongPressGestureRecognizer,
   MockTextInputRef,
   TapGestureRecognizer,
-} from "./renderer";
+} from "./mocks/renderer";
 
 export function createFakeAdapters(options?: {
   items?: Array<LibraryItem>;

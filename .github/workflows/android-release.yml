@@ -9,7 +9,7 @@ on:
         options: [patch, minor]
         default: patch
       highlights:
-        description: Optional release highlights (Markdown bullets or JSON from scripts/release-notes.mjs --prepare). Leave blank for automatic notes.
+        description: Optional release highlights (Markdown bullets or JSON from scripts/release/notes.mjs --prepare). Leave blank for automatic notes.
         type: string
         required: false
         default: ''
@@ -169,9 +169,9 @@ jobs:
         env:
           QRNOW_KEYSTORE: ${{ secrets.QRNOW_KEYSTORE }}
           QRNOW_PASSWORD: ${{ secrets.QRNOW_PASSWORD }}
-        run: bash scripts/ci-apk.sh sign
+        run: bash scripts/release/ci-apk.sh sign
       - name: Verify signature, version, alignment and embedded Hermes bundle
-        run: bash scripts/ci-apk.sh verify
+        run: bash scripts/release/ci-apk.sh verify
 
       - name: Generate release notes
         env:
@@ -181,7 +181,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             channel=nightly
           fi
-          node scripts/release-notes.mjs \
+          node scripts/release/notes.mjs \
             --version "$VERSION" \
             --channel "$channel" \
             --since "$PREVIOUS_TAG" \

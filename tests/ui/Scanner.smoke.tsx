@@ -1,11 +1,11 @@
 import { act } from "react-test-renderer";
 import type { ReactTestInstance } from "react-test-renderer";
-import type { ScannerSheet as ScannerSheetType } from "../../src/ui/sheets/ScannerSheet";
+import type { ScannerSheet as ScannerSheetType } from "../../src/features/scan/ScannerSheet";
 import cases from "../fixtures/qr-cases.json";
 import { findButton, press, renderScreen } from "./helpers";
 import type { RenderedScreen } from "./helpers";
-import { setMockApplicationState } from "./renderer";
-import { Linking, mockLibraryStore } from "./store";
+import { setMockApplicationState } from "./mocks/renderer";
+import { Linking, mockLibraryStore } from "./mocks/store";
 
 const mockScan = jest.fn(async () => ({ kind: "scan", scanId: 7 }));
 const mockOpen = jest.fn();
@@ -20,7 +20,7 @@ jest.mock("../../src/app/AppProvider", () => ({
 // esbuild does not hoist jest.mock above static imports.
 const { ScannerSheet } = jest.requireActual<{
   ScannerSheet: typeof ScannerSheetType;
-}>("../../src/ui/sheets/ScannerSheet");
+}>("../../src/features/scan/ScannerSheet");
 
 function findCameras(root: ReactTestInstance) {
   return root.findAll((node) => (node.type as unknown) === "CameraScanner");

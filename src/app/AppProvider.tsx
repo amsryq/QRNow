@@ -8,12 +8,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
-import type { AppAdapters } from "../domain/ports";
-import { useMessages } from "../theme/Localization";
-import { resolveNoticeMessage } from "../theme/messages";
+import type { AppAdapters } from "./adapters";
+import { useMessages } from "../i18n/Localization";
+import { resolveNoticeMessage } from "../i18n/messages";
 import { createLibraryEngine } from "./libraryEngine";
 import type { EngineEvent, LibraryEngine, LibraryState } from "./libraryEngine";
-import type { SheetController } from "./sheetState";
+import type { SheetController } from "./navigation/sheetState";
 
 type AppContextValue = {
   readonly engine: LibraryEngine;

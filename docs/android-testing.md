@@ -10,7 +10,7 @@ For a specific regression, substitute the affected test or flow in these example
 
 | What changed | Run first | When to go further |
 | --- | --- | --- |
-| Logic, storage, contracts or scripts | `bun test tests/engine.test.ts` | `bun test` for shared logic |
+| Logic, storage, contracts or scripts | `bun test tests/app/engine.test.ts` | `bun test` for shared logic |
 | React component, hook or adapter | `bun run test:ui:fast Preview.smoke` | Add `-t "shares a card"` for one test. Use `bun run test:ui` for UI types and all Jest suites |
 | Kotlin internals | `bun run verify --native` | Rebuild for on-device behavior |
 | Navigation, gestures or a cross-screen regression | `bun run test:device recent` | Pass multiple flow names together for related changes |
@@ -21,9 +21,9 @@ For a specific regression, substitute the affected test or flow in these example
 
 Pull requests and release builds use the same device-free verification command. It ignores Git state. For a focused run use `bun run test:ui` for Jest, `bun run verify --js` to skip Gradle or `bun run verify --native` for JVM tests only. The old `--all` flag is equivalent to the default.
 
-Put business logic and repository tests in `tests/*.test.ts`. Use Jest and React Test Renderer in `tests/ui/*.smoke.tsx` for isolated hooks, components and adapter interactions. Prefer accessible queries and user events. Use Maestro for cross-screen behavior. Keep Android internals in JVM tests and reserve instrumentation for real platform APIs.
+Put business logic and repository tests in `tests/**/*.test.ts`. Use Jest and React Test Renderer in `tests/ui/*.smoke.tsx` for isolated hooks, components and adapter interactions. Prefer accessible queries and user events. Use Maestro for cross-screen behavior. Keep Android internals in JVM tests and reserve instrumentation for real platform APIs.
 
-The [Bun parser tests](../tests/duitnow.test.ts) and Android codec tests share [synthetic fixtures](../tests/fixtures). Run both suites after changing those files. Device tests and [release checks](release.md) are separate.
+The [Bun parser tests](../tests/lib/duitnow.test.ts) and Android codec tests share [synthetic fixtures](../tests/fixtures). Run both suites after changing those files. Device tests and [release checks](release.md) are separate.
 
 ## Build and install
 
@@ -61,7 +61,7 @@ Use `bun run android:dev doctor` to inspect the device. Do not create another AV
 
 Use `library` for sorting, `payees` for editing, `qr-details` for saved QR actions, `sharing` for sharing, `sources` for photo selection, `reviews` for scan results, `recent` for empty history, `discovery` for Charity and `settings` for language or theme.
 
-The [fixture](../tests/MaestroApp.tsx) seeds two QRs for one payee and empty scan history. Gallery results and the [directory](../tests/fixtures/directory.ts) are synthetic. Verify real decoding, permission prompts and network behavior separately when affected. Never authorize a payment.
+The [fixture](../tests/maestro/MaestroApp.tsx) seeds two QRs for one payee and empty scan history. Gallery results and the [directory](../tests/fixtures/directory.ts) are synthetic. Verify real decoding, permission prompts and network behavior separately when affected. Never authorize a payment.
 
 Both modes use one `dev.amsryq.qrnow` install. The runner selects the only connected emulator or the unique marked fixture. Resolve ambiguity with `--device <serial>`. It clears fixture data once per run and refuses to replace or clear a regular install. Live mode requires the `-live-maestro` debug build. Do not run `bun run android` on this AVD because it replaces the fixture with regular QRNow. Maestro installs its own automation helpers. Never distribute the fixture.
 

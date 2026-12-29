@@ -2,15 +2,15 @@
 
 Local [Gradle builds](../android/app/build.gradle.kts) use the debug key. Distribute only the signed arm64 APK from [GitHub Releases](https://github.com/amsryq/QRNow/releases). Moving from a debug-signed installation requires uninstalling it first, which deletes local data.
 
-The [Android release workflow](../.github/workflows/android-release.yml) updates the rolling `nightly` prerelease (`QRNow Nightly <version> (<sha>)`) after successful code pushes to `master`, generating automatic notes for all changes since the latest `v0.x.y` tag via [scripts/release-notes.mjs](../scripts/release-notes.mjs).
+The [Android release workflow](../.github/workflows/android-release.yml) updates the rolling `nightly` prerelease (`QRNow Nightly <version> (<sha>)`) after successful code pushes to `master`, generating automatic notes for all changes since the latest `v0.x.y` tag via [scripts/release/notes.mjs](../scripts/release/notes.mjs).
 
 For a numbered prerelease (`v0.x.y`, titled `QRNow v<version>`), CI never calls external AI APIs. Cut releases with curated highlights from a local agent, or run without highlights for automatic deterministic notes:
 
-1. Inspect changes since the previous tag: `node scripts/release-notes.mjs --prepare --bump patch` (use `minor` for a feature release; the first tag is `v0.1.0`).
-2. Write up to 7 plain-language user-facing highlights (JSON with 1-based commit indices or `- **Short name.** One sentence.` Markdown bullets) and preview with `node scripts/release-notes.mjs --version <version> --highlights '<highlights>'`.
+1. Inspect changes since the previous tag: `node scripts/release/notes.mjs --prepare --bump patch` (use `minor` for a feature release; the first tag is `v0.1.0`).
+2. Write up to 7 plain-language user-facing highlights (JSON with 1-based commit indices or `- **Short name.** One sentence.` Markdown bullets) and preview with `node scripts/release/notes.mjs --version <version> --highlights '<highlights>'`.
 3. Dispatch on `master`: `gh workflow run android-release.yml -f bump=patch -f highlights='<highlights>'` (or leave `highlights` blank in **Actions → Android release APK → Run workflow** for deterministic notes). CI uploads the APK and `.sha256` to a draft release before publishing it.
 
-CI assigns the workflow run number plus three as the Android version code. Preserve the counter when replacing the workflow. The [packaging script](../scripts/ci-apk.sh) stamps the NitroUI APK before signing with the `qrnow` alias. Store the base64 PKCS12 file in `QRNOW_KEYSTORE` and its password in `QRNOW_PASSWORD` as Actions secrets. Keep a separate recoverable backup. Verify the certificate fingerprint against the script before distributing.
+CI assigns the workflow run number plus three as the Android version code. Preserve the counter when replacing the workflow. The [packaging script](../scripts/release/ci-apk.sh) stamps the NitroUI APK before signing with the `qrnow` alias. Store the base64 PKCS12 file in `QRNOW_KEYSTORE` and its password in `QRNOW_PASSWORD` as Actions secrets. Keep a separate recoverable backup. Verify the certificate fingerprint against the script before distributing.
 
 Keep GitHub releases on `0.x.y` until QRNow is stable and ready to publish on Google Play. Reserve `1.0.0` for that milestone. Increase the Android `versionCode` across both nightly and numbered releases so either can update the other in place.
 

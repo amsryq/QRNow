@@ -34,7 +34,7 @@ Edit [LibraryStore](Modules/LibraryStore/src/LibraryStore.nitro.ts) and the othe
 - Recommended scopes (omit when cross-cutting): `scan`, `library`, `payees`, `handoff`, `charity`, `import`, `ui`, `l10n`, `storage`, `android`, `ci`, `docs`, `test`.
 - PRs squash-merge using the PR title and a blank commit body. Keep one problem per PR and follow [.github/pull_request_template.md](.github/pull_request_template.md).
 - List exact verification commands and observed results in PR descriptions. Upload UI screenshots or short recordings to GitHub; never commit PR-only assets.
-- For numbered releases with curated highlights, run `node scripts/release-notes.mjs --prepare` and follow [Release checks](docs/release.md).
+- For numbered releases with curated highlights, run `node scripts/release/notes.mjs --prepare` and follow [Release checks](docs/release.md).
 
 ## Documentation
 

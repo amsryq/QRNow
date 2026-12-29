@@ -1,4 +1,4 @@
 {
   "name": "qrnow",
-  "bundler": { "plugins": ["./bundler/qrnow.ts"] }
+  "bundler": { "plugins": ["./scripts/bundler/qrnow.ts"] }
 }

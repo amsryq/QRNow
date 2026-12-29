@@ -1,43 +1,43 @@
-import { Chip } from "../../src/ui/primitives/Chip";
+import { Chip } from "../../src/ui/components/Chip";
 import { act } from "react-test-renderer";
 import { AppProvider, ExitBoundary } from "../../src/app/AppProvider";
-import { useSheet } from "../../src/app/sheetState";
-import { AppSheet } from "../../src/ui/sheets/AppSheet";
-import { App } from "../../src/App";
-import { BANK_OPTIONS } from "../../src/domain/banks";
-import { crc16 } from "../../src/domain/duitnow";
-import type { LibraryItem } from "../../src/domain/model";
-import type { AppAdapters } from "../../src/domain/ports";
-import { dispatchBackPress } from "../../src/host/native";
-import { springs } from "../../src/theme/motion";
-import { parseInstitutionsResponse } from "../../src/platform/directoryResponse";
-import { AlertDialog } from "../../src/ui/primitives/AlertDialog";
-import { AnchoredMenu } from "../../src/ui/primitives/AnchoredMenu";
-import { BottomSheet } from "../../src/ui/primitives/BottomSheet";
-import { Dialog } from "../../src/ui/primitives/Dialog";
-import { IconStrip } from "../../src/ui/primitives/IconStrip";
-import { InfoDialog } from "../../src/ui/primitives/InfoDialog";
-import {
-  Button,
-  IconButton,
-  Label,
-  ListRow,
-  Tap,
-} from "../../src/ui/primitives/kit";
-import { SplitButton } from "../../src/ui/primitives/SplitButton";
-import { TextField } from "../../src/ui/primitives/TextField";
-import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
-import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
-import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
-import { PayeePage } from "../../src/ui/sheets/PayeePage";
-import { PayeePickerSheet } from "../../src/ui/sheets/PayeePickerSheet";
-import { PayeeEditor, PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
-import { Preview } from "../../src/ui/sheets/Preview";
-import { QrInbox } from "../../src/ui/sheets/QrInbox";
-import { QrSheet } from "../../src/ui/sheets/QrSheet";
-import { RecentScans, Stashes } from "../../src/ui/sheets/RecentScans";
-import { ScanReviewSheet } from "../../src/ui/sheets/ScanReviewSheet";
-import { makePayee, makeQr } from "../factories";
+import { useSheet } from "../../src/app/navigation/sheetState";
+import { AppSheet } from "../../src/app/navigation/AppSheet";
+import { App } from "../../src/app/App";
+import { BANK_OPTIONS } from "../../src/features/banks/catalog";
+import { crc16 } from "../../src/lib/duitnow";
+import type { LibraryItem } from "../../src/types/models";
+import type { AppAdapters } from "../../src/app/adapters";
+import { dispatchBackPress } from "../../src/native/bindings";
+import { springs } from "../../src/ui/theme/motion";
+import { parseInstitutionsResponse } from "../../src/features/discover/directoryResponse";
+import { AlertDialog } from "../../src/ui/components/AlertDialog";
+import { AnchoredMenu } from "../../src/ui/components/AnchoredMenu";
+import { BottomSheet } from "../../src/ui/components/BottomSheet";
+import { Dialog } from "../../src/ui/components/Dialog";
+import { IconStrip } from "../../src/ui/components/IconStrip";
+import { InfoDialog } from "../../src/ui/components/InfoDialog";
+import { Button } from "../../src/ui/components/Button";
+import { IconButton } from "../../src/ui/components/IconButton";
+import { Label } from "../../src/ui/components/Label";
+import { ListRow } from "../../src/ui/components/ListRow";
+import { Tap } from "../../src/ui/components/Tap";
+import { SplitButton } from "../../src/ui/components/SplitButton";
+import { TextField } from "../../src/ui/components/TextField";
+import { ReducedMotion } from "../../src/ui/components/MotionPreference";
+import { ProviderWordmark } from "../../src/features/banks/ProviderBadge";
+import { LibraryScreen } from "../../src/features/library/LibraryScreen";
+import { PayeePage } from "../../src/features/payees/PayeePage";
+import { PayeePickerSheet } from "../../src/features/payees/PayeePickerSheet";
+import { PayeeEditor } from "../../src/features/payees/PayeeEditor";
+import { PayeeSheet } from "../../src/features/payees/PayeeSheet";
+import { QrPreview } from "../../src/features/qr/QrPreview";
+import { QrInbox } from "../../src/features/scan/QrInbox";
+import { QrSheet } from "../../src/features/qr/QrSheet";
+import { RecentScans } from "../../src/features/scan/RecentScans";
+import { Stashes } from "../../src/features/scan/Stashes";
+import { ScanReviewSheet } from "../../src/features/scan/ScanReviewSheet";
+import { makePayee, makeQr } from "../support/factories";
 import { fixtureDirectory } from "../fixtures/directory";
 import cases from "../fixtures/qr-cases.json";
 import {
@@ -55,8 +55,8 @@ import {
   typeText,
 } from "./helpers";
 import type { RenderedScreen } from "./helpers";
-import type { PanGestureRecognizer } from "./renderer";
-import { View,createMockViewRef,GestureRecognizerState,animationSpy, setMockAutoRunAnimations } from "./renderer";
+import type { PanGestureRecognizer } from "./mocks/renderer";
+import { View,createMockViewRef,GestureRecognizerState,animationSpy, setMockAutoRunAnimations } from "./mocks/renderer";
 
 function findSheetCloseButtons(root: RenderedScreen["root"]) {
   return root
@@ -481,7 +481,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(screen.root.findByType(PayeePage)).toBe(page);
 
       const expandTap = screen.root
-        .findByType(Preview)
+        .findByType(QrPreview)
         .findByType(Tap);
       await press(expandTap);
       expect(
@@ -753,7 +753,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
     expect(labels).toContain("Uses a temporary gallery copy");
     expect(labels).toContain("How it works");
     expect(allLabels(scanReview)).toEqual(expect.arrayContaining(["Save payee","Dismiss"]));
-    expect(scanReview.findByType(Preview).props.onExpand).toBeDefined();
+    expect(scanReview.findByType(QrPreview).props.onExpand).toBeDefined();
   } finally {
     await screen.unmount();
   }
@@ -793,7 +793,7 @@ test("deleting the last QR keeps its card visible until the page exits", async (
     await press(findButton(screen.root, "Delete QR"));
     expect(removed).toBe(true);
     expect(finish).toBeDefined();
-    expect(propsOf(page.findByType(Preview), Preview).raw).toBe(qr.payload);
+    expect(propsOf(page.findByType(QrPreview), QrPreview).raw).toBe(qr.payload);
     expect(allLabels(page)).not.toContain("This payee has no saved QRs yet.");
     await act(async () => finish(true));
   } finally {
@@ -875,7 +875,7 @@ test("Save payee replaces the review with the new front card after the repositor
       findButton(screen.root.findByType(ScanReviewSheet), "Save payee"),
     );
     const page = screen.root.findByType(PayeePage);
-    expect(propsOf(page.findByType(Preview), Preview).raw).toBe(cases[0].raw);
+    expect(propsOf(page.findByType(QrPreview), QrPreview).raw).toBe(cases[0].raw);
     expect(allLabels(page)).toContain("Add another QR");
     expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
     await press(findTapByText(page, "Add another QR"));
@@ -1001,7 +1001,7 @@ test.each([undefined, "Cafe"])(
       await act(async () => {
         library.list.items[0]?.onPress();
       });
-      const preview = propsOf(screen.root.findByType(Preview), Preview);
+      const preview = propsOf(screen.root.findByType(QrPreview), QrPreview);
       expect(preview.raw).toBe(cases[0].raw);
       expect(preview.name).toBe(qrNameOverride ?? cases[0].qrName);
       expect(preview.name).not.toBe("Custom Payee Name");
@@ -1010,9 +1010,9 @@ test.each([undefined, "Cafe"])(
       });
       const expanded = propsOf(
         screen.root.find(
-          (node) => node.type === Preview && node.props.full === true,
+          (node) => node.type === QrPreview && node.props.full === true,
         ),
-        Preview,
+        QrPreview,
       );
       expect(expanded.full).toBe(true);
       expect(expanded.name).toBe(preview.name);
@@ -1141,15 +1141,15 @@ test("Charity loads all types on entry and opens the same QR in compact and full
     expect(charity().list.items[0].subtitle).toBe("Klang, Selangor");
     await act(async () => charity().list.items[0].onPress());
     expect(resolve).toHaveBeenCalledTimes(1);
-    const compact = propsOf(screen.root.findByType(Preview), Preview);
+    const compact = propsOf(screen.root.findByType(QrPreview), QrPreview);
     expect(compact.raw).toBe(raw);
     expect(screen.root.findAllByType(IconStrip)).toHaveLength(1);
     await act(async () => compact.onExpand?.());
-    const expanded = screen.root.findAllByType(Preview).at(-1);
+    const expanded = screen.root.findAllByType(QrPreview).at(-1);
     if (!expanded) {
       throw new Error("Expected an expanded QR");
     }
-    expect(propsOf(expanded, Preview)).toMatchObject({
+    expect(propsOf(expanded, QrPreview)).toMatchObject({
       full: true,
       raw,
       allowExport: false,
@@ -1269,7 +1269,7 @@ test("Charity retries, appends unique results and shares only the link after a c
     ]);
     expect(charity().list.more).toBeUndefined();
     await act(async () => charity().list.items[1].onPress());
-    expect(screen.root.findAllByType(Preview)).toHaveLength(0);
+    expect(screen.root.findAllByType(QrPreview)).toHaveLength(0);
     expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
     await press(findListRow(screen.root, "Share link"));
     expect(adapters.system.shareListing).toHaveBeenCalledWith(items[1].url);
@@ -1348,7 +1348,7 @@ test.each([
       );
       expect(walletButtons()).toHaveLength(0);
       expect(screen.root.findAllByType(IconStrip)).toHaveLength(0);
-      expect(screen.root.findAllByType(Preview)).toHaveLength(0);
+      expect(screen.root.findAllByType(QrPreview)).toHaveLength(0);
     } finally {
       await screen.unmount();
     }

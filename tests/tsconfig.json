@@ -1,5 +1,6 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "types": ["bun"] },
-  "include": ["./*.ts", "./*.tsx", "../src/assets.d.ts"]
+  "include": ["**/*.ts", "**/*.tsx", "../src/types/assets.d.ts"],
+  "exclude": ["ui/**/*.tsx", "ui/mocks", "ui/helpers.ts", "ui/setup.ts"]
 }

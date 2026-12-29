@@ -1,8 +1,8 @@
 <div align="center">
 	<br />
 	<picture>
-		<source media="(prefers-color-scheme: dark)" srcset="src/assets/ui/WordmarkDark.svg">
-		<img width="300" alt="QRNow" src="src/assets/ui/Wordmark.svg" />
+		<source media="(prefers-color-scheme: dark)" srcset="src/assets/branding/wordmark-dark.svg">
+		<img width="300" alt="QRNow" src="src/assets/branding/wordmark.svg" />
 	</picture>
 	<br />
 	<p align="center">An Android app for saving, organizing, and sharing DuitNow QR codes.</p>

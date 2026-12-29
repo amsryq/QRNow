@@ -1,4 +1,4 @@
-// Generated from src/domain/qrSpec.ts by bun scripts/sync-qr-spec.mjs. Do not edit by hand.
+// Generated from src/features/qr/spec.ts by bun scripts/sync/qr-spec.mjs. Do not edit by hand.
 package com.margelo.nitro.app.qrtools
 
 import java.util.Locale

@@ -1,5 +1,5 @@
-import type { DirectoryPort } from "../../src/domain/ports";
-import { parseInstitutionsResponse } from "../../src/platform/directoryResponse";
+import type { DirectoryPort } from "../../src/app/adapters";
+import { parseInstitutionsResponse } from "../../src/features/discover/directoryResponse";
 
 const names = [
   "Masjid Damai",

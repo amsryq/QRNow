@@ -1,6 +1,6 @@
 # DuitNow eligibility
 
-Use [eligibility](../src/domain/duitnow/eligibility.ts) to decide whether a private QR can be saved, shared or opened in a bank app. A decoded image or a matching checksum alone cannot answer that question.
+Use [eligibility](../src/lib/duitnow/eligibility.ts) to decide whether a private QR can be saved, shared or opened in a bank app. A decoded image or a matching checksum alone cannot answer that question.
 
 | Result | Single-scan behavior |
 | --- | --- |
@@ -14,9 +14,9 @@ For photos with several codes, see [scan history](architecture.md#scan-history-a
 
 ## How the parser decides
 
-1. [Read](../src/domain/duitnow/reader.ts) accepts 1 to 2,048 printable ASCII characters. It treats a URI scheme as unrelated. It rejects empty values, duplicate paths and fields that extend past their container. It parses nested fields in `26`, `62` and `64`.
+1. [Read](../src/lib/duitnow/reader.ts) accepts 1 to 2,048 printable ASCII characters. It treats a URI scheme as unrelated. It rejects empty values, duplicate paths and fields that extend past their container. It parses nested fields in `26`, `62` and `64`.
 2. The first field must be `00`. The last must be `63` with four uppercase hexadecimal digits. Calculate CRC-16 with polynomial `0x1021` and initial value `0xFFFF` over the original text through the final `6304` header. A value can itself contain `6304`. Use the parsed offset.
-3. [Inspect](../src/domain/duitnow/inspection.ts) extracts [fields](paynet-fields.md), flags sensitive data and records deviations. It converts the amount to integer sen. It keeps the original string intact.
+3. [Inspect](../src/lib/duitnow/inspection.ts) extracts [fields](paynet-fields.md), flags sensitive data and records deviations. It converts the amount to integer sen. It keeps the original string intact.
 4. `recognize` checks the profile. It returns `review` for supported static codes and `dynamic` for method `12`. `eligibility` splits `review` into `fixed` for a positive amount and `eligible` for no amount or an accepted zero.
 
 ## Compatibility rules
@@ -30,4 +30,4 @@ Recheck the original string immediately before handoff. A nickname, a normalized
 
 ## Regression tests
 
-Run `bun test tests/duitnow.test.ts`. The [cases](../tests/fixtures/qr-cases.json) and [variations](../tests/fixtures/qr-variations.json) record recognition results. A fixture with `review` still needs the amount check. The [tests](../tests/duitnow.test.ts) assert both decisions and check the exact string passed to the native adapter. Never submit fixtures to a bank.
+Run `bun test tests/lib/duitnow.test.ts`. The [cases](../tests/fixtures/qr-cases.json) and [variations](../tests/fixtures/qr-variations.json) record recognition results. A fixture with `review` still needs the amount check. The [tests](../tests/lib/duitnow.test.ts) assert both decisions and check the exact string passed to the native adapter. Never submit fixtures to a bank.

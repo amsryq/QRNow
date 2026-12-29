@@ -1,27 +1,22 @@
-import type { BankId } from "../domain/banks";
-import { eligibility, handoff } from "../domain/duitnow";
-import type { HandoffOutcome } from "../domain/duitnow";
-import { donationQr, findSavedItemById, findSavedQrByPayload, suggestedPayeeCategory } from "../domain/library";
-import { buildConnectedAppLinks, createId, createPayee } from "../domain/model";
-import type {
-  BookmarkedListing,
-  DirectoryListing,
-  LibraryItem,
-  ListingUrl,
-  Payee,
-  PayeeCategory,
-  SavedQr,
-  ScanEvent,
-  ThemePreference,
-} from "../domain/model";
+import type { BankId } from "../features/banks/catalog";
+import { eligibility, handoff } from "../lib/duitnow";
+import type { HandoffOutcome } from "../lib/duitnow";
+import { donationQr } from "../features/discover/listings";
+import { findSavedItemById, findSavedQrByPayload } from "../features/library/queries";
+import { suggestedPayeeCategory } from "../features/payees/categories";
+import { buildConnectedAppLinks } from "../features/banks/connectedApps";
+import { createId } from "../lib/id";
+import { createPayee } from "../features/payees/model";
+import type { BookmarkedListing, DirectoryListing, LibraryItem, ListingUrl, Payee, SavedQr, ScanEvent, ThemePreference } from "../types/models";
+import type { PayeeCategory } from "../features/payees/categories";
 import type {
   AppAdapters,
   ContactRecord,
   LibraryRepository,
   RenderedQr,
-} from "../domain/ports";
-import type { AppNotice } from "../theme/messages";
-import type { ActiveSheet } from "./sheetState";
+} from "./adapters";
+import type { AppNotice } from "../i18n/messages";
+import type { ActiveSheet } from "./navigation/sheetState";
 
 export type LibraryState = {
   readonly ready: boolean;

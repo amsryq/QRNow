@@ -4,7 +4,7 @@ import {
   Window,
   renderRoot,
 } from "nitro-ui-renderer";
-import { App } from "./AndroidApp";
+import { App } from "./app/AndroidApp";
 
 Application.registerRoot((scene) => {
   const controller = new ViewController();

@@ -1,4 +1,20 @@
 {
     "js/ts.experimental.useTsgo": true,
-    "js/ts.tsdk.path": "./node_modules/tsrs/tsdk"
+    "js/ts.tsdk.path": "./node_modules/tsrs/tsdk",
+    "files.exclude": {
+        "**/node_modules": true,
+        "**/.nitro": true,
+        "**/.gradle": true,
+        "**/.kotlin": true,
+        "**/.cxx": true,
+        "**/build": true,
+        "**/dist": true,
+        "**/nitrogen/generated": true,
+        "**/*.tsbuildinfo": true
+    },
+    "explorer.fileNesting.enabled": true,
+    "explorer.fileNesting.patterns": {
+        "package.json": "bun.lock, bunfig.toml",
+        "tsconfig.json": "oxlint.config.ts, jest.config.cjs"
+    }
 }

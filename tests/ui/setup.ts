@@ -1,5 +1,5 @@
-import { resetRendererMocks } from "./renderer";
-import { resetStoreMocks } from "./store";
+import { resetRendererMocks } from "./mocks/renderer";
+import { resetStoreMocks } from "./mocks/store";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }

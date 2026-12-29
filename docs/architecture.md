@@ -33,7 +33,8 @@ For a shared batch or a photo with multiple codes, the engine drops invalid and 
 | --- | --- |
 | Scan a recognized code | Record a new event, even for a repeated, fixed or dynamic code. An unsaved scan starts as `UNHANDLED`. |
 | Scan an exact saved payload | Record a `SAVED` event for the existing payee. Preserve the saved entry. |
-| Save an eligible scan | Write the entry and mark the event `SAVED` in one transaction. |
+| Save an eligible unresolved scan | Write the entry and mark the event `SAVED` in one transaction. |
+| Save a previously dismissed QR from Recent scans | Add the QR to Saved and keep the original dismissal in history. |
 | Dismiss an unresolved scan | Mark it `DISMISSED` and keep it in history. Closing the sheet alone leaves it unresolved. |
 
 An unresolved scan can prompt again on a later launch. Returning from a [bank app](bank-apps.md) tells QRNow to clean up its temporary image. It gives no payment result.

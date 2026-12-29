@@ -514,7 +514,13 @@ export function createLibraryEngine(
 
     saveScan: (
       scanId: number,
-      draft?: { name: string; category: PayeeCategory; contact?: ContactRecord },
+      target?:
+        | string
+        | {
+            readonly name: string;
+            readonly category: PayeeCategory;
+            readonly contact?: ContactRecord;
+          },
     ) =>
       runExclusive(async (repo) => {
         const event =
@@ -529,6 +535,8 @@ export function createLibraryEngine(
         if (checked.verdict !== "eligible" || findSavedQrByPayload(state.items, event.payload)) {
           throw new Error("scan_not_saveable");
         }
+        const draft = typeof target === "object" ? target : undefined;
+        const payeeId = typeof target === "string" ? target : undefined;
         const original = checked.qrName.trim() || "QR code";
         const name = draft?.name.trim();
         return persistQr(repo, {
@@ -538,6 +546,9 @@ export function createLibraryEngine(
           name: draft?.contact ? original : name || original,
           nameOverride: draft?.contact && name ? name : undefined,
           contact: draft?.contact,
+          payeeId,
+          // A dismissed history entry is already resolved. Save a new copy
+          // without attempting to resolve that event a second time.
           fromScanId: event.status === "UNHANDLED" ? event.id : undefined,
         });
       }),
@@ -565,6 +576,14 @@ export function createLibraryEngine(
         } finally {
           setState({ pendingFavoriteId: null });
         }
+      }),
+
+    removePayee: (payeeId: string) =>
+      runExclusiveBool(async (repo) => {
+        await repo.removePayee(payeeId);
+        await refresh(repo);
+        await syncConnectedApps(state.payees);
+        emitNotice({ kind: "removed" });
       }),
 
     removeItem: (itemId: string) =>

@@ -1,33 +1,23 @@
 import { useState } from "react";
 import { View } from "nitro-ui-renderer";
-import { useApp } from "../../app/AppProvider";
-import { inspectQrPayload } from "../../domain/library";
+import { useApp, useExitWrite } from "../../app/AppProvider";
 import { PAYEE_CATEGORIES } from "../../domain/model";
-import type { Payee, PayeeCategory, SavedQr } from "../../domain/model";
+import type { Payee, PayeeCategory } from "../../domain/model";
 import type { ContactRecord } from "../../domain/ports";
 import { useMessages } from "../../theme/Localization";
-import { space, spacing } from "../../theme/tokens";
+import { spacing } from "../../theme/tokens";
 import {
   Avatar,
   Button,
-  Glyph,
   Label,
   ListGroup,
   ListRow,
-  Tap,
   useColors,
 } from "../primitives/kit";
-import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { FilterChip } from "../primitives/FilterChip";
 import { TextField } from "../primitives/TextField";
 
-export function PayeeSheet({
-  payeeId,
-  editing,
-}: {
-  readonly payeeId: string;
-  readonly editing?: boolean;
-}) {
+export function PayeeSheet({ payeeId }: { readonly payeeId: string }) {
   const messages = useMessages();
   const { state } = useApp();
   const payee = state.payees.find((item) => item.id === payeeId);
@@ -35,151 +25,8 @@ export function PayeeSheet({
   if (!payee) {
     return <Label muted>{messages.sheets.payee.empty}</Label>;
   }
-  if (!editing) {
-    return <PayeeCodes payee={payee} />;
-  }
+
   return <PayeeEditor key={`${payee.id}:${payee.manualName}`} payee={payee} />;
-}
-
-function PayeeCodes({ payee }: { readonly payee: Payee }) {
-  const messages = useMessages();
-  const copy = messages.sheets.payee;
-  const c = useColors();
-  const { state, sheets } = useApp();
-
-  const entries = state.items.filter(
-    (entry): entry is SavedQr =>
-      entry.kind === "qr" && entry.payeeId === payee.id,
-  );
-  const inspected = entries.map((entry) => {
-    const meta = inspectQrPayload(entry.payload, entry.providerOverride);
-    const title =
-      entry.qrNameOverride ||
-      meta.code?.qrName ||
-      messages.library.unavailableQr;
-    const detail = [
-      entry.qrNameOverride && meta.code?.qrName,
-      meta.code?.cityHint,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return { entry, meta, title, detail };
-  });
-  const providerCounts = new Map<string, number>();
-  for (const item of inspected) {
-    const id = item.meta.providerInfo?.id;
-    if (id) {
-      providerCounts.set(id, (providerCounts.get(id) ?? 0) + 1);
-    }
-  }
-  return (
-    <>
-      {entries.length > 0 ? (
-        <>
-          <Label
-            font="titleSmall"
-            color={c.onSurfaceVariant}
-            layout={{ paddingHorizontal: spacing.xs }}
-          >
-            {entries.length > 1 ? copy.chooseQr : copy.qrCodes}
-          </Label>
-          <ListGroup>
-            {inspected.map(({ entry, meta, title, detail }) => {
-              const providerInfo = meta.providerInfo;
-              const duplicateProvider =
-                providerInfo !== null &&
-                (providerCounts.get(providerInfo.id) ?? 0) > 1;
-              const favorite =
-                state.pendingFavoriteId === entry.id
-                  ? !entry.favorite
-                  : entry.favorite;
-              return (
-                <Tap
-                  key={entry.id}
-                  testID="payee-code"
-                  feedback="row"
-                  label={[
-                    title,
-                    providerInfo?.name,
-                    detail,
-                    favorite && messages.sheets.entry.favorite,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  on={() =>
-                    sheets.openSheet({
-                      kind: "qr",
-                      qrId: entry.id,
-                      view: "details",
-                    })
-                  }
-                  layout={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: spacing.md,
-                    minHeight: 56,
-                    paddingVertical: spacing.md + 2,
-                    paddingHorizontal: spacing.lg,
-                  }}
-                  style={{
-                    background: c.card,
-                    cornerRadius: space.inner,
-                  }}
-                >
-                  <View layout={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
-                    {providerInfo ? (
-                      <ProviderWordmark
-                        provider={providerInfo}
-                        height={24}
-                        maxWidth={180}
-                        fallbackLabel={providerInfo.name}
-                      />
-                    ) : (
-                      <Label font="titleMediumEmphasized" color={c.onSurface}>
-                        {title}
-                      </Label>
-                    )}
-                    {duplicateProvider && (
-                      <Label font="bodySmall" color={c.onSurfaceVariant}>
-                        {title}
-                      </Label>
-                    )}
-                  </View>
-                  <View
-                    layout={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: spacing.sm,
-                    }}
-                  >
-                    {favorite && <Glyph name="Star" size={18} color={c.primary} />}
-                    <Glyph name="ChevronRight" size={18} color={c.onSurfaceVariant} />
-                  </View>
-                </Tap>
-              );
-            })}
-          </ListGroup>
-        </>
-      ) : (
-        <Label muted>{copy.empty}</Label>
-      )}
-      <ListGroup>
-        <ListRow
-          icon="Pencil"
-          chevron
-          label={copy.edit}
-          testID="edit-payee"
-          on={() =>
-            sheets.openSheet({
-              kind: "payee",
-              payeeId: payee.id,
-              editing: true,
-            })
-          }
-        />
-      </ListGroup>
-    </>
-  );
 }
 
 export function PayeeCategoryField({
@@ -217,6 +64,7 @@ export function PayeeEditor(props:
 ) {
   const messages = useMessages();
   const c = useColors();
+  const exitWrite = useExitWrite();
   const { engine, sheets, tell } = useApp();
   const copy = messages.sheets.payee;
   const payee = "payee" in props ? props.payee : undefined;
@@ -261,15 +109,21 @@ export function PayeeEditor(props:
       return;
     }
     if ("scanId" in props) {
-      const saved = await engine.saveScan(props.scanId, {
-        name: name.trim(),
-        category,
-        contact: change ?? undefined,
-      });
+      const saved = await exitWrite(() =>
+        engine.saveScan(props.scanId, {
+          name: name.trim(),
+          category,
+          contact: change ?? undefined,
+        }),
+      );
       if (saved) {
         sheets.reviewQr(saved.qr.id);
       }
-    } else if (await engine.renamePayee(props.payee.id, name.trim(), change, category)) {
+    } else if (
+      await exitWrite(() =>
+        engine.renamePayee(props.payee.id, name.trim(), change, category),
+      )
+    ) {
       sheets.back();
     }
   }

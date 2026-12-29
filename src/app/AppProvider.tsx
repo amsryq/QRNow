@@ -4,6 +4,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
@@ -23,6 +24,52 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+type ExitWrite = <T>(write: () => Promise<T>) => Promise<T>;
+const ExitContext = createContext<ExitWrite>((write) => write());
+
+export function useExitWrite() {
+  return useContext(ExitContext);
+}
+
+// A write can publish its refreshed library before its promise resolves.
+// Keep the outgoing view intact while the destination reads live data.
+export function ExitBoundary({
+  entryId,
+  children,
+}: {
+  readonly entryId?: number;
+  readonly children: ReactNode;
+}) {
+  const app = useApp();
+  const [held, setHeld] = useState<{ id?: number; state: LibraryState }>();
+  if (held && held.id !== entryId) {
+    setHeld(undefined);
+  }
+
+  async function run<T>(write: () => Promise<T>): Promise<T> {
+    const snapshot = { id: entryId, state: app.state };
+    setHeld((current) => current ?? snapshot);
+    let succeeded = false;
+    try {
+      const result = await write();
+      succeeded = Boolean(result);
+      return result;
+    } finally {
+      if (!succeeded) {
+        setHeld((current) => current === snapshot ? undefined : current);
+      }
+    }
+  }
+
+  return (
+    <ExitContext.Provider value={run}>
+      <AppContext.Provider value={held ? { ...app, state: held.state } : app}>
+        {children}
+      </AppContext.Provider>
+    </ExitContext.Provider>
+  );
+}
+
 export function AppProvider({
   adapters,
   sheets,
@@ -40,7 +87,7 @@ export function AppProvider({
   const engine = useMemo(() => createLibraryEngine(adapters), [adapters]);
   const { openSheet, resumeStashes, sheet, remapPayee } = sheets;
   const selection =
-    sheet.kind === "qr"
+    sheet.kind === "qr" && sheet.view !== "details"
       ? sheet.qrId
       : sheet.kind === "listing" ? sheet.listing.id
       : sheet.kind === "scan"

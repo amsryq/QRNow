@@ -21,26 +21,9 @@ name: qr-details
     element: "MAE"
     direction: UP
 - assertVisible: "MAE"
-- repeat:
-    times: 3
-    while:
-      visible: "MAE"
-    commands:
-      - swipe:
-          from:
-            text: "RHB"
-          direction: LEFT
-          duration: 450
-      - waitForAnimationToEnd
-- assertVisible: ".*(HLB Connect|BIMB Mobile|AmOnline|UOB TMRW|GXBank|Boost Bank).*"
-- runFlow:
-    when:
-      true: ${VISUAL == 'yes'}
-    commands:
-      - takeScreenshot: bank-apps-scrolled
 - scrollUntilVisible:
-    element: "Edit QR"
-- tapOn: "Edit QR"
+    element: "Edit details"
+- tapOn: "Edit details"
 - waitForAnimationToEnd
 - runFlow:
     when:
@@ -66,11 +49,11 @@ name: qr-details
 - back
 - tapOn:
     id: close-sheet
-- assertVisible: "Edit QR"
+- assertVisible: "Edit details"
 - scrollUntilVisible:
-    element: "Move to another payee"
+    element: "Move QR"
     direction: DOWN
-- tapOn: "Move to another payee"
+- tapOn: "Move QR"
 - assertVisible: "New payee"
 - runFlow:
     when:
@@ -88,7 +71,7 @@ name: qr-details
       - takeScreenshot: new-payee
 - tapOn:
     id: close-sheet
-- assertVisible: "Move to another payee"
+- assertVisible: "Move QR"
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element:

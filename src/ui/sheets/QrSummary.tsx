@@ -19,7 +19,14 @@ import { radii, shape, spacing } from "../../theme/tokens";
 import { QrSheetAnchor } from "../primitives/BottomSheet";
 import { IconStrip } from "../primitives/IconStrip";
 import { InfoDialog } from "../primitives/InfoDialog";
-import { Button, Glyph, HAIRLINE, Label, Tap, useTheme } from "../primitives/kit";
+import {
+  Button,
+  Glyph,
+  HAIRLINE,
+  Label,
+  Tap,
+  useTheme,
+} from "../primitives/kit";
 import { ProviderWordmark } from "../primitives/ProviderBadge";
 import { Preview } from "./Preview";
 
@@ -53,7 +60,7 @@ export function QrCodeShell({
   const { colors: c } = useTheme();
   const { engine, sheets, tell } = useApp();
   const eligible = code.verdict === "eligible";
-  const [available, setAvailable] = useState<ReadonlyArray<BankId> | null>(null);
+
   const cardViewRef = useRef<ViewRef | null>(null);
   const { ref: cardSizeRef, size: cardSize } = useViewSize();
 
@@ -74,12 +81,6 @@ export function QrCodeShell({
       reportQrCenter(y + 8 + 10 + 52 + 4 + 144 / 2);
     }
   }, [cardSize, reportQrCenter]);
-
-  useEffect(() => {
-    if (eligible && !preview) {
-      return engine.watchAvailableBanks(setAvailable);
-    }
-  }, [eligible, engine, preview]);
 
   const providerInfo = findProviderById(providerOverride ?? code.providerId);
   const previewName =
@@ -143,97 +144,12 @@ export function QrCodeShell({
             notice={tell}
             onExpand={onOpenPreview}
           />
-          {code.deviations.length > 0 && (
-            <CompatibilityBadge deviations={code.deviations} />
-          )}
-          {code.reference && <ReferenceRow reference={code.reference} />}
-          <IconStrip
-            title={messages.sheets.entry.bankPickerTitle}
-            options={BANK_OPTIONS.map((bank) => {
-              const enabled = available?.includes(bank.id) ?? false;
-              return {
-                id: bank.id,
-                label: bank.name,
-                icon: bankIcons[bank.id],
-                enabled,
-                onPress: enabled
-                  ? () => {
-                      void engine
-                        .handoffToBank(handoffTarget, bank.id)
-                        .then((outcome) => {
-                          if (outcome === "missing_app") {
-                            setAvailable(
-                              (ids) =>
-                                ids?.filter((id) => id !== bank.id) ?? null,
-                            );
-                          }
-                        });
-                    }
-                  : undefined,
-              };
-            }).sort((a, b) => Number(b.enabled) - Number(a.enabled))}
+          <PaymentPanel
+            code={code}
+            handoffTarget={handoffTarget}
+            onHowItWorks={onHowItWorks}
+            variant="embedded"
           />
-          {available?.length === 0 && (
-            <View
-              layout={{
-                flexDirection: "row",
-                alignItems: "flex-start",
-                gap: spacing.sm,
-                marginHorizontal: spacing.md,
-                marginBottom: spacing.md,
-                paddingHorizontal: spacing.md,
-                paddingVertical: spacing.sm + 2,
-              }}
-              style={{
-                background: c.surfaceContainerLow,
-                cornerRadius: shape.medium,
-              }}
-            >
-              <View layout={{ marginTop: 1 }}>
-                <Glyph name="Info" size={15} color={c.onSurfaceVariant} />
-              </View>
-              <Label color={c.onSurfaceVariant} font="bodySmall" grow>
-                {messages.sheets.entry.noBankApps}
-              </Label>
-            </View>
-          )}
-          <View
-            layout={{ height: HAIRLINE }}
-            style={{ background: c.outlineVariant }}
-          />
-          <View
-            layout={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: spacing.sm,
-              paddingLeft: spacing.md + 2,
-              paddingRight: spacing.xs,
-              minHeight: 48,
-            }}
-          >
-            <Glyph name="Image" size={16} color={c.onSurfaceVariant} />
-            <Label font="bodySmall" color={c.onSurfaceVariant} grow>
-              {messages.sheets.entry.temporaryCopyNote}
-            </Label>
-            <Tap
-              on={onHowItWorks}
-              feedback="pill"
-              layout={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: spacing.xxs,
-                minHeight: 48,
-                paddingHorizontal: spacing.sm,
-                flexShrink: 0,
-              }}
-            >
-              <Label font="labelLargeEmphasized" color={c.primary}>
-                {messages.sheets.entry.howItWorksLink}
-              </Label>
-              <Glyph name="ChevronRight" size={16} color={c.primary} />
-            </Tap>
-          </View>
         </View>
       ) : (
         <View
@@ -363,6 +279,139 @@ export function QrCodeShell({
   );
 }
 
+export function PaymentPanel({
+  code,
+  handoffTarget,
+  onHowItWorks,
+  variant = "card",
+}: {
+  code: RecognizedQr;
+  handoffTarget: { qrId?: string; payload: string };
+  onHowItWorks: () => void;
+  variant?: "card" | "embedded";
+}) {
+  const { engine } = useApp();
+  const messages = useMessages();
+  const { dark, colors: c } = useTheme();
+  const [available, setAvailable] = useState<ReadonlyArray<BankId> | null>(
+    null,
+  );
+  useEffect(() => engine.watchAvailableBanks(setAvailable), [engine]);
+  const embedded = variant === "embedded";
+  const surface = dark && !embedded ? c.surfaceContainerHigh : c.card;
+  return (
+    <View
+      layout={{ marginTop: embedded ? 0 : 14, overflow: "hidden" }}
+      style={{
+        background: surface,
+        cornerRadius: embedded ? shape.none : 24,
+      }}
+    >
+      {code.deviations.length > 0 && (
+        <CompatibilityBadge deviations={code.deviations} />
+      )}
+      {code.reference && <ReferenceRow reference={code.reference} />}
+      <IconStrip
+        fadeColor={surface}
+        title={
+          embedded
+            ? messages.sheets.entry.bankPickerTitle
+            : messages.sheets.payee.payWith
+        }
+        options={BANK_OPTIONS.map((bank) => {
+          const enabled = available?.includes(bank.id) ?? false;
+          return {
+            id: bank.id,
+            label: bank.name,
+            icon: bankIcons[bank.id],
+            enabled,
+            onPress: enabled
+              ? () => {
+                  void engine
+                    .handoffToBank(handoffTarget, bank.id)
+                    .then((outcome) => {
+                      if (outcome === "missing_app") {
+                        setAvailable(
+                          (ids) => ids?.filter((id) => id !== bank.id) ?? null,
+                        );
+                      }
+                    });
+                }
+              : undefined,
+          };
+        }).sort((a, b) => Number(b.enabled) - Number(a.enabled))}
+      />
+      {available?.length === 0 && (
+        <View
+          layout={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: spacing.sm,
+            marginHorizontal: spacing.md,
+            marginBottom: spacing.md,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm + 2,
+          }}
+          style={{
+            background: c.surfaceContainerLow,
+            cornerRadius: shape.medium,
+          }}
+        >
+          <View layout={{ marginTop: 1 }}>
+            <Glyph name="Info" size={15} color={c.onSurfaceVariant} />
+          </View>
+          <Label color={c.onSurfaceVariant} font="bodySmall" grow>
+            {messages.sheets.entry.noBankApps}
+          </Label>
+        </View>
+      )}
+      <View
+        layout={{ height: HAIRLINE, marginHorizontal: embedded ? 0 : spacing.md }}
+        style={{ background: c.outlineVariant }}
+      />
+      <View
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: spacing.sm,
+          paddingLeft: embedded ? spacing.md + 2 : 18,
+          paddingRight: spacing.xs,
+          minHeight: 48,
+        }}
+      >
+        <Glyph name="Image" size={16} color={c.onSurfaceVariant} />
+        <Label font="bodySmall" color={c.onSurfaceVariant} grow>
+          {embedded
+            ? messages.sheets.entry.temporaryCopyNote
+            : messages.sheets.payee.note}
+        </Label>
+        <Tap
+          on={onHowItWorks}
+          feedback="pill"
+          layout={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: spacing.xxs,
+            minHeight: 48,
+            paddingHorizontal: spacing.sm,
+            flexShrink: 0,
+          }}
+        >
+          <Label
+            font="labelLargeEmphasized"
+            size={embedded ? undefined : 13}
+            color={c.primary}
+          >
+            {messages.sheets.entry.howItWorksLink}
+          </Label>
+          <Glyph name="ChevronRight" size={16} color={c.primary} />
+        </Tap>
+      </View>
+    </View>
+  );
+}
+
 function CompatibilityBadge({
   deviations,
 }: {
@@ -396,7 +445,11 @@ function CompatibilityBadge({
           }}
         >
           <Glyph name="Info" size={14} color={c.warning} />
-          <Label font="labelSmall" color={c.onWarningContainer} weight="semibold">
+          <Label
+            font="labelSmall"
+            color={c.onWarningContainer}
+            weight="semibold"
+          >
             {entry.compatibilityWarning}
           </Label>
           <Glyph name="ChevronRight" size={14} color={c.warning} />

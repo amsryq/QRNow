@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "nitro-ui-renderer";
-import { useApp } from "../../app/AppProvider";
+import { useApp, useExitWrite } from "../../app/AppProvider";
 import { inspectQrPayload, suggestedPayeeCategory } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import type { SavedQr } from "../../domain/model";
@@ -19,6 +19,7 @@ import { TextField } from "../primitives/TextField";
 import { PayeeCategoryField } from "./PayeeSheet";
 
 export function MoveQr({ qr }: { readonly qr: SavedQr }) {
+  const exitWrite = useExitWrite();
   const { state, engine, sheets, tell } = useApp();
   const c = useColors();
   const { sheets: copy, library } = useMessages();
@@ -47,7 +48,7 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
       tell(copy.payee.blankName);
       return;
     }
-    const saved = await engine.saveQr({
+    const saved = await exitWrite(() => engine.saveQr({
       existingQrId: qr.id,
       payload: qr.payload,
       qrType: qr.qrType,
@@ -56,7 +57,7 @@ export function MoveQr({ qr }: { readonly qr: SavedQr }) {
       qrNameOverride: qr.qrNameOverride,
       payeeId: selected?.id,
       name: selected ? payeeDisplayName(selected) : name.trim(),
-    });
+    }));
     if (saved) {
       sheets.back();
     }

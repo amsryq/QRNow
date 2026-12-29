@@ -255,6 +255,53 @@ test("return and repeat handoffs discard the previous copy across banks and QRs"
   }
 });
 
+test("saving from dismissed history does not resolve the scan twice", async () => {
+  const { adapters } = createTestAdapters({});
+  const engine = createLibraryEngine(adapters);
+  const stop = engine.start();
+  await flush();
+  try {
+    const review = await engine.scan({ payload: cases[0].raw });
+    if (review?.kind !== "scan") {
+      throw new Error("Expected a scan");
+    }
+    expect(await engine.dismissScan(review.scanId)).toBe(true);
+    const saved = await engine.saveScan(review.scanId);
+    expect(saved?.qr.payload).toBe(cases[0].raw);
+    expect(engine.getState().history[0]?.status).toBe("DISMISSED");
+    expect(engine.getState().unhandledScanCount).toBe(0);
+  } finally {
+    stop();
+  }
+});
+
+test("saving an additional scan keeps the requested payee", async () => {
+  const { adapters } = createTestAdapters({});
+  const engine = createLibraryEngine(adapters);
+  const stop = engine.start();
+  await flush();
+  try {
+    const first = await engine.scan({ payload: cases[0].raw });
+    if (first?.kind !== "scan") {
+      throw new Error("Expected an unsaved QR");
+    }
+    const saved = await engine.saveScan(first.scanId);
+    if (!saved) {
+      throw new Error("Failed to save first scan");
+    }
+    const second = await engine.scan({ payload: cases[1].raw });
+    if (second?.kind !== "scan") {
+      throw new Error("Expected another scan");
+    }
+    const added = await engine.saveScan(second.scanId, saved.qr.payeeId);
+    expect(added?.qr.payeeId).toBe(saved.qr.payeeId);
+    expect(engine.getState().items).toHaveLength(2);
+    expect(engine.getState().payees).toHaveLength(1);
+  } finally {
+    stop();
+  }
+});
+
 test("engine resumes stashes on startup/foreground and manages scan -> save -> link lifecycle", async () => {
   const { repository, adapters, triggerForeground, syncedLinks } =
     createTestAdapters({});

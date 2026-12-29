@@ -2,16 +2,11 @@ import { useCallback, useReducer } from "react";
 import type { DirectoryResult, DirectoryListing } from "../domain/model";
 
 export type QrSheetView =
-  | "details"
-  | "duplicate"
-  | "edit"
-  | "move"
-  | "preview"
-  | "info";
+  "details" | "duplicate" | "edit" | "move" | "preview" | "info";
 
 export type SheetState =
   | { readonly kind: "closed" }
-  | { readonly kind: "add" }
+  | { readonly kind: "add"; readonly payeeId?: string }
   | { readonly kind: "scanner" }
   | { readonly kind: "recent" }
   | { readonly kind: "stashes" }
@@ -23,7 +18,12 @@ export type SheetState =
       readonly fromContacts?: boolean;
     }
   | { readonly kind: "sort" }
-  | { readonly kind: "qr"; readonly qrId: string; readonly view: QrSheetView }
+  | {
+      readonly kind: "qr";
+      readonly qrId: string;
+      readonly view: QrSheetView;
+      readonly justSaved?: boolean;
+    }
   | {
       readonly kind: "scan";
       readonly scanId: number;
@@ -43,6 +43,13 @@ export type SheetState =
   | { readonly kind: "howItWorks" };
 
 export type ActiveSheet = Exclude<SheetState, { readonly kind: "closed" }>;
+
+export function isPayeePageSheet(sheet: ActiveSheet): boolean {
+  return (
+    (sheet.kind === "payee" && !sheet.editing) ||
+    (sheet.kind === "qr" && sheet.view === "details")
+  );
+}
 
 const CLOSED: SheetState = { kind: "closed" };
 
@@ -88,8 +95,20 @@ export type SheetEvent =
   | "back"
   | { readonly kind: "dismiss"; readonly id: number }
   | { readonly kind: "dismissed"; readonly id: number }
-  | { readonly kind: "remapPayee"; readonly previous: string; readonly owner: string }
-  | { readonly kind: "reviewQr"; readonly qrId: string };
+  | {
+      readonly kind: "remapPayee";
+      readonly previous: string;
+      readonly owner: string;
+    }
+  | {
+      readonly kind: "reviewQr";
+      readonly qrId: string;
+    }
+  | {
+      readonly kind: "savedScan";
+      readonly scanId: number;
+      readonly qrId: string;
+    };
 
 function applyPendingSheet(
   remaining: ReadonlyArray<SheetEntry>,
@@ -279,7 +298,11 @@ export function transition(
         const key = sheetIdentity(sheet);
         if (seen.has(key)) {
           return transition(
-            { ...state, stack, pending: cancelledPending ? undefined : pending },
+            {
+              ...state,
+              stack,
+              pending: cancelledPending ? undefined : pending,
+            },
             sheet,
           );
         }
@@ -293,8 +316,12 @@ export function transition(
     };
   }
   if (event.kind === "reviewQr") {
-    if (top?.sheet.kind !== "scan" || top.sheet.view !== "save" ||
-        top.closing || state.stack[0].closing) {
+    if (
+      top?.sheet.kind !== "scan" ||
+      top.sheet.view !== "save" ||
+      top.closing ||
+      state.stack[0].closing
+    ) {
       return state;
     }
     const details: ActiveSheet = {
@@ -304,10 +331,15 @@ export function transition(
     };
     const parent = state.stack.at(-2);
     if (parent?.sheet.kind === "scan" && parent.sheet.scanId === top.sheet.scanId) {
+      const grandParent = state.stack.at(-3);
+      const base =
+        grandParent?.sheet.kind === "inbox" && !grandParent.closing
+          ? [grandParent]
+          : [];
       return {
         ...state,
         stack: [
-          ...state.stack.slice(0, -2),
+          ...base,
           { ...parent, sheet: details },
           { ...top, closing: true },
         ],
@@ -318,6 +350,34 @@ export function transition(
       stack: [...state.stack.slice(0, -1), { ...top, sheet: details }],
     };
   }
+  if (event.kind === "savedScan") {
+    if (
+      top?.sheet.kind !== "scan" ||
+      top.sheet.scanId !== event.scanId ||
+      top.closing
+    ) {
+      return state;
+    }
+    const parent = state.stack.at(-2);
+    const base =
+      parent?.sheet.kind === "inbox" && !parent.closing ? [parent] : [];
+    return {
+      nextId: state.nextId + 1,
+      stack: [
+        ...base,
+        {
+          id: state.nextId,
+          closing: false,
+          sheet: {
+            kind: "qr",
+            qrId: event.qrId,
+            view: "details",
+            justSaved: true,
+          },
+        },
+      ],
+    };
+  }
   if (state.stack.length > 0 && state.stack[0].closing) {
     return { ...state, pending: { afterId: state.stack[0].id, sheet: event } };
   }
@@ -326,14 +386,15 @@ export function transition(
     (entry) => !entry.closing && sheetIdentity(entry.sheet) === nextIdentity,
   );
   if (existingIndex >= 0) {
-    const current = event.kind === "payee" && event.fromContacts
-      ? {
-          ...state,
-          stack: state.stack.map((entry, index) =>
-            index === existingIndex ? { ...entry, sheet: event } : entry,
-          ),
-        }
-      : state;
+    const current =
+      event.kind === "payee" && event.fromContacts
+        ? {
+            ...state,
+            stack: state.stack.map((entry, index) =>
+              index === existingIndex ? { ...entry, sheet: event } : entry,
+            ),
+          }
+        : state;
     const aboveIndex = existingIndex + 1;
     if (aboveIndex >= state.stack.length || state.stack[aboveIndex].closing) {
       return current;
@@ -424,13 +485,19 @@ export function useSheet(initial: SheetState = CLOSED) {
     (qrId: string) => dispatch({ kind: "reviewQr", qrId }),
     [],
   );
-
+  const savedScan = useCallback(
+    (scanId: number, qrId: string) =>
+      dispatch({ kind: "savedScan", scanId, qrId }),
+    [],
+  );
   return {
     stack,
     sheet: stack.at(-1)?.sheet ?? CLOSED,
     resumeStashes,
     back,
     reviewQr,
+    savedScan,
+
     remapPayee,
     openSheet,
     close,

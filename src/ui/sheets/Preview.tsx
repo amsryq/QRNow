@@ -1,7 +1,7 @@
 import { useRef } from "react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Image, Text, View } from "nitro-ui-renderer";
-import type { ViewRef } from "nitro-ui-renderer";
+import type { ViewProps, ViewRef } from "nitro-ui-renderer";
 import { useRenderedQr } from "../../app/useRenderedQr";
 import DuitNowQrLogo from "../../assets/ui/DuitNowQrLogo.svg.qrnow";
 import { QR_PARAMS } from "../../domain/qrSpec";
@@ -18,7 +18,58 @@ const CARD_LIGHT_INK = "#14213D";
 const CARD_EXPAND_BG = "#F1F3F9";
 const CARD_EXPAND_INK = "#464E5F";
 
+export const QR_CARD_RADIUS = 24;
+
+const QR_CARD_SHADOWS = {
+  deck: [
+    { offsetX: 0, offsetY: 1, blurRadius: 3, color: "rgba(0,0,0,0.14)" },
+    {
+      offsetX: 0,
+      offsetY: 12,
+      blurRadius: 28,
+      spreadDistance: -12,
+      color: "rgba(237,46,103,0.6)",
+    },
+  ],
+  compact: [
+    { offsetX: 0, offsetY: 1, blurRadius: 3, color: "rgba(0,0,0,0.14)" },
+    {
+      offsetX: 0,
+      offsetY: 10,
+      blurRadius: 24,
+      spreadDistance: -10,
+      color: "rgba(237,46,103,0.45)",
+    },
+  ],
+} as const;
+
+export function QrCardFrame({
+  frameRef,
+  layout,
+  glow = "deck",
+  children,
+}: {
+  readonly frameRef?: Ref<ViewRef>;
+  readonly layout?: ViewProps["layout"];
+  readonly glow?: keyof typeof QR_CARD_SHADOWS;
+  readonly children: ReactNode;
+}) {
+  return (
+    <View
+      ref={frameRef}
+      layout={layout}
+      style={{
+        cornerRadius: QR_CARD_RADIUS,
+        boxShadow: [...QR_CARD_SHADOWS[glow]],
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
 function DuitNowCard({
+  deck,
   full,
   qrUri,
   name,
@@ -28,6 +79,7 @@ function DuitNowCard({
   onExpand,
   onImageError,
 }: {
+  readonly deck?: boolean;
   readonly full: boolean;
   readonly name?: string;
   readonly cardRef: Ref<ViewRef>;
@@ -39,12 +91,12 @@ function DuitNowCard({
 }) {
   const c = useColors();
   const bitmap = useUriBitmap(qrUri, onImageError);
-  const qrSize = full ? 220 : 144;
+  const qrSize = full ? 220 : deck ? 156 : 144;
   const framePadding = full ? 12 : 8;
   const panelPaddingTop = full ? 16 : 10;
-  const panelPaddingBottom = full ? 14 : 8;
+  const panelPaddingBottom = full ? 14 : deck ? 10 : 8;
   const panelPaddingX = full ? 14 : 10;
-  const logoHeight = full ? 74 : 52;
+  const logoHeight = full ? 74 : deck ? 46 : 52;
   const logoWidth = Math.round(logoHeight * (2400 / 2610));
 
   const content = (
@@ -57,7 +109,7 @@ function DuitNowCard({
       }}
       style={{
         background: DUITNOW_PINK,
-        cornerRadius: full ? radii.tile : 0,
+        cornerRadius: full ? radii.tile : deck ? 24 : 0,
       }}
     >
       <View
@@ -70,7 +122,7 @@ function DuitNowCard({
         }}
         style={{
           background: c.qrCanvas,
-          cornerRadius: full ? 14 : shape.medium,
+          cornerRadius: full ? 14 : deck ? 16 : shape.medium,
         }}
       >
         {!full && onExpand && (
@@ -79,8 +131,8 @@ function DuitNowCard({
               position: "absolute",
               top: spacing.sm,
               right: spacing.sm,
-              width: 32,
-              height: 32,
+              width: deck ? 30 : 32,
+              height: deck ? 30 : 32,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -111,31 +163,35 @@ function DuitNowCard({
         </View>
         {name && (
           <Text
-            numberOfLines={2}
+            numberOfLines={deck ? 1 : 2}
             color={CARD_LIGHT_INK}
             fontWeight="semibold"
-            fontSize={full ? 18 : 15}
-            lineHeight={full ? 24 : 20}
+            fontSize={full ? 18 : deck ? 14 : 15}
+            lineHeight={full ? 24 : deck ? 19 : 20}
             textAlign="center"
             layout={{ marginTop: spacing.xs }}
           >
             {name}
           </Text>
         )}
-        {provider ? (
+        {provider || deck ? (
           <View
             layout={{
+              height: deck ? 24 : undefined,
+              justifyContent: "center",
               marginTop: full ? spacing.md - 2 : spacing.sm,
               alignItems: "center",
             }}
           >
-            <ProviderWordmark
-              provider={provider}
-              height={full ? 30 : 22}
-              maxWidth={full ? 196 : 148}
-              onLightSurface
-              textColor={CARD_LIGHT_INK}
-            />
+            {provider && (
+              <ProviderWordmark
+                provider={provider}
+                height={full ? 30 : deck && provider.id === "tng" ? 28 : 22}
+                maxWidth={full ? 196 : deck ? 150 : 148}
+                onLightSurface
+                textColor={CARD_LIGHT_INK}
+              />
+            )}
           </View>
         ) : null}
       </View>
@@ -167,6 +223,7 @@ function DuitNowCard({
 
 export function Preview({
   raw,
+  deck,
   full = false,
   allowExport = true,
   name,
@@ -176,6 +233,7 @@ export function Preview({
   onExpand,
 }: {
   readonly raw: string;
+  readonly deck?: boolean;
   readonly full?: boolean;
   readonly allowExport?: boolean;
   readonly name?: string;
@@ -214,12 +272,19 @@ export function Preview({
   return (
     <>
       <DuitNowCard
+        deck={deck}
         full={full}
         qrUri={qrRendered?.uri}
         cardRef={cardRef}
         name={name}
         provider={provider}
-        expandLabel={messages.sheets.preview.expandQr}
+        expandLabel={
+          deck && name
+            ? [messages.sheets.preview.expandQr, name, provider?.name]
+                .filter(Boolean)
+                .join(", ")
+            : messages.sheets.preview.expandQr
+        }
         onExpand={onExpand}
         onImageError={() => notice(messages.sheets.preview.renderFailed)}
       />

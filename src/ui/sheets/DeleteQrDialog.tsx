@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useApp } from "../../app/AppProvider";
+import { useApp, useExitWrite } from "../../app/AppProvider";
 import { findSavedItemById } from "../../domain/library";
 import { payeeDisplayName } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
@@ -15,6 +15,7 @@ export function DeleteQrDialog({
   readonly onDismiss: () => void;
   readonly onRemoved?: () => void;
 }) {
+  const exitWrite = useExitWrite();
   const { state, engine } = useApp();
   const c = useColors();
   const { entry, titles, recent } = useMessages().sheets;
@@ -40,7 +41,7 @@ export function DeleteQrDialog({
       onCancel={onDismiss}
       onConfirm={() => {
         onDismiss();
-        void engine.removeItem(qrId).then((removed) => {
+        void exitWrite(() => engine.removeItem(qrId)).then((removed) => {
           if (removed) {
             onRemoved?.();
           }

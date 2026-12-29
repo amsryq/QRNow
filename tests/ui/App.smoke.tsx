@@ -1,5 +1,8 @@
 import { Chip } from "../../src/ui/primitives/Chip";
 import { act } from "react-test-renderer";
+import { AppProvider, ExitBoundary } from "../../src/app/AppProvider";
+import { useSheet } from "../../src/app/sheetState";
+import { AppSheet } from "../../src/ui/sheets/AppSheet";
 import { App } from "../../src/App";
 import { BANK_OPTIONS } from "../../src/domain/banks";
 import { crc16 } from "../../src/domain/duitnow";
@@ -16,10 +19,8 @@ import { IconStrip } from "../../src/ui/primitives/IconStrip";
 import { InfoDialog } from "../../src/ui/primitives/InfoDialog";
 import {
   Button,
-  Glyph,
   IconButton,
   Label,
-  ListGroup,
   ListRow,
   Tap,
 } from "../../src/ui/primitives/kit";
@@ -28,6 +29,7 @@ import { TextField } from "../../src/ui/primitives/TextField";
 import { ReducedMotion } from "../../src/ui/primitives/MotionPreference";
 import { ProviderWordmark } from "../../src/ui/primitives/ProviderBadge";
 import { LibraryScreen } from "../../src/ui/screens/LibraryScreen";
+import { PayeePage } from "../../src/ui/sheets/PayeePage";
 import { PayeeEditor, PayeeSheet } from "../../src/ui/sheets/PayeeSheet";
 import { Preview } from "../../src/ui/sheets/Preview";
 import { QrInbox } from "../../src/ui/sheets/QrInbox";
@@ -52,7 +54,8 @@ import {
   typeText,
 } from "./helpers";
 import type { RenderedScreen } from "./helpers";
-import { animationSpy, setMockAutoRunAnimations } from "./renderer";
+import type { PanGestureRecognizer } from "./renderer";
+import { View,createMockViewRef,GestureRecognizerState,animationSpy, setMockAutoRunAnimations } from "./renderer";
 
 function findSheetCloseButtons(root: RenderedScreen["root"]) {
   return root
@@ -68,16 +71,13 @@ function findTopSheetCloseButton(root: RenderedScreen["root"]) {
   return button;
 }
 
-function findCloseButtonForSheet(sheet: RenderedScreen["root"]) {
-  const buttons = findSheetCloseButtons(sheet);
-  return buttons[0];
-}
-
 test("shared photos open an inbox, then review one code at a time across queued shares", async () => {
   const { adapters, openRepository, captureQr } = createFakeAdapters({
     getPendingCount: () => 2,
   });
   const repo = await openRepository();
+  const items: Array<LibraryItem> = [];
+  const payees: Array<ReturnType<typeof makePayee>> = [];
   const scans = await repo.listScans();
   const recordScan = jest.fn(async (payload: string) => {
     const event = scans.find((item) => item.payload === payload);
@@ -103,9 +103,22 @@ test("shared photos open an inbox, then review one code at a time across queued 
     scan: async (_id: string, index: number) => queue[0].photos[index],
     subscribe: () => () => {},
   };
+  openRepository.mockResolvedValue({
+    ...repo,
+    loadSnapshot: async (limit?: number) => {
+      const snapshot = await repo.loadSnapshot(limit);
+      return { ...snapshot, items: [...items], payees: [...payees] };
+    },
+    saveQr: async ({ id, payload, payee }) => {
+      const qr = makeQr(id, payee.id, payload);
+      items.push(qr);
+      payees.push(payee);
+      return qr;
+    },
+    recordScan,
+  });
   const shared = {
     ...adapters,
-    openRepository: async () => ({ ...repo, recordScan }),
     qrMedia: { ...adapters.qrMedia, sharedPhotos: source },
   };
   const screen = await renderScreen(<App adapters={shared} />);
@@ -127,8 +140,22 @@ test("shared photos open an inbox, then review one code at a time across queued 
     await press(choices[1]);
     expect(recordScan).toHaveBeenCalledWith(cases[1].raw);
     expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(1);
+    await press(
+      findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"),
+    );
+    await press(findButton(screen.root.findByType(PayeeEditor), "Save payee"));
+    expect(screen.root.findByType(PayeePage)).toBeTruthy();
+    expect(queue).toHaveLength(3);
+    await press(findTapByTestId(screen.root.findByType(PayeePage), "close-sheet"));
+    const reopened = screen.root.findByType(QrInbox);
+    expect(allLabels(reopened).some((label) => label.includes("Saved"))).toBe(
+      true,
+    );
+    expect(queue).toHaveLength(3);
+    await press(reopened.findAllByType(Tap)[0]);
+    expect(screen.root.findByType(ScanReviewSheet).props.scanId).toBe(0);
     await dismissTop();
-    expect(screen.root.findByType(QrInbox)).toBe(inbox);
+    expect(screen.root.findByType(QrInbox)).toBe(reopened);
     expect(queue).toHaveLength(3);
     await dismissTop();
     expect(screen.root.findAllByType(QrInbox)).toHaveLength(0);
@@ -339,8 +366,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       await act(async () => {
         row?.onPress();
       });
-      const payeeGroups = screen.root.findByType(PayeeSheet).findAllByType(ListGroup);
-      const choices = payeeGroups[0].findAllByType(Tap);
+      const page = screen.root.findByType(PayeePage);
+      const choices=page.findAllByType(Tap).filter(node=>node.props.testID==="payee-code");
       expect(choices).toHaveLength(2);
       expect(
         screen.root
@@ -351,9 +378,9 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(allLabels(choices[1])).not.toContain("Unknown");
       await press(choices[1]);
       expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
-      expect(screen.root.findAllByType(BottomSheet)).toHaveLength(1);
+      expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
       const labels = allLabels(screen.root);
-      expect(labels).toContain("Open in a bank app or e-wallet");
+      expect(labels).toContain("Pay with");
       expect(labels).toContain("MAE");
       expect(labels).toContain("CIMB OCTO");
       const { options } = propsOf(
@@ -379,19 +406,10 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(empty.options.every((item) => !item.enabled && !item.onPress)).toBe(
         true,
       );
-      expect(
-        allLabels(screen.root).some((label) =>
-          label.startsWith("No supported payment apps found"),
-        ),
-      ).toBe(true);
-      expect(labels).toContain("Temporary gallery copy");
+      expect(allLabels(screen.root).some(label=>label.startsWith("No supported payment apps found"))).toBe(true);
+      expect(labels).toContain("Uses a temporary gallery copy");
       expect(labels).toContain("How it works");
-      expect(labels).toContain("Move to another payee");
-      const topSheet = screen.root.findAllByType(BottomSheet).at(-1);
-      if (!topSheet) {
-        throw new Error("Missing QR sheet");
-      }
-      expect(propsOf(topSheet, BottomSheet).title).toBe("QR details");
+      expect(labels).toContain("Move QR");
       expect(labels).toContain("Reference");
       expect(labels).toContain("SAMPLE");
 
@@ -426,12 +444,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       expect(labels).not.toContain("Name in QR");
       expect(labels).not.toContain("BANGI");
       expect(labels.some((label) => label.includes(suffix))).toBe(false);
-      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).qrId).toBe(
-        "wallet",
-      );
-
-      await press(findListRow(screen.root, "Delete QR"));
-      expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
+      await press(findTapByText(page, "Delete QR"));
+      expect(screen.root.findByType(PayeePage)).toBe(page);
       await press(findButton(screen.root, "Cancel"));
       await act(async () => {
         await new Promise<void>((resolve) => {
@@ -439,16 +453,17 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
         });
       });
       expect(screen.root.findAllByType(Dialog)).toHaveLength(0);
-      expect(screen.root.findAllByType(BottomSheet).at(-1)).toBe(topSheet);
+      expect(screen.root.findByType(PayeePage)).toBe(page);
 
-      expect(screen.root.findAllByType(Tap).some((node) =>
+      expect(page.findAllByType(Tap).some((node) =>
         propsOf(node, Tap).label === "Remove from favorites")).toBe(true);
-      await press(findListRow(screen.root, "QR info"));
+      await press(findTapByText(page, "QR info"));
+      expect(screen.root.findByType(QrSheet).props.qrId).toBe("wallet");
       expect(
         screen.root
           .findAllByType(QrSheet)
           .map((node) => propsOf(node, QrSheet).view),
-      ).toEqual(["details", "info"]);
+      ).toEqual(["info"]);
       const infoLabels = allLabels(screen.root);
       expect(infoLabels).toContain("Bank / Provider");
       expect(infoLabels).toContain("Provider ID");
@@ -463,9 +478,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
           setTimeout(resolve, 260);
         });
       });
-      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
-        "details",
-      );
+      expect(screen.root.findByType(PayeePage)).toBe(page);
 
       const expandTap = screen.root
         .findByType(Preview)
@@ -475,9 +488,9 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
         screen.root
           .findAllByType(QrSheet)
           .map((node) => propsOf(node, QrSheet).view),
-      ).toEqual(["details", "preview"]);
+      ).toEqual(["preview"]);
       const closeButtons = findSheetCloseButtons(screen.root);
-      expect(closeButtons).toHaveLength(2);
+      expect(closeButtons).toHaveLength(1);
       const topClose = closeButtons.at(-1);
       if (!topClose) {
         throw new Error("Missing top sheet close IconButton");
@@ -488,9 +501,7 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
           setTimeout(resolve, 260);
         });
       });
-      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
-        "details",
-      );
+      expect(screen.root.findByType(PayeePage)).toBe(page);
 
       const howItWorksTap = screen.root
         .findAllByType(Tap)
@@ -510,12 +521,8 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
           setTimeout(resolve, 260);
         });
       });
-      expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe(
-        "details",
-      );
-      const closeDetails = findSheetCloseButtons(screen.root);
-      expect(closeDetails).toHaveLength(1);
-      await press(closeDetails[0]);
+      expect(screen.root.findByType(PayeePage)).toBe(page);
+      await press(findTapByTestId(page,"close-sheet"));
       await act(async () => {
         await new Promise<void>((resolve) => {
           setTimeout(resolve, 260);
@@ -525,12 +532,55 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       await act(async () => {
         row?.onPress();
       });
-      expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(1);
+      expect(screen.root.findAllByType(PayeePage)).toHaveLength(1);
     } finally {
       await screen.unmount();
     }
   }
 }, 60_000);
+
+test("a horizontal drag selects the next QR in reduced motion and vertical movement stays with scrolling", async () => {
+  const { adapters } = createFakeAdapters({
+    payees: [makePayee("a", "Ali")],
+    items: [
+      makeQr("one", "a", cases[0].raw),
+      makeQr("two", "a", cases[1].raw, { position: 1 }),
+    ],
+  });
+  const screen = await renderScreen(<App adapters={adapters} />);
+  try {
+    await act(async () => {
+      propsOf(
+        screen.root.findByType(LibraryScreen),
+        LibraryScreen,
+      ).list.items[0].onPress();
+    });
+    const page = screen.root.findByType(PayeePage);
+    const pan = page
+      .findAllByType(View)
+      .flatMap((node) => propsOf(node, View).gestureRecognizers ?? [])
+      .find(
+        (gesture): gesture is PanGestureRecognizer => "translation" in gesture,
+      );
+    if (!pan) {
+      throw new Error("Missing deck pan");
+    }
+    const view = createMockViewRef();
+    pan.translation = () => ({ x: 4, y: 50 });
+    expect(pan.gestureRecognizerShouldBegin?.(pan, view)).toBe(false);
+    pan.translation = () => ({ x: -85, y: 4 });
+    expect(pan.gestureRecognizerShouldBegin?.(pan, view)).toBe(true);
+    await act(async () => {
+      pan.state = GestureRecognizerState.Ended;
+      pan.onPan?.(pan, view);
+    });
+    await press(findTapByText(page, "QR info"));
+    expect(propsOf(screen.root.findByType(QrSheet), QrSheet).qrId).toBe("two");
+    expect(adapters.qrMedia.openBankApp).not.toHaveBeenCalled();
+  } finally {
+    await screen.unmount();
+  }
+});
 
 test("switching saved QRs discards the previous handoff without opening a bank", async () => {
   const { adapters } = createFakeAdapters({
@@ -550,7 +600,7 @@ test("switching saved QRs discards the previous handoff without opening a bank",
       expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalledTimes(
         index + 1,
       );
-      await press(findCloseButtonForSheet(screen.root));
+      await press(findTapByTestId(screen.root.findByType(PayeePage),"close-sheet"));
       await act(async () => {
         await new Promise<void>((resolve) => {
           setTimeout(resolve, 260);
@@ -656,7 +706,9 @@ test("saving from review or recent scans stages a payee and leaves QR fields alo
   try {
     const stashes = screen.root.findByType(Stashes);
     await press(stashes.findAllByType(Tap).filter((tap) => tap.props.testID === "scan-row")[1]);
-    await press(findListRow(screen.root, "Save QR"));
+    await press(
+      findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"),
+    );
     const nameField = () => screen.root.findByType(PayeeEditor).findByType(TextField);
     expect(getInputValue(nameField())).toBe("TEST 6304 MART");
     expect(propsOf(findTapByTestId(screen.root, "payee-business"), Tap).label).toBe("Business, selected");
@@ -691,27 +743,146 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
     const scanReview = screen.root.findByType(ScanReviewSheet);
     expect(adapters.qrMedia.removeTempHandoffCopy).toHaveBeenCalled();
     const labels = allLabels(screen.root);
-    expect(labels).toContain("Recent scan");
-    expect(labels).toContain("Open in a bank app or e-wallet");
-    expect(labels).toContain("Temporary gallery copy");
+    expect(labels).toContain("Scanned QR");
+    expect(labels).toContain("Not saved · from Recent scans");
+    expect(labels).toContain("Pay with");
+    expect(labels).toContain("Uses a temporary gallery copy");
     expect(labels).toContain("How it works");
-    expect(labels).not.toContain("Name in QR");
-    const actions = scanReview
-      .findAllByType(ListRow)
-      .map((node) => propsOf(node, ListRow));
-    expect(actions.find((a) => a.label === "Save QR")?.variant).toBe(
-      "accent",
-    );
-    expect(actions.find((a) => a.label === "Share QR")?.chevron).toBe(true);
-    expect(actions.find((a) => a.label === "Dismiss scan")?.variant).toBe(
-      "destructive",
-    );
+    expect(allLabels(scanReview)).toEqual(expect.arrayContaining(["Save payee","Dismiss"]));
+    expect(scanReview.findByType(Preview).props.onExpand).toBeDefined();
   } finally {
     await screen.unmount();
   }
 });
 
-test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", async () => {
+test("deleting the last QR keeps its card visible until the page exits", async () => {
+  const payee = makePayee("ali", "Ali");
+  const qr = makeQr("wallet", payee.id, cases[0].raw);
+  const { adapters, openRepository } = createFakeAdapters({
+    items: [qr],
+    payees: [payee],
+  });
+  const repository = await openRepository();
+  let removed = false;
+  openRepository.mockResolvedValue({
+    ...repository,
+    removeItem: async () => {
+      removed = true;
+      return true;
+    },
+    loadSnapshot: async () => ({
+      ...await repository.loadSnapshot(100),
+      ...(removed ? { items: [], payees: [] } : null),
+    }),
+  });
+  const screen = await renderScreen(<App adapters={adapters} />);
+  let finish!: (ok: boolean) => void;
+  try {
+    await act(async () => {
+      propsOf(screen.root.findByType(LibraryScreen), LibraryScreen).list.items[0].onPress();
+    });
+    jest.mocked(adapters.contacts.syncConnectedApps).mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => { finish = resolve; }),
+    );
+    const page = screen.root.findByType(PayeePage);
+    await press(findTapByText(page, "Delete QR"));
+    await press(findButton(screen.root, "Delete QR"));
+    expect(removed).toBe(true);
+    expect(finish).toBeDefined();
+    expect(propsOf(page.findByType(Preview), Preview).raw).toBe(qr.payload);
+    expect(allLabels(page)).not.toContain("This payee has no saved QRs yet.");
+    await act(async () => finish(true));
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("adding a QR keeps the compact review during contact sync", async () => {
+  const payee = makePayee("ali", "Ali", { lookupKey: "contact" });
+  const { adapters, openRepository } = createFakeAdapters({
+    payees: [payee],
+    getPendingCount: () => 1,
+  });
+  const repository = await openRepository();
+  let saved = false;
+  const qr = makeQr("wallet", payee.id, cases[0].raw);
+  openRepository.mockResolvedValue({
+    ...repository,
+    saveQr: async () => {
+      saved = true;
+      return qr;
+    },
+    loadSnapshot: async () => ({
+      ...await repository.loadSnapshot(100),
+      items: saved ? [qr] : [],
+    }),
+  });
+  let sheets!: ReturnType<typeof useSheet>;
+  function Review() {
+    sheets = useSheet({ kind: "add", payeeId: payee.id });
+    return (
+      <AppProvider adapters={adapters} sheets={sheets} tell={jest.fn()} onItemAdded={jest.fn()}>
+        <ExitBoundary entryId={sheets.stack.at(-1)?.id}>
+          <AppSheet message="" sort={{ recent: false, setRecent: jest.fn() }} />
+        </ExitBoundary>
+      </AppProvider>
+    );
+  }
+  const screen = await renderScreen(<Review />);
+  let finish!: (ok: boolean) => void;
+  try {
+    await act(async () => sheets.openSheet({ kind: "scan", scanId: 0 }));
+    jest.mocked(adapters.contacts.syncConnectedApps).mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => { finish = resolve; }),
+    );
+    await press(findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"));
+    expect(finish).toBeDefined();
+    expect(allLabels(screen.root.findByType(ScanReviewSheet))).toContain("Save payee");
+    expect(screen.root.findAllByType(BottomSheet).at(-1)?.props.compactScan).toBe(true);
+    await act(async () => finish(true));
+    expect(sheets.sheet).toMatchObject({ kind: "qr", qrId: qr.id, view: "details" });
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("Save payee replaces the review with the new front card after the repository refresh", async () => {
+  const items: Array<LibraryItem> = [];
+  const payees: Array<ReturnType<typeof makePayee>> = [];
+  const { adapters, openRepository } = createFakeAdapters({
+    items,
+    payees,
+    getPendingCount: () => 1,
+  });
+  const repository = await openRepository();
+  openRepository.mockResolvedValue({
+    ...repository,
+    saveQr: async ({ id, payload, payee }) => {
+      const qr = makeQr(id, payee.id, payload);
+      items.push(qr);
+      payees.push(payee);
+      return qr;
+    },
+  });
+  const screen = await renderScreen(<App adapters={adapters} />);
+  try {
+    await press(findTapByTestId(screen.root.findByType(Stashes), "scan-row"));
+    await press(
+      findTapByText(screen.root.findByType(ScanReviewSheet), "Save payee"),
+    );
+    await press(findButton(screen.root.findByType(PayeeEditor), "Save payee"));
+    const page = screen.root.findByType(PayeePage);
+    expect(propsOf(page.findByType(Preview), Preview).raw).toBe(cases[0].raw);
+    expect(allLabels(page)).toContain("Add another QR");
+    expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
+    await press(findTapByText(page, "Add another QR"));
+    expect(allLabels(screen.root)).toContain("Choose photo");
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("Contacts opens the deck with linked payee metadata and a covered editor", async () => {
   const maybankBody = cases[0].raw
     .slice(0, -4)
     .replace("0106000000", "0106588734");
@@ -738,70 +909,33 @@ test("PayeeSheet renders Contacts subtitle, grouped QR rows, and edit action", a
   });
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
-    const sheet = propsOf(
-      screen.root.findByType(BottomSheet),
-      BottomSheet,
+    const page = screen.root.findByType(PayeePage);
+    const labels = allLabels(page);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        "Ali",
+        "Business",
+        "From Contacts",
+        "2 QRs",
+        "Maybank",
+        "TEST ONLY",
+      ]),
     );
-    expect(sheet.title).toBe("Ali");
-    expect(sheet.subtitle).toBe("From Contacts · 2 QRs");
-
-    const payeeSheet = screen.root.findByType(PayeeSheet);
-    const groups = payeeSheet.findAllByType(ListGroup);
-    expect(groups).toHaveLength(2);
-
-    const labels = allLabels(payeeSheet);
-    expect(labels).toContain("Choose a QR");
-    expect(labels).not.toContain("Unknown");
     expect(labels.some((l) => l.includes("QR #"))).toBe(false);
-    expect(labels).not.toContain("Business");
-    expect(labels).not.toContain("Personal");
-    expect(labels).not.toContain("Unknown · Personal");
-
-    const rows = groups[0].findAllByType(Tap);
-    expect(rows).toHaveLength(2);
+    await press(findTapByTestId(page, "edit-payee"));
+    expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(1);
+    expect(page.props.covered).toBe(true);
     expect(
-      propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
-        ?.id,
-    ).toBe("maybank");
-    expect(rows[0].findAllByType(Label)).toHaveLength(0);
-    expect(
-      rows[0].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
-    ).toEqual(["Star", "ChevronRight"]);
-    expect(allLabels(rows[1])).toContain("TEST ONLY");
-    expect(
-      rows[1].findAllByType(Glyph).map((node) => propsOf(node, Glyph).name),
-    ).toEqual(["ChevronRight"]);
-
-    const editAction = propsOf(groups[1].findByType(ListRow), ListRow);
-    expect(editAction).toMatchObject({
-      icon: "Pencil",
-      chevron: true,
-      label: "Edit payee",
-    });
-    await act(async () => {
-      editAction.on();
-    });
-    expect(
-      screen.root
-        .findAllByType(PayeeSheet)
-        .map((node) => propsOf(node, PayeeSheet).editing),
-    ).toEqual([undefined, true]);
-    expect(
-      screen.root.findAllByType(BottomSheet).map((node) =>
-        propsOf(node, BottomSheet).covered,
+      findSheetCloseButtons(screen.root).map(
+        (node) => propsOf(node, IconButton).testID,
       ),
-    ).toEqual([true, false]);
-    expect(
-      findSheetCloseButtons(screen.root).map((node) =>
-        propsOf(node, IconButton).testID,
-      ),
-    ).toEqual([undefined, "close-sheet"]);
+    ).toEqual(["close-sheet"]);
   } finally {
     await screen.unmount();
   }
 });
 
-test("PayeeSheet distinguishes multiple QRs from the same provider without showing QR tags", async () => {
+test("The deck distinguishes multiple QRs from the same provider without showing QR tags", async () => {
   const mbb1Body = cases[0].raw
     .slice(0, -4)
     .replace("0106000000", "0106588734");
@@ -811,7 +945,9 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
   const tngBody = cases[0].raw.slice(0, -4).replace("0106000000", "0106890053");
   const payee = makePayee("ali", "Ali");
   const items: Array<LibraryItem> = [
-    makeQr("m1", payee.id, mbb1Body + crc16(mbb1Body), { qrNameOverride: "Weekend stall" }),
+    makeQr("m1", payee.id, mbb1Body + crc16(mbb1Body), {
+      qrNameOverride: "Weekend stall",
+    }),
     makeQr("m2", payee.id, mbb2Body + crc16(mbb2Body), { position: 1 }),
     makeQr("t1", payee.id, tngBody + crc16(tngBody), { position: 2 }),
   ];
@@ -828,22 +964,17 @@ test("PayeeSheet distinguishes multiple QRs from the same provider without showi
     await act(async () => {
       library.list.items[0]?.onPress();
     });
-    const rows = screen.root
-      .findByType(PayeeSheet)
-      .findAllByType(ListGroup)[0]
-      .findAllByType(Tap);
-    expect(rows).toHaveLength(3);
-    expect(
-      propsOf(rows[0].findByType(ProviderWordmark), ProviderWordmark).provider
-        ?.id,
-    ).toBe("maybank");
-    expect(allLabels(rows[0])).toContain("Weekend stall");
-    expect(allLabels(rows[1])).toContain("TEST 6304 MART");
-    expect(
-      propsOf(rows[2].findByType(ProviderWordmark), ProviderWordmark).provider
-        ?.id,
-    ).toBe("tng");
-    expect(rows[2].findAllByType(Label)).toHaveLength(0);
+    const page = screen.root.findByType(PayeePage);
+    const rows = page
+      .findAllByType(Tap)
+      .filter((node) => node.props.testID === "payee-code");
+    expect(rows.map((row) => propsOf(row, Tap).label)).toEqual([
+      "Weekend stall",
+      "TEST 6304 MART",
+      "TNG",
+    ]);
+    await press(rows[2]);
+    expect(allLabels(page)).toContain("TNG eWallet QR");
   } finally {
     await screen.unmount();
   }
@@ -1231,7 +1362,7 @@ test("a single linked QR opens directly from Contacts with payee editing availab
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
     expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
-    expect(propsOf(screen.root.findByType(QrSheet), QrSheet).view).toBe("details");
+    expect(allLabels(screen.root.findByType(PayeePage))).toContain("Add another QR");
     expect(allLabels(screen.root)).toContain("Ali");
   } finally {
     await screen.unmount();

@@ -6,11 +6,13 @@
 
 Build filter controls with [FilterChip](../src/ui/primitives/FilterChip.tsx) on top of the shared [Chip](../src/ui/primitives/Chip.tsx). Saved combines search and sorting with Personal and Business filters. Select one to show matching payees, or tap it again to show all payees and bookmarks. Charity uses Type and State dropdown chips and a Near me toggle. Keep the sedekah.je credit and its privacy dialog below the chips. Recent scans uses [ConnectedTabs](../src/ui/primitives/ConnectedTabs.tsx). Start fresh results at the top and preserve the scroll position when loading more. Saved and Charity scroll behind the [floating dock](../src/ui/primitives/LibraryDock.tsx). Leave enough bottom padding inside the list for the last row to scroll clear of the fade.
 
-Save QR and Save in Recent scans open [Save payee](../src/ui/sheets/PayeeSheet.tsx) with the encoded name and a suggested category. Closing the form leaves the scan unchanged. Confirming saves the QR and opens its details. Use Edit payee to change the category for all of a payee’s QRs. Edit QR remains available for bank and display name changes.
+Save payee on an unsaved scan and Save in Recent scans open [Save payee](../src/ui/sheets/PayeeSheet.tsx) with the encoded name and a suggested category. Closing the form leaves the scan unchanged. Confirming saves the QR and opens it on the payee page. When adding a QR from an existing payee page, Save payee saves directly to that payee instead of opening the form. Use Edit payee to change the category for all of a payee’s QRs. Edit QR remains available for bank and display name changes.
 
 Keep favorites easy to reach. When two QRs belong to one payee, show enough detail to distinguish them. Switching QRs must update the preview, provider, warnings and actions together. A nickname helps users find a payee. Keep the encoded name visible during review.
 
-Open one QR directly from Saved or Contacts. For several QRs, show only the bank wordmark in each row; add the QR display name or encoded name only when the provider is unknown or repeated. Avoid numbered labels and checksum tags. Keep the bank shortcuts and temporary gallery notice together above management actions. Use the payee row to edit the owner and Move QR to transfer just that code.
+Open the [payee page](../src/ui/sheets/PayeePage.tsx) from Saved or Contacts. Keep payee metadata still when switching cards. Show a connected bank selector for multiple QRs and Add another QR for one. Use the display name or encoded name to distinguish repeated or unknown providers. Avoid numbered labels and checksum tags. Keep the bank shortcuts and temporary gallery notice together above management actions. Edit changes the owner. Move QR transfers only the front code. Confirm deletion of a payee separately from deleting one QR.
+
+Review unsaved eligible scans in a compact sheet. Dismiss leaves the scan out of Saved. Save payee opens [Save payee](../src/ui/sheets/PayeeSheet.tsx) for new payees, or saves directly to that payee when adding from a payee page, then opens the saved card in the deck. Keep fixed and temporary codes on the restricted review path.
 
 ## Sheets and pickers
 

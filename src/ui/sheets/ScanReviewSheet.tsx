@@ -1,8 +1,17 @@
-import { useApp } from "../../app/AppProvider";
+import { View } from "nitro-ui-renderer";
+import { Preview, QrCardFrame } from "./Preview";
+import { useApp, useExitWrite } from "../../app/AppProvider";
 import { findSavedQrByPayload, inspectQrPayload, suggestedPayeeCategory } from "../../domain/library";
 import { useMessages } from "../../theme/Localization";
-import { ListRow, Label, ListGroup } from "../primitives/kit";
-import { QrCodeShell, QrInfoDetails } from "./QrSummary";
+import {
+  Glyph,
+  Tap,
+  useColors,
+  ListRow,
+  Label,
+  ListGroup,
+} from "../primitives/kit";
+import { PaymentPanel, QrCodeShell, QrInfoDetails } from "./QrSummary";
 import { PayeeEditor } from "./PayeeSheet";
 
 export function ScanReviewSheet({
@@ -15,14 +24,17 @@ export function ScanReviewSheet({
   readonly view?: "review" | "preview" | "info" | "save";
 }) {
   const messages = useMessages();
-  const { state, engine, sheets } = useApp();
+  const exitWrite = useExitWrite();
+  const { state, engine, sheets, tell } = useApp();
+  const c = useColors();
+  const copy = messages.sheets.payee;
 
   const event = state.history.find((item) => item.id === scanId);
   if (!event) {
     return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
   }
 
-  const { code } = inspectQrPayload(event.payload);
+  const { code, providerInfo } = inspectQrPayload(event.payload);
   if (!code) {
     return <Label>{messages.sheets.entry.qrUnavailable}</Label>;
   }
@@ -42,12 +54,17 @@ export function ScanReviewSheet({
   }
 
   const savedMatch = findSavedQrByPayload(state.items, event.payload);
+  const addEntry = sheets.stack.find((e) => e.sheet.kind === "add");
+  const owner =
+    addEntry?.sheet.kind === "add" ? addEntry.sheet.payeeId : undefined;
   const onDismiss =
     event.status === "UNHANDLED"
       ? () => {
-          void engine.dismissScan(event.id).then((dismissed) => {
+          void exitWrite(() => engine.dismissScan(event.id)).then((dismissed) => {
             if (dismissed) {
-              if (fromInbox) {
+              if (owner && addEntry) {
+                sheets.dismiss(addEntry.id);
+              } else if (fromInbox) {
                 sheets.back();
               } else {
                 sheets.close();
@@ -57,6 +74,80 @@ export function ScanReviewSheet({
         }
       : undefined;
 
+  if (!savedMatch && code.verdict === "eligible" && view === "review") {
+    return (
+      <View>
+        <View layout={{ alignItems: "center", paddingTop: 6, paddingBottom: 4 }}>
+          <QrCardFrame layout={{ width: 224 }} glow="compact">
+            <Preview
+              deck
+              raw={event.payload}
+              name={code.qrName}
+              provider={providerInfo}
+              renderQr={engine.renderQr}
+              notice={tell}
+              onExpand={() =>
+                sheets.openSheet({ kind: "scan", scanId, view: "preview" })
+              }
+            />
+          </QrCardFrame>
+        </View>
+        <PaymentPanel
+          code={code}
+          handoffTarget={{ payload: event.payload }}
+          onHowItWorks={() => sheets.openSheet({ kind: "howItWorks" })}
+        />
+        <View layout={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
+          <Tap
+            label={copy.dismiss}
+            on={onDismiss ?? sheets.back}
+            feedback="pill"
+            layout={{
+              flex: 1,
+              minHeight: 52,
+              borderWidth: 1,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            style={{ cornerRadius: 26, borderColor: c.outline }}
+          >
+            <Label weight="semibold" size={15} color={c.primary}>
+              {copy.dismiss}
+            </Label>
+          </Tap>
+          <Tap
+            label={copy.save}
+            on={() => {
+              if (!owner) {
+                sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" });
+                return;
+              }
+              void exitWrite(() => engine.saveScan(event.id, owner)).then((saved) => {
+                if (saved) {
+                  sheets.savedScan(event.id, saved.qr.id);
+                }
+              });
+            }}
+            feedback="pill"
+            layout={{
+              flex: 1.4,
+              minHeight: 52,
+              flexDirection: "row",
+              gap: 8,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            style={{ cornerRadius: 26, background: c.primary }}
+          >
+            <Glyph name="Check" color={c.onPrimary} size={20} />
+            <Label weight="semibold" size={15} color={c.onPrimary}>
+              {copy.save}
+            </Label>
+          </Tap>
+        </View>
+      </View>
+    );
+  }
   return (
     <QrCodeShell
       itemId={`scan-${event.id}`}
@@ -88,15 +179,6 @@ export function ScanReviewSheet({
       onDismiss={onDismiss}
     >
       <ListGroup>
-        {!savedMatch && (
-          <ListRow
-            variant="accent"
-            icon="Bookmark"
-            chevron
-            label={messages.sheets.entry.saveToLibrary}
-            on={() => sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" })}
-          />
-        )}
         <ListRow
           icon="Share2"
           chevron

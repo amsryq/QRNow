@@ -27,6 +27,7 @@ import {
   findLabel,
   findListRow,
   findSheetCloseButton,
+  findTapByText,
   findTapByTestId,
   findTextInputByPlaceholder,
   getInputValue,
@@ -460,15 +461,7 @@ test("cancelling ContactPickerSheet preserves the unsaved payee name, and select
       }
       return match;
     };
-    const editingPayeeSheet = () => {
-      const sheet = screen.root
-        .findAllByType(PayeeSheet)
-        .find((node) => propsOf(node, PayeeSheet).editing);
-      if (!sheet) {
-        throw new Error("Missing editing PayeeSheet");
-      }
-      return sheet;
-    };
+    const editingPayeeSheet = () => screen.root.findByType(PayeeSheet);
 
     await typeText(
       editingPayeeSheet().findByType(TextField),
@@ -519,7 +512,7 @@ test("Move QR waits for confirmation and keeps the QR overrides", async () => {
     await act(async () => {
       propsOf(screen.root.findByType(LibraryScreen), LibraryScreen).list.items[0].onPress();
     });
-    await press(findListRow(screen.root, "Move to another payee"));
+    await press(findTapByText(screen.root, "Move QR"));
     await press(findListRow(screen.root, "Second · 1 QR"));
     expect(saveQr).not.toHaveBeenCalled();
     await press(findButton(screen.root, "Move QR"));

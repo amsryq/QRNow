@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { Image, ScrollView, ScrollViewContent, View } from "nitro-ui-renderer";
+import {
+  Image,
+  ScrollView,
+  ScrollViewContent,
+  View,
+  useViewSize,
+} from "nitro-ui-renderer";
 import type { Asset } from "../../host/assets";
 import { radii } from "../../theme/tokens";
 import { HAIRLINE, Label, Tap, useTheme } from "./kit";
@@ -65,21 +71,31 @@ function StripItem({ option }: { option: IconStripOption }) {
 const ITEM_WIDTH = 66;
 const ITEM_GAP = 4;
 const PADDING_LEFT = 12;
-const PADDING_RIGHT = 28;
+const PADDING_RIGHT = 48;
 
 export function IconStrip({
   title,
+  fadeColor,
   options,
 }: {
   title: string;
+  fadeColor?: string;
   options: ReadonlyArray<IconStripOption>;
 }) {
   const { colors: c } = useTheme();
+  const { ref: viewportRef, size: viewport } = useViewSize();
+  const [scrollX, setScrollX] = useState(0);
+  const fade = fadeColor ?? c.card;
   const contentWidth =
     PADDING_LEFT +
     PADDING_RIGHT +
     options.length * ITEM_WIDTH +
     Math.max(0, options.length - 1) * ITEM_GAP;
+  const viewportWidth = viewport?.width ?? 0;
+  const canScroll = viewportWidth > 0 ? contentWidth > viewportWidth + 2 : options.length > 4;
+  const showLeftFade = canScroll && scrollX > 2;
+  const showRightFade =
+    canScroll && (viewportWidth === 0 || scrollX < contentWidth - viewportWidth - 2);
 
   return (
     <View layout={{ paddingTop: 10, paddingBottom: 10, gap: 8 }}>
@@ -91,10 +107,11 @@ export function IconStrip({
       >
         {title}
       </Label>
-      <View layout={{ position: "relative" }}>
+      <View ref={viewportRef} layout={{ position: "relative" }}>
         <ScrollView
           showsHorizontalScrollIndicator={false}
           contentInsetAdjustmentBehavior="never"
+          onScroll={(event) => setScrollX(event.contentOffset.x)}
           layout={{ flex: 0, flexDirection: "row" }}
         >
           <ScrollViewContent
@@ -112,24 +129,48 @@ export function IconStrip({
             ))}
           </ScrollViewContent>
         </ScrollView>
-        <View
-          isUserInteractionEnabled={false}
-          layout={{
-            position: "absolute",
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: 28,
-          }}
-          style={{
-            background: {
-              type: "linear-gradient",
-              colors: [c.card + "00", c.card],
-              start: { x: 0, y: 0 },
-              end: { x: 1, y: 0 },
-            },
-          }}
-        />
+        {showLeftFade && (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 40,
+            }}
+            style={{
+              background: {
+                type: "linear-gradient",
+                colors: [fade, fade + "cc", fade + "00"],
+                locations: [0, 0.45, 1],
+                start: { x: 0, y: 0 },
+                end: { x: 1, y: 0 },
+              },
+            }}
+          />
+        )}
+        {showRightFade && (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{
+              position: "absolute",
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: 56,
+            }}
+            style={{
+              background: {
+                type: "linear-gradient",
+                colors: [fade + "00", fade + "cc", fade],
+                locations: [0, 0.55, 1],
+                start: { x: 0, y: 0 },
+                end: { x: 1, y: 0 },
+              },
+            }}
+          />
+        )}
       </View>
     </View>
   );

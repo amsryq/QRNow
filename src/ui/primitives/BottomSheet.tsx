@@ -22,7 +22,11 @@ import {
   useSafeAreaInsets,
   useViewSize,
 } from "nitro-ui-renderer";
-import type { ScrollViewProps, ScrollViewRef, ViewRef } from "nitro-ui-renderer";
+import type {
+  ScrollViewProps,
+  ScrollViewRef,
+  ViewRef,
+} from "nitro-ui-renderer";
 import { libraryStore } from "../../host/store";
 import { useBackPress, useWindowSize } from "../../host/native";
 import { exitMs, spring, springs, timed, tween } from "../../theme/motion";
@@ -42,16 +46,73 @@ export type SheetHandle = {
 const CLOSE_MS = Math.round(timed.exitSheet.duration * 1000);
 const REVEAL_FALLBACK_MS = 32;
 
+const SHEET_PRESENTATIONS = {
+  standard: {
+    startOffset: (bottomInset: number) => bottomInset,
+    backdropIn: "tween" as const,
+    snapBackSpring: springs.fastSpatial,
+    shouldDismiss: (ty: number, vy: number, distance: number) =>
+      ty > Math.min(100, distance * 0.2) || (vy > 450 && ty > 12),
+    header: {
+      paddingLeft: 20,
+      paddingRight: 20,
+      paddingTop: 32,
+      paddingBottom: 12,
+      titleSize: 21,
+      titleLineHeight: 27,
+    },
+    content: {
+      paddingHorizontal: 20,
+      paddingBottom: 24,
+    },
+    surfaceRole: "surface" as const,
+  },
+  compactScan: {
+    startOffset: () => 30,
+    backdropIn: "spring" as const,
+    snapBackSpring: springs.defaultSpatial,
+    shouldDismiss: (ty: number, vy: number) => ty > 110 || vy > 700,
+    header: {
+      paddingLeft: 22,
+      paddingRight: 14,
+      paddingTop: 22,
+      paddingBottom: 6,
+      titleSize: 22,
+      titleLineHeight: 28,
+    },
+    content: {
+      paddingHorizontal: 14,
+      paddingBottom: 22,
+    },
+    surfaceRole: "surfaceContainerLow" as const,
+  },
+} as const;
+
+type SheetPresentation =
+  (typeof SHEET_PRESENTATIONS)[keyof typeof SHEET_PRESENTATIONS];
+
+function sheetPresentation(compactScan?: boolean): SheetPresentation {
+  return compactScan
+    ? SHEET_PRESENTATIONS.compactScan
+    : SHEET_PRESENTATIONS.standard;
+}
+
 type SheetScroll = { view: ScrollViewRef | null; offset: number };
 const SheetScrollContext = createContext<RefObject<SheetScroll> | null>(null);
 
-export function SheetScrollView({ onScroll, ...props }: Omit<ScrollViewProps, "ref">) {
+export function SheetScrollView({
+  onScroll,
+  ...props
+}: Omit<ScrollViewProps, "ref">) {
   const scrollRef = useContext(SheetScrollContext);
-  const attach = useCallback((view: ScrollViewRef | null) => {
-    if (scrollRef) {
-      scrollRef.current = { view, offset: 0 };
-    }
-  }, [scrollRef]);
+  const attach = useCallback(
+    (view: ScrollViewRef | null) => {
+      if (scrollRef) {
+        scrollRef.current = { view, offset: 0 };
+      }
+    },
+    [scrollRef],
+  );
 
   return (
     <ScrollView
@@ -82,10 +143,12 @@ type SheetContainerProps = {
   readonly animated?: boolean;
   readonly covered?: boolean;
   readonly portal?: boolean;
+  readonly compactScan?: boolean;
 };
 
 function SheetSurface({
   sheetRef: handleRef,
+  compactScan,
   covered = false,
   children,
   header,
@@ -98,6 +161,7 @@ function SheetSurface({
   animated = true,
 }: SheetContainerProps) {
   const c = useColors();
+  const presentation = sheetPresentation(compactScan);
   const { height } = useWindowSize();
   const safe = useSafeAreaInsets();
   const inset = useKeyboardInset();
@@ -137,7 +201,8 @@ function SheetSurface({
   });
 
   const slideDistance = useCallback(() => {
-    const measured = sheetSize?.height ?? sheetRef.current?.getFrame().height ?? 0;
+    const measured =
+      sheetSize?.height ?? sheetRef.current?.getFrame().height ?? 0;
     return Math.max(measured, Math.min(height * 0.6, 480)) + safe.bottom + 24;
   }, [height, safe.bottom, sheetSize?.height]);
 
@@ -250,19 +315,35 @@ function SheetSurface({
     const startHeight =
       Math.max(measuredHeight, expectedHeight, sheet.getFrame().height) ||
       height;
-    const startY = startHeight + safe.bottom;
+    const startY = startHeight + presentation.startOffset(safe.bottom);
     backdrop.opacity = 0;
     sheet.setTranslation(0, startY, 0);
     sheet.opacity = 1;
-    tween(backdrop, timed.scrimIn, false, () => {
-      backdrop.opacity = 1;
-    });
+    if (presentation.backdropIn === "spring") {
+      spring(backdrop, springs.defaultEffects, false, () => {
+        backdrop.opacity = 1;
+      });
+    } else {
+      tween(backdrop, timed.scrimIn, false, () => {
+        backdrop.opacity = 1;
+      });
+    }
     spring(sheet, springs.defaultSpatial, false, () => {
       sheet.setTranslation(0, 0, 0);
     });
-  }, [canReveal, expectedHeight, height, measuredHeight, safe.bottom, shouldAnimate]);
+  }, [
+    presentation,
+    canReveal,
+    expectedHeight,
+    height,
+    measuredHeight,
+    safe.bottom,
+    shouldAnimate,
+  ]);
 
-  useImperativeHandle(handleRef, () => ({ dismiss: () => dismiss() }), [dismiss]);
+  useImperativeHandle(handleRef, () => ({ dismiss: () => dismiss() }), [
+    dismiss,
+  ]);
 
   useBackPress(() => {
     void dismiss();
@@ -311,7 +392,8 @@ function SheetSurface({
       const startY = recognizer.location(sheet).y - y;
       const inHeader = startY >= 0 && startY < headerHeightRef.current;
       draggingExpand = inHeader && y < 0 && canExpand && !expanded;
-      fromScroll = (scrollRef.current.view?.panGestureRecognizer.numberOfTouches ?? 0) > 0;
+      fromScroll =
+        (scrollRef.current.view?.panGestureRecognizer.numberOfTouches ?? 0) > 0;
       dragOrigin = 0;
       movedSheet = false;
       return y > 0 || draggingExpand;
@@ -333,7 +415,10 @@ function SheetSurface({
       }
       const distance = slideDistance();
       const currentHeight = draggingExpand
-        ? Math.min(maximum, Math.max(restingHeight ?? 0, (targetHeight ?? 0) - delta))
+        ? Math.min(
+            maximum,
+            Math.max(restingHeight ?? 0, (targetHeight ?? 0) - delta),
+          )
         : targetHeight;
       const ty = Math.max(0, delta - dragOrigin);
       if (!draggingExpand && !movedSheet && ty === 0) {
@@ -362,7 +447,7 @@ function SheetSurface({
         if (
           ended &&
           !wasExpanding &&
-          (ty > Math.min(100, distance * 0.2) || (vy > 450 && ty > 12))
+          presentation.shouldDismiss(ty, vy, distance)
         ) {
           void dismiss(vy, ty);
           return;
@@ -379,7 +464,7 @@ function SheetSurface({
           setDragHeight(undefined);
         }
         if (shouldAnimate) {
-          spring(sheet, springs.fastSpatial, false, () => {
+          spring(sheet, presentation.snapBackSpring, false, () => {
             sheet.setTranslation(0, 0, 0);
           });
           if (backdrop) {
@@ -398,6 +483,7 @@ function SheetSurface({
     return [pan];
   }, [
     dismiss,
+    presentation,
     shouldAnimate,
     slideDistance,
     expanded,
@@ -461,7 +547,10 @@ function SheetSurface({
   );
 }
 
-export function SheetContainer({ portal = false, ...props }: SheetContainerProps) {
+export function SheetContainer({
+  portal = false,
+  ...props
+}: SheetContainerProps) {
   if (portal) {
     return (
       <Overlay>
@@ -473,6 +562,7 @@ export function SheetContainer({ portal = false, ...props }: SheetContainerProps
 }
 
 export function SheetHeader({
+  compactScan,
   covered,
   title,
   subtitle,
@@ -482,6 +572,7 @@ export function SheetHeader({
   onClose,
   onHeightChange,
 }: {
+  readonly compactScan?: boolean;
   readonly covered?: boolean;
   readonly title: string;
   readonly subtitle?: string;
@@ -491,6 +582,7 @@ export function SheetHeader({
   readonly onClose: () => void;
   readonly onHeightChange?: (height: number) => void;
 }) {
+  const { header } = sheetPresentation(compactScan);
   const { ref, size } = useViewSize();
   const notifyRef = useRef(onHeightChange);
   useLayoutEffect(() => {
@@ -507,13 +599,19 @@ export function SheetHeader({
       ref={onHeightChange ? ref : undefined}
       layout={{
         ...row,
-        paddingHorizontal: 20,
-        paddingTop: 32,
-        paddingBottom: 12,
+        paddingLeft: header.paddingLeft,
+        paddingRight: header.paddingRight,
+        paddingTop: header.paddingTop,
+        paddingBottom: header.paddingBottom,
       }}
     >
       <View layout={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Label font="brand" size={21} lineHeight={27} lines={2}>
+        <Label
+          font="brand"
+          size={header.titleSize}
+          lineHeight={header.titleLineHeight}
+          lines={2}
+        >
           {title}
         </Label>
         {subtitleNode ? (
@@ -540,6 +638,7 @@ type BottomSheetProps = {
   sheetId: number;
   animated?: boolean;
   centerQr?: boolean;
+  compactScan?: boolean;
   initialFraction?: number;
   contentKey?: string;
   title: string;
@@ -560,6 +659,7 @@ export function BottomSheet({
   sheetId,
   animated = true,
   centerQr = false,
+  compactScan,
   initialFraction,
   contentKey,
   title,
@@ -575,6 +675,7 @@ export function BottomSheet({
   overlay,
 }: BottomSheetProps) {
   const c = useColors();
+  const presentation = sheetPresentation(compactScan);
   const { height: windowHeight } = useWindowSize();
   const [headerHeight, setHeaderHeight] = useState(0);
   const { ref: contentSizeRef, size: contentSize } = useViewSize();
@@ -617,25 +718,23 @@ export function BottomSheet({
       : "auto";
   const isAuto = detent === "auto";
   const layoutReady =
-    initialFraction !== undefined
-      ? true
-      : centerQr
-        ? ready
-        : contentHeight > 0;
+    initialFraction !== undefined ? true : centerQr ? ready : contentHeight > 0;
 
   return (
     <SheetContainer
       sheetRef={sheet}
+      compactScan={compactScan}
       covered={covered}
       animated={animated}
       detent={detent}
       ready={layoutReady}
       expectedContentHeight={contentHeight}
       cornerRadius={radii.sheet}
-      backgroundColor={c.paper}
+      backgroundColor={c[presentation.surfaceRole]}
       onDidDismiss={() => onDismiss(sheetId)}
       header={
         <SheetHeader
+          compactScan={compactScan}
           covered={covered}
           title={title}
           subtitle={subtitle}
@@ -663,8 +762,8 @@ export function BottomSheet({
           ref={contentSizeRef}
           layout={{
             flexShrink: isAuto ? 0 : undefined,
-            paddingHorizontal: 20,
-            paddingBottom: 24,
+            paddingHorizontal: presentation.content.paddingHorizontal,
+            paddingBottom: presentation.content.paddingBottom,
             gap: 12,
           }}
         >

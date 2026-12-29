@@ -1,3 +1,5 @@
+import ArrowLeft from "../assets/ui/ArrowLeft.svg.qrnow";
+import StarFilled from "../assets/ui/StarFilled.svg.qrnow";
 import EllipsisVertical from "../assets/ui/EllipsisVertical.svg.qrnow";
 import History from "../assets/ui/History.svg.qrnow";
 import Settings from "../assets/ui/Settings.svg.qrnow";
@@ -31,6 +33,8 @@ import ArrowRightLeft from "../assets/ui/ArrowRightLeft.svg.qrnow";
 import ChevronDown from "../assets/ui/ChevronDown.svg.qrnow";
 import ExternalLink from "../assets/ui/ExternalLink.svg.qrnow";
 export const icons = {
+  ArrowLeft,
+  StarFilled,
   History,
   Settings,
   Sun,

@@ -1,8 +1,16 @@
 appId: dev.amsryq.qrnow
 name: open-qr
 ---
+- assertVisible: "Expand QR, TEST 6304 MART"
+- swipe:
+    from:
+      text: "Expand QR, TEST 6304 MART"
+    direction: LEFT
+    duration: 350
+- assertVisible: "Expand QR, TEST ONLY"
 - tapOn:
     id: payee-code
     index: 0
-- assertVisible: "Open in a bank app or e-wallet"
+- assertVisible: "Expand QR, TEST 6304 MART"
+- assertVisible: "Pay with"
 - waitForAnimationToEnd

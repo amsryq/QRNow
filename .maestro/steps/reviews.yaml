@@ -7,22 +7,22 @@ name: scan reviews
 - tapOn:
     id: photo-tile
     index: 0
-- assertVisible: "Recent scan"
+- assertVisible: "Scanned QR"
+- assertVisible: "Dismiss"
+- assertVisible: "Save payee"
 - waitForAnimationToEnd
 - runFlow:
     when:
       true: ${VISUAL == 'yes'}
     commands:
       - takeScreenshot: scan-review
-- scrollUntilVisible:
-    element: "Save QR"
-- tapOn: "Save QR"
+- tapOn: "Save payee"
 - assertVisible: "Payee name"
 - assertVisible: "Category"
 - assertNotVisible: "Edit QR"
 - tapOn:
     id: close-sheet
-- assertVisible: "Recent scan"
+- assertVisible: "Scanned QR"
 - tapOn:
     id: close-sheet
 - waitForAnimationToEnd
@@ -152,5 +152,19 @@ name: scan reviews
 - tapOn:
     id: close-sheet
 - assertVisible: "Recent scans"
+- tapOn:
+    id: scan-row
+    leftOf:
+      id: unsaved-save-menu
+- assertVisible: "Save payee"
+- tapOn: "Save payee"
+- assertVisible: "Add another QR"
+- assertNotVisible: "Not saved.*"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${VISUAL == 'yes'}
+    commands:
+      - takeScreenshot: saved-scan-deck
 - tapOn:
     id: close-sheet

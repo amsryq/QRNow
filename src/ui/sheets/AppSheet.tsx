@@ -1,17 +1,23 @@
 import { QrInbox } from "./QrInbox";
 import { ScannerSheet } from "./ScannerSheet";
 import { useApp } from "../../app/AppProvider";
-import { sheetIdentity } from "../../app/sheetState";
+import { isPayeePageSheet, sheetIdentity } from "../../app/sheetState";
 import type { ActiveSheet } from "../../app/sheetState";
-import { inspectQrPayload } from "../../domain/library";
-import { payeeDisplayName } from "../../domain/model";
-import type { Payee, ScanEvent } from "../../domain/model";
+import { findSavedQrByPayload, inspectQrPayload } from "../../domain/library";
+import type { ScanEvent } from "../../domain/model";
 import { useMessages } from "../../theme/Localization";
 import type { AppMessages } from "../../theme/messages";
 import { shape } from "../../theme/tokens";
 import { BottomSheet } from "../primitives/BottomSheet";
 import { StatusNotice } from "../primitives/StatusNotice";
-import { Button, ListRow, ListGroup, Tap, Glyph, useColors } from "../primitives/kit";
+import {
+  Button,
+  ListRow,
+  ListGroup,
+  Tap,
+  Glyph,
+  useColors,
+} from "../primitives/kit";
 import { HowItWorksSheet } from "./HowItWorksSheet";
 import { listingLocation } from "../presenters/libraryView";
 import { ListingPreview, ListingSheet } from "./ListingSheet";
@@ -27,9 +33,7 @@ type SortConfig = {
 
 function resolveSheetHeader(
   sheet: ActiveSheet,
-  payees: ReadonlyArray<Payee>,
   history: ReadonlyArray<ScanEvent>,
-  items: ReturnType<typeof useApp>["state"]["items"],
   messages: AppMessages,
 ): {
   readonly title: string;
@@ -61,31 +65,19 @@ function resolveSheetHeader(
       return { title };
     }
     case "listingPreview":
-      return { title: sheet.view === "info" ? messages.sheets.titles.info : "DuitNow QR", subtitle: sheet.listing.name };
+      return {
+        title:
+          sheet.view === "info" ? messages.sheets.titles.info : "DuitNow QR",
+        subtitle: sheet.listing.name,
+      };
     case "listing":
       return {
         title: sheet.listing.name,
-        subtitle: listingLocation(sheet.listing) || sheet.listing.institutionType,
+        subtitle:
+          listingLocation(sheet.listing) || sheet.listing.institutionType,
       };
-    case "payee": {
-      if (sheet.editing) {
-        return { title: messages.sheets.payee.edit };
-      }
-      const payee = payees.find((item) => item.id === sheet.payeeId);
-      if (!payee) {
-        return { title: messages.sheets.titles.payee };
-      }
-      const count = items.filter(
-        (entry) => entry.kind === "qr" && entry.payeeId === payee.id,
-      ).length;
-      return {
-        title: payeeDisplayName(payee),
-        subtitle: [
-          sheet.fromContacts && messages.sheets.payee.openedFromConnectedApp,
-          count > 1 && messages.library.qrCount(count),
-        ].filter(Boolean).join(" · ") || undefined,
-      };
-    }
+    case "payee":
+      return { title: messages.sheets.payee.edit };
     case "scanner":
       return { title: messages.sheets.add.scanCamera };
     case "recent":
@@ -114,23 +106,30 @@ export function AppSheet({
     return null;
   }
 
+  const payeeIndex = sheets.stack.findIndex(({ sheet }) =>
+    isPayeePageSheet(sheet),
+  );
+  const visibleStart = payeeIndex >= 0 ? payeeIndex + 1 : 0;
+
   return (
     <>
-      {sheets.stack.map((entry, index) => {
-        const header = resolveSheetHeader(
-          entry.sheet,
-          state.payees,
-          state.history,
-          state.items,
-          messages,
-        );
+      {sheets.stack.slice(visibleStart).map((entry, offset) => {
+        const index = visibleStart + offset;
         const active = entry.sheet;
-        const qr = active.kind === "qr" && (active.view === "details" || active.view === "duplicate")
-          ? state.items.find((item) => item.id === active.qrId && item.kind === "qr")
-          : undefined;
-        const favorite = qr && (state.pendingFavoriteId === qr.id ? !qr.favorite : qr.favorite);
+        const isTop = index === sheets.stack.length - 1;
+        const header = resolveSheetHeader(active, state.history, messages);
+        const qr =
+          active.kind === "qr" && active.view === "duplicate"
+            ? state.items.find(
+                (item) => item.id === active.qrId && item.kind === "qr",
+              )
+            : undefined;
+        const favorite =
+          qr &&
+          (state.pendingFavoriteId === qr.id ? !qr.favorite : qr.favorite);
         const payload =
-          qr?.kind === "qr" ? qr.payload
+          qr?.kind === "qr"
+            ? qr.payload
             : active.kind === "scan" &&
                 (active.view === undefined || active.view === "review")
               ? state.history.find((event) => event.id === active.scanId)
@@ -138,13 +137,19 @@ export function AppSheet({
               : undefined;
         const centerQr =
           !!payload && inspectQrPayload(payload).code?.verdict === "eligible";
-        const isTop = index === sheets.stack.length - 1;
+        const scan =
+          active.kind === "scan" &&
+          centerQr &&
+          payload &&
+          !findSavedQrByPayload(state.items, payload);
+        const parent = sheets.stack[index - 1]?.sheet;
         return (
           <BottomSheet
             key={entry.id}
             sheetId={entry.id}
             covered={!isTop}
-            centerQr={centerQr}
+            centerQr={centerQr && !scan}
+            compactScan={!!scan}
             initialFraction={
               active.kind === "recent" || active.kind === "stashes"
                 ? 0.6
@@ -158,23 +163,46 @@ export function AppSheet({
             contentKey={sheetIdentity(entry.sheet)}
             closing={entry.closing}
             onDismiss={sheets.onDismiss}
-            title={header.title}
-            headerAction={qr && (
-              <Tap label={favorite ? messages.sheets.entry.removeFavorite : messages.sheets.entry.addFavorite}
-                feedback="pill"
-                on={() => void engine.toggleFavorite(qr.id)}
-                layout={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
-                style={{
-                  background: favorite ? colors.primaryContainer : undefined,
-                  cornerRadius: shape.full,
-                }}>
-                <Glyph
-                  name="Star"
-                  color={favorite ? colors.onPrimaryContainer : colors.onSurfaceVariant}
-                />
-              </Tap>
-            )}
-            subtitle={header.subtitle}
+            title={scan ? messages.sheets.payee.scanned : header.title}
+            headerAction={
+              qr && (
+                <Tap
+                  label={
+                    favorite
+                      ? messages.sheets.entry.removeFavorite
+                      : messages.sheets.entry.addFavorite
+                  }
+                  feedback="pill"
+                  on={() => void engine.toggleFavorite(qr.id)}
+                  layout={{
+                    width: 48,
+                    height: 48,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                  style={{
+                    background: favorite ? colors.primaryContainer : undefined,
+                    cornerRadius: shape.full,
+                  }}
+                >
+                  <Glyph
+                    name="Star"
+                    color={
+                      favorite
+                        ? colors.onPrimaryContainer
+                        : colors.onSurfaceVariant
+                    }
+                  />
+                </Tap>
+              )
+            }
+            subtitle={
+              scan
+                ? parent?.kind === "recent" || parent?.kind === "stashes"
+                  ? messages.sheets.payee.fromRecent
+                  : messages.sheets.payee.unsaved
+                : header.subtitle
+            }
             onClose={sheets.dismiss}
           >
             <SheetBody
@@ -237,7 +265,7 @@ function SheetBody({
     case "recent":
       return <RecentScans />;
     case "payee":
-      return <PayeeSheet payeeId={sheet.payeeId} editing={sheet.editing} />;
+      return <PayeeSheet payeeId={sheet.payeeId} />;
     case "sort":
       return <SortSheet recent={sort.recent} setRecent={sort.setRecent} />;
     case "qr":

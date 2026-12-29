@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   createNavigatorFactory,
@@ -31,10 +31,11 @@ import {
   useSafeAreaInsets,
 } from "nitro-ui-renderer";
 import type { EdgeInsets } from "nitro-ui-renderer";
-import { AppProvider, useApp } from "./app/AppProvider";
+import { AppProvider, ExitBoundary, useApp } from "./app/AppProvider";
 import { useDirectorySearch, useSavedSearch } from "./app/search";
 import type { DirectorySearchState, SavedSearchState } from "./app/search";
-import { useSheet } from "./app/sheetState";
+import { isPayeePageSheet, sheetIdentity, useSheet } from "./app/sheetState";
+import type { SheetEntry } from "./app/sheetState";
 import { PAYEE_CATEGORIES } from "./domain/model";
 import type { AppAdapters } from "./domain/ports";
 import {
@@ -58,6 +59,7 @@ import type { LibraryScreenProps } from "./ui/screens/LibraryScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { AppSheet } from "./ui/sheets/AppSheet";
 import { DeleteQrDialog } from "./ui/sheets/DeleteQrDialog";
+import { PayeePage } from "./ui/sheets/PayeePage";
 import { SharedPhotos } from "./ui/sheets/SharedPhotos";
 import { PickerHost, useInAppPickers } from "./ui/sheets/useInAppPickers";
 import type {
@@ -68,6 +70,7 @@ import type {
 type TabRoutes = { Saved: undefined; Discover: undefined };
 type RootRoutes = {
   Main: NavigatorScreenParams<TabRoutes> | undefined;
+  Payee: undefined;
   Settings: undefined;
 };
 
@@ -519,6 +522,77 @@ function AppWorkspace({
   };
 
   const reduced = useContext(ReducedMotion);
+  const payeeIndex = sheets.stack.findIndex(({ sheet }) =>
+    isPayeePageSheet(sheet),
+  );
+  const payeeEntry = payeeIndex >= 0 ? sheets.stack[payeeIndex] : undefined;
+  const shouldShowPayee =
+    payeeEntry !== undefined &&
+    !payeeEntry.closing &&
+    !sheets.stack[0]?.closing;
+  const payeeCovered =
+    payeeEntry !== undefined && payeeIndex < sheets.stack.length - 1;
+  const [lastPayeeEntry, setLastPayeeEntry] = useState<SheetEntry | undefined>(
+    payeeEntry,
+  );
+  if (payeeEntry && payeeEntry !== lastPayeeEntry) {
+    setLastPayeeEntry(payeeEntry);
+  }
+  const activePayeeEntry = payeeEntry ?? lastPayeeEntry;
+  const shownPayeeIdRef = useRef<number | null>(null);
+  const stackRef = useRef(sheets.stack);
+  const onDismissRef = useRef(sheets.onDismiss);
+  useLayoutEffect(() => {
+    stackRef.current = sheets.stack;
+    onDismissRef.current = sheets.onDismiss;
+  });
+
+  const syncPayeeRoute = useCallback(() => {
+    const nav = navigation.current;
+    if (!nav || !nav.isReady()) {
+      return;
+    }
+    const routes = nav.getState()?.routes ?? [];
+    const hasPayeeRoute = routes.some((route) => route.name === "Payee");
+    if (shouldShowPayee && payeeEntry) {
+      shownPayeeIdRef.current = payeeEntry.id;
+      if (!hasPayeeRoute) {
+        nav.navigate("Payee");
+      }
+    } else if (hasPayeeRoute) {
+      nav.goBack();
+    }
+  }, [navigation, payeeEntry, shouldShowPayee]);
+
+  useLayoutEffect(() => {
+    syncPayeeRoute();
+  }, [syncPayeeRoute]);
+
+  useEffect(() => {
+    const nav = navigation.current;
+    if (!nav) {
+      return;
+    }
+    return nav.addListener("state", () => {
+      const shownId = shownPayeeIdRef.current;
+      if (shownId === null) {
+        return;
+      }
+      const hasPayeeRoute = (nav.getState()?.routes ?? []).some(
+        (route) => route.name === "Payee",
+      );
+      if (!hasPayeeRoute) {
+        shownPayeeIdRef.current = null;
+        const first = stackRef.current[0];
+        if (first?.closing) {
+          onDismissRef.current(first.id);
+        } else {
+          onDismissRef.current(shownId);
+        }
+      }
+    });
+  }, [navigation]);
+
   const handleBackPress = hasBack
     ? () => {
         dispatchBackPress();
@@ -529,7 +603,7 @@ function AppWorkspace({
     <ThemeProvider theme={theme}>
       <View layout={{ flex: 1 }} style={{ background: theme.colors.paper }}>
         <OverlayHost>
-          <NavigationContainer ref={navigation}>
+          <NavigationContainer ref={navigation} onReady={syncPayeeRoute}>
             <RootStack.Navigator
               screenOptions={{
                 headerShown: false,
@@ -577,6 +651,31 @@ function AppWorkspace({
                 )}
               </RootStack.Screen>
               <RootStack.Screen
+                name="Payee"
+                options={{
+                  headerShown: false,
+                  androidBackTransition: reduced ? stillBackTransition : defaultBackTransition,
+                  onAndroidBackPress: handleBackPress,
+                }}
+              >
+                {() =>
+                  activePayeeEntry ? (
+                    <ExitBoundary entryId={activePayeeEntry.id}>
+                      <PayeePage
+                        key={
+                          activePayeeEntry.id +
+                          "-" +
+                          sheetIdentity(activePayeeEntry.sheet)
+                        }
+                        entry={activePayeeEntry}
+                        covered={payeeCovered}
+                        message={message}
+                      />
+                    </ExitBoundary>
+                  ) : null
+                }
+              </RootStack.Screen>
+              <RootStack.Screen
                 name="Settings"
                 options={{
                   headerShown: true,
@@ -590,16 +689,20 @@ function AppWorkspace({
               </RootStack.Screen>
             </RootStack.Navigator>
           </NavigationContainer>
-          <AppSheet
-            message={message}
-            sort={{ recent: saved.recent, setRecent: saved.setRecent }}
-          />
+          <ExitBoundary entryId={sheets.stack.at(-1)?.id}>
+            <AppSheet
+              message={message}
+              sort={{ recent: saved.recent, setRecent: saved.setRecent }}
+            />
+          </ExitBoundary>
           <PickerHost
             request={pickerRequest}
             adapters={adapters}
             onSettle={onSettlePicker}
           />
-          {sheets.sheet.kind === "closed" && <StatusNotice text={message} />}
+          {!shouldShowPayee && sheets.sheet.kind === "closed" && (
+            <StatusNotice text={message} />
+          )}
           {library.ready && adapters.qrMedia.sharedPhotos && (
             <SharedPhotos
               source={adapters.qrMedia.sharedPhotos}
@@ -634,7 +737,9 @@ function AppWithEngine({
   const { clearSearch } = saved;
   const handleItemAdded = useCallback(() => {
     clearSearch();
-    navigation.current?.navigate("Main", { screen: "Saved" });
+    if (navigation.current?.getCurrentRoute()?.name !== "Payee") {
+      navigation.current?.navigate("Main", { screen: "Saved" });
+    }
   }, [clearSearch, navigation]);
 
   const {

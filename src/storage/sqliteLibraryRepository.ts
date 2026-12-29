@@ -212,6 +212,24 @@ export function createSqliteLibraryRepository(
         return (result.rowsAffected ?? 0) === 1;
       }),
 
+    removePayee: (payeeId) =>
+      transaction(async (tx) => {
+        const { rows: codes } = await tx.execute(
+          "SELECT position FROM qr_entries WHERE payee_id = ? ORDER BY position DESC",
+          [payeeId],
+        );
+        await tx.execute("DELETE FROM qr_entries WHERE payee_id = ?", [
+          payeeId,
+        ]);
+        for (const code of codes) {
+          await tx.execute(
+            "UPDATE qr_entries SET position = position - 1 WHERE position > ?",
+            [numberValue(code.position)],
+          );
+        }
+        await deleteOrphanPayee(tx, payeeId);
+      }),
+
     removeItem: (itemId) =>
       transaction(async (tx) => {
         const existing = await queryOne(
@@ -286,8 +304,14 @@ export function createSqliteLibraryRepository(
         if (!existing) {
           throw new Error("payee_not_found");
         }
-        const linked = contact === undefined ? existing.lookupKey : contact?.lookupKey ?? null;
-        const cachedName = contact === undefined ? existing.cachedName : contact?.displayName ?? null;
+        const linked =
+          contact === undefined
+            ? existing.lookupKey
+            : (contact?.lookupKey ?? null);
+        const cachedName =
+          contact === undefined
+            ? existing.cachedName
+            : (contact?.displayName ?? null);
         const trimmed = name.trim();
         if (!linked && !trimmed) {
           throw new Error("payee_name_required");
@@ -332,7 +356,11 @@ export function createSqliteLibraryRepository(
         }
         const owner = target ?? payee;
         await upsertPayee(tx, { ...owner, lookupKey: key, cachedName });
-        await syncPayeeQrNames(tx, owner.id, owner.nameOverride ?? cachedName ?? owner.manualName);
+        await syncPayeeQrNames(
+          tx,
+          owner.id,
+          owner.nameOverride ?? cachedName ?? owner.manualName,
+        );
         return owner.id;
       }),
 
@@ -347,7 +375,10 @@ export function createSqliteLibraryRepository(
           lookupKey: null,
           cachedName: null,
         });
-        await tx.execute("DELETE FROM payee_name_overrides WHERE payee_id = ?", [payeeId]);
+        await tx.execute(
+          "DELETE FROM payee_name_overrides WHERE payee_id = ?",
+          [payeeId],
+        );
         await syncPayeeQrNames(tx, payeeId, payee.manualName);
         return true;
       }),

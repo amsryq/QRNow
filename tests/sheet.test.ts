@@ -168,7 +168,77 @@ test("confirming a payee replaces the scan with details without opening Edit QR"
   expect(transition(main, "back").stack[0].closing).toBe(true);
 });
 
-test("resuming preserves an editor and dismissing returns to Stashes after saving", () => {
+test("Save payee replaces the matching scan and returns to Saved on Back", () => {
+  const recent = transition(EMPTY, { kind: "recent" });
+  const review = transition(recent, { kind: "scan", scanId: 5 });
+  const event = {
+    kind: "savedScan",
+    scanId: 5,
+    qrId: "saved",
+  } as const;
+  expect(transition(transition(review, "back"), event)).toEqual(
+    transition(review, "back"),
+  );
+  expect(transition(review, { ...event, scanId: 4 })).toBe(review);
+  const page = transition(review, event);
+  expect(page.stack).toEqual([
+    {
+      id: 2,
+      closing: false,
+      sheet: { kind: "qr", qrId: "saved", view: "details", justSaved: true },
+    },
+  ]);
+  expect(
+    transition(transition(page, "back"), { kind: "dismissed", id: 2 }).stack,
+  ).toEqual([]);
+});
+
+test("Save payee from inbox keeps the inbox beneath the saved QR deck", () => {
+  const inbox = transition(EMPTY, { kind: "inbox", payloads: ["a", "b"] });
+  const review = transition(inbox, { kind: "scan", scanId: 5 });
+  const page = transition(review, {
+    kind: "savedScan",
+    scanId: 5,
+    qrId: "saved",
+  });
+  expect(page.stack).toEqual([
+    inbox.stack[0],
+    {
+      id: 2,
+      closing: false,
+      sheet: { kind: "qr", qrId: "saved", view: "details", justSaved: true },
+    },
+  ]);
+  const back = transition(page, "back");
+  expect(transition(back, { kind: "dismissed", id: 2 }).stack).toEqual(
+    inbox.stack,
+  );
+  // Closing inbox behind a nested scan must not retain it after save.
+  const nested = transition(
+    transition(transition(EMPTY, { kind: "add", payeeId: "p" }), {
+      kind: "inbox",
+      payloads: ["a", "b"],
+    }),
+    { kind: "scan", scanId: 5 },
+  );
+  expect(
+    transition(nested, {
+      kind: "savedScan",
+      scanId: 5,
+      qrId: "saved",
+    }).stack.map((entry) => entry.sheet.kind),
+  ).toEqual(["inbox", "qr"]);
+  const closingInbox = transition(review, { kind: "dismiss", id: 0 });
+  expect(
+    transition(closingInbox, {
+      kind: "savedScan",
+      scanId: 5,
+      qrId: "saved",
+    }).stack.map((entry) => entry.sheet.kind),
+  ).toEqual(["qr"]);
+});
+
+test("quick save opens the payee form and Back returns to recent scans", () => {
   const stashes = transition(EMPTY, "resume");
   expect(stashes.stack.map((entry) => entry.sheet.kind)).toEqual(["stashes"]);
   const editor = transition(stashes, { kind: "scan", scanId: 42, view: "save" });
@@ -178,10 +248,11 @@ test("resuming preserves an editor and dismissing returns to Stashes after savin
     { id: 0, sheet: { kind: "stashes" }, closing: false },
     { id: 1, sheet: { kind: "qr", qrId: "one", view: "details" }, closing: false },
   ]);
-  const afterDetails = transition(saved, { kind: "dismissed", id: 1 });
-  expect(afterDetails.stack.map((entry) => entry.sheet.kind)).toEqual([
-    "stashes",
-  ]);
+  const back = transition(transition(saved, "back"), {
+    kind: "dismissed",
+    id: 1,
+  });
+  expect(back.stack).toEqual(stashes.stack);
 });
 
 test("unwinds to an existing sheet instead of stacking loops or duplicates", () => {

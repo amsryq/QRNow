@@ -1,6 +1,6 @@
 import { View } from "nitro-ui-renderer";
 import { useState } from "react";
-import { useApp } from "../../app/AppProvider";
+import { useApp, useExitWrite } from "../../app/AppProvider";
 import type { QrSheetView } from "../../app/sheetState";
 import { findSavedItemById, inspectQrPayload } from "../../domain/library";
 import { DeleteQrDialog } from "./DeleteQrDialog";
@@ -30,6 +30,7 @@ export function QrSheet({
   readonly fromDuplicate?: boolean;
 }) {
   const messages = useMessages();
+  const exitWrite = useExitWrite();
   const { state, engine, sheets } = useApp();
   const colors = useColors();
 
@@ -76,7 +77,7 @@ export function QrSheet({
       <Editor
         qr={item}
         onSave={(input) => {
-          void engine.saveQr(input).then((saved) => {
+          void exitWrite(() => engine.saveQr(input)).then((saved) => {
             if (saved) {
               sheets.back();
             }

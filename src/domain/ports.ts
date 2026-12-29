@@ -34,6 +34,7 @@ export type LibraryRepository = {
   ) => Promise<BookmarkedListing>;
   readonly setFavorite: (itemId: string, favorite: boolean) => Promise<boolean>;
   readonly markQrUsed: (qrId: string, usedAt: number) => Promise<boolean>;
+  readonly removePayee: (payeeId: string) => Promise<void>;
   readonly removeItem: (itemId: string) => Promise<boolean>;
   readonly recordScan: (
     payload: string,

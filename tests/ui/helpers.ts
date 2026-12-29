@@ -72,6 +72,7 @@ export function createFakeAdapters(options?: {
     setFavorite: async () => true,
     markQrUsed: async () => true,
     removeItem,
+    removePayee: async () => undefined,
     recordScan: async () => {
       throw new Error("not_used");
     },

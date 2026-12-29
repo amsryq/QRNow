@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { gradleEnv } from "./dev.mjs";
 
-if (process.argv.length > 2) throw new Error("Usage: bun run phone");
+if (process.argv.length > 2) {
+  throw new Error("Usage: bun run phone");
+}
 if (process.env.QRNOW_MAESTRO === "1") {
   throw new Error("Unset QRNOW_MAESTRO before building for a phone.");
 }
@@ -13,8 +15,9 @@ const version = execFileSync(
 )
   .trim()
   .slice(1);
-if (!/^\d+\.\d+\.\d+-\d+-g[0-9a-f]+(-dirty)?$/.test(version))
+if (!/^\d+\.\d+\.\d+-\d+-g[0-9a-f]+(-dirty)?$/.test(version)) {
   throw new Error("Expected a numbered release tag. Run git fetch --tags.");
+}
 
 const win = process.platform === "win32";
 const args = [
@@ -34,7 +37,7 @@ execFileSync(
 );
 
 const apk = "android/app/build/outputs/apk/release/app-release.apk";
-const stamp = new Date().toISOString().replace(/[-:.]/g, "");
+const stamp = new Date().toISOString().replaceAll(/[-:.]/g, "");
 const name = `qrnow-v${version}-${stamp}-arm64.apk`;
 const response = execFileSync(
   "curl",
@@ -49,6 +52,7 @@ const response = execFileSync(
   { encoding: "utf8" },
 );
 const { status, data } = JSON.parse(response);
-if (status !== "success" || !data?.url?.startsWith("https://tmpfiles.org/"))
+if (status !== "success" || !data?.url?.startsWith("https://tmpfiles.org/")) {
   throw new Error("Unexpected tmpfiles.org response: " + response);
+}
 process.stdout.write(data.url + "\n");

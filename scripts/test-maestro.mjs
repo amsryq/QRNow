@@ -12,10 +12,12 @@ import {
   connectedEmulators,
   selectEmulator,
 } from "./android-dev.mjs";
+import { startScreenRecord, videoFilename } from "./screen-record.mjs";
 import sharp from "sharp";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const resultsRoot = join(repoRoot, "build", "maestro-results");
+const videosRoot = join(repoRoot, "build", "maestro-videos");
 const latestScreenshots = join(
   repoRoot,
   "build",
@@ -32,6 +34,7 @@ let live = false;
 let capture = false;
 let baseline = false;
 let compare = false;
+let record = false;
 let help = false;
 let device;
 const requested = [];
@@ -47,6 +50,8 @@ for (let i = 0; i < rawArgs.length; i++) {
     baseline = true;
   } else if (arg === "--compare") {
     compare = true;
+  } else if (arg === "--record") {
+    record = true;
   } else if (arg === "--help" || arg === "-h") {
     help = true;
   } else if ((arg === "--device" || arg === "--udid") && rawArgs[i + 1]) {
@@ -66,7 +71,7 @@ if (
   requested.some((name) => !flows.includes(name))
 ) {
   process.stdout.write(
-    "bun run test:maestro [flow ...] [--deploy] [--live] [--device <serial>] [--capture | --baseline | --compare]\nFirst install or native edits: bun run test:maestro recent --deploy\nJS edits: keep bun run start:fixture running, then bun run test:maestro recent --live\nRetry installed bundle: bun run test:maestro recent\nOmit flow names for all journeys. Flows: " +
+    "bun run test:maestro [flow ...] [--deploy] [--live] [--device <serial>] [--capture | --baseline | --compare] [--record]\nFirst install or native edits: bun run test:maestro recent --deploy\nJS edits: keep bun run start:fixture running, then bun run test:maestro recent --live\nRetry installed bundle: bun run test:maestro recent\nOmit flow names for all journeys. Flows: " +
       flows.join(", ") +
       "\n",
   );
@@ -160,6 +165,13 @@ const maestroArgs = [
   "FIXTURE_SERVER=" + (live ? server : "bundled"),
   ...targets,
 ];
+const recorder = record
+  ? startScreenRecord({
+      device,
+      outputPath: join(videosRoot, videoFilename(requested)),
+      latestPath: join(videosRoot, "latest.mp4"),
+    })
+  : null;
 const maestro = spawn("maestro", maestroArgs, {
   cwd: repoRoot,
   env: process.env,
@@ -179,6 +191,20 @@ const exitCode = await new Promise((resolveExit, reject) => {
   maestro.once("close", (code) => resolveExit(code ?? 1));
 });
 
+let recording = null;
+if (recorder) {
+  try {
+    recording = await recorder.stop();
+  } catch (error) {
+    process.stderr.write(
+      `Screen recording failed: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    if (exitCode === 0) {
+      process.exit(1);
+    }
+  }
+}
+
 if (exitCode !== 0) {
   process.stderr.write(
     logTail
@@ -197,6 +223,11 @@ if (exitCode !== 0) {
       "Check for another Android automation session. Release your own Device panel session or wait for the other session to finish, then retry on this emulator.\n",
     );
   }
+  if (recording) {
+    process.stdout.write(
+      `Recorded video (failed run)\n${recording.outputPath}\n`,
+    );
+  }
   process.exit(exitCode);
 }
 
@@ -204,6 +235,9 @@ if (!visual) {
   process.stdout.write(
     "PASS Maestro: " + (requested.length ? requested : flows).join(", ") + "\n",
   );
+  if (recording) {
+    process.stdout.write(`Recorded video\n${recording.outputPath}\n`);
+  }
   process.exit(0);
 }
 
@@ -333,4 +367,7 @@ if (capture) {
   process.stdout.write(
     "Original PNGs from this run\n" + screenshots.join("\n") + "\n",
   );
+}
+if (recording) {
+  process.stdout.write(`Recorded video\n${recording.outputPath}\n`);
 }

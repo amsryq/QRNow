@@ -16,6 +16,7 @@ For a specific regression, substitute the affected test or flow in these example
 | Navigation, gestures or a cross-screen regression | `bun run test:device recent` | Pass multiple flow names together for related changes |
 | Android rendering or temporary gallery files | [Instrumentation](#instrumented-tests) | Physical phone for bank scanner compatibility |
 | Visual change | Add `--capture` to one journey | Compare against reviewed baselines with identical device settings |
+| Motion, animation or user-flow video | Add `--record` to one journey | Combine with `--capture` if screenshots are also needed |
 | Before PR or release | `bun run verify` | Lint, three TypeScript projects, Bun, Jest and Android JVM tests. Follow [release checks](release.md) separately |
 
 Pull requests and release builds use the same device-free verification command. It ignores Git state. For a focused run use `bun run test:ui` for Jest, `bun run verify --js` to skip Gradle or `bun run verify --native` for JVM tests only. The old `--all` flag is equivalent to the default.
@@ -46,7 +47,7 @@ These tests exercise rendering and a temporary gallery copy. Test bank scanner c
 
 ## Maestro journeys
 
-Run `bun run test:device settings --capture` for a fresh settings screenshot set. Omit `--capture` for assertions alone. Use `--help` to list flows. Review the contact sheet in `build/maestro-screenshots/latest` and return the original PNG paths printed by the command. They survive subsequent runs. Omit `--device` for automatic selection. An explicit serial must match the running test AVD.
+Run `bun run test:device settings --capture` for a fresh settings screenshot set, or `bun run test:device settings --record` for an MP4 recording (flags can be combined). Omit both for assertions alone. Use `--help` to list flows. Review the contact sheet in `build/maestro-screenshots/latest` and return the original PNG paths printed by the command, or the `.mp4` path printed under `Recorded video` in `build/maestro-videos/` (also copied to `latest.mp4`). Timestamped artifacts survive subsequent runs. Omit `--device` for automatic selection. An explicit serial must match the running test AVD.
 
 The command boots or reuses the existing disposable `Medium_Phone_API_35`. On the first run it prepares NitroUI and deploys the synthetic fixture. Later runs check native files, dependencies, generated configuration and the installed APK path. JS edits use a temporary NitroUI server without rebuilding. The runner restores the device port forwarding when it finishes. Only one automatic run can hold local port 18082 at a time.
 

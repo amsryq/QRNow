@@ -220,17 +220,23 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     .filter((f) => f.endsWith(".yaml"))
     .map((f) => f.slice(0, -5));
   const names = args.filter((arg) => flows.includes(arg));
+  const visualFlags = args.filter((arg) =>
+    ["--capture", "--compare"].includes(arg),
+  );
+  const recordFlags = args.filter((arg) => arg === "--record");
   if (
     (index >= 0 && !/^emulator-\d+$/.test(requested ?? "")) ||
     !names.length ||
     args.some(
       (arg) =>
-        !flows.includes(arg) && !["--capture", "--compare"].includes(arg),
+        !flows.includes(arg) &&
+        !["--capture", "--compare", "--record"].includes(arg),
     ) ||
-    args.length - names.length > 1
+    visualFlags.length > 1 ||
+    recordFlags.length > 1
   ) {
     process.stdout.write(
-      "bun run test:device <flow ...> [--capture | --compare]\nAutomatically selects Medium_Phone_API_35. Optional --device <serial> must match it.\nFlows: " +
+      "bun run test:device <flow ...> [--capture | --compare] [--record]\nAutomatically selects Medium_Phone_API_35. Optional --device <serial> must match it.\nFlows: " +
         flows.join(", ") +
         "\n",
     );

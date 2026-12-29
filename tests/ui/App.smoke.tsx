@@ -210,7 +210,7 @@ test("switches language without reopening the library", async () => {
 });
 
 test.each([0, 1])(
-  "resumes only pending QRs with %i pending at startup",
+  "shows pending scan pill without auto-opening review sheet with %i pending at startup",
   async (initial) => {
     let pendingCount = initial;
     const { adapters, triggerForeground } = createFakeAdapters({
@@ -218,11 +218,18 @@ test.each([0, 1])(
     });
     const screen = await renderScreen(<App adapters={adapters} />);
     try {
-      expect(screen.root.findAllByType(Stashes)).toHaveLength(initial);
+      expect(screen.root.findAllByType(Stashes)).toHaveLength(0);
+      if (initial === 1) {
+        expect(allLabels(screen.root)).toContain("1 scan needs review");
+      } else {
+        expect(allLabels(screen.root)).not.toContain("1 scan needs review");
+      }
       pendingCount = 2;
       await act(async () => {
         triggerForeground();
       });
+      expect(screen.root.findAllByType(Stashes)).toHaveLength(0);
+      await press(findTapByText(screen.root, "2 scans need review"));
       const stashes = screen.root.findByType(Stashes);
       const labels = allLabels(stashes);
       const saves = stashes
@@ -704,6 +711,7 @@ test("saving from review or recent scans supports 1-tap save and Edit details fi
   openRepository.mockResolvedValue(repository);
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
+    await press(findTapByText(screen.root, "2 scans need review"));
     const stashes = screen.root.findByType(Stashes);
     await press(stashes.findAllByType(Tap).filter((tap) => tap.props.testID === "scan-row")[1]);
     await press(
@@ -742,6 +750,7 @@ test("recent scan sheet renders DuitNow card, bank strip, and actions", async ()
   const { adapters } = createFakeAdapters({ getPendingCount: () => 1 });
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
+    await press(findTapByText(screen.root, "1 scan needs review"));
     const stashes = screen.root.findByType(Stashes);
     await press(findTapByTestId(stashes, "scan-row"));
     const scanReview = screen.root.findByType(ScanReviewSheet);
@@ -870,6 +879,7 @@ test("Save payee replaces the review with the new front card after the repositor
   });
   const screen = await renderScreen(<App adapters={adapters} />);
   try {
+    await press(findTapByText(screen.root, "1 scan needs review"));
     await press(findTapByTestId(screen.root.findByType(Stashes), "scan-row"));
     await press(
       findButton(screen.root.findByType(ScanReviewSheet), "Save payee"),

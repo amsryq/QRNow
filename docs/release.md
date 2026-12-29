@@ -21,7 +21,7 @@ Keep GitHub releases on `0.x.y` until QRNow is stable and ready to publish on Go
 - On a disposable device, install an update over an existing library. Check saved QRs, bookmarks, history and settings after restart. Verify that a missing key, unavailable Keystore alias or corrupt database blocks writes. Check [legacy key removal and storage behavior](architecture.md#opening-the-library) separately.
 - In airplane mode, import a synthetic QR, save it, remove the source photo and restart. Search for the payee and share the image. Decode it and compare the original payload. Check that private notes and contact details stay out of the image.
 - Send a synthetic QR through a chat app and decode the received image on the target phone. Confirm that the payload survives compression and that sharing alone creates no scan event.
-- Test camera and picker cancellation and duplicate scans. Close QRNow during review and reopen it. Check that unresolved scans prompt again and dismissed scans remain in history without a prompt.
+- Test camera and picker cancellation and duplicate scans. Close QRNow during review and reopen it. Check that unresolved scans stay available from the review pill without opening the sheet on launch, and dismissed scans remain in history without a badge or pill.
 - Deny contact read and write access separately. Check rename, deletion, unlinking and contact launches with the app both running and closed.
 - Check English and Bahasa Melayu with large text and TalkBack. Confirm that spoken labels identify the recipient, amount and actions without reading the payload.
 

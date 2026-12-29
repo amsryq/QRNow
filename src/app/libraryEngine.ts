@@ -34,7 +34,6 @@ export type EngineEvent =
   | { readonly type: "notice"; readonly notice: AppNotice }
   | { readonly type: "payeeMerged"; readonly previous: string; readonly owner: string }
   | { readonly type: "openPayee"; readonly payeeId: string }
-  | { readonly type: "resumeStashes" }
   | { readonly type: "itemAdded" };
 
 export type SaveQrInput = {
@@ -340,17 +339,8 @@ export function createLibraryEngine(
       let active = true;
       adapters.system.setColorScheme(state.theme);
 
-      const finishResume = async (
-        repo: LibraryRepository,
-        pendingCount: number,
-      ) => {
-        const linkedPayee = await consumeLaunchPayee();
-        if (active && !linkedPayee && pendingCount > 0 && !pickerInProgress) {
-          const share = await adapters.qrMedia.sharedPhotos?.current().catch(() => null);
-          if (active && !share) {
-            emitEvent({ type: "resumeStashes" });
-          }
-        }
+      const finishResume = async (repo: LibraryRepository) => {
+        await consumeLaunchPayee();
         if (active) {
           await refreshContactNames(repo);
         }
@@ -374,7 +364,7 @@ export function createLibraryEngine(
         }
         adapters.system.setColorScheme(snapshot.theme);
         setState(initial ? { ...snapshot, ready: true, failed: false } : snapshot);
-        await finishResume(repo, snapshot.unhandledScanCount);
+        await finishResume(repo);
       };
 
       void (async () => {
@@ -385,7 +375,7 @@ export function createLibraryEngine(
         repository = opened;
         if (hydratedOnBoot) {
           hydratedOnBoot = false;
-          await finishResume(opened, state.unhandledScanCount);
+          await finishResume(opened);
           return;
         }
         await resume(opened, true);

@@ -41,7 +41,7 @@ For a shared batch or a photo with multiple codes, the engine drops invalid and 
 | Save a previously dismissed QR from Recent scans | Add the QR to Saved and keep the original dismissal in history. |
 | Dismiss an unresolved scan | Mark it `DISMISSED` and keep it in history. Closing the sheet alone leaves it unresolved. |
 
-An unresolved scan can prompt again on a later launch. Returning from a [bank app](bank-apps.md) tells QRNow to clean up its temporary image. It gives no payment result.
+Unresolved scans stay in Recent scans and the Saved review pill across launches without opening the sheet automatically. Returning from a [bank app](bank-apps.md) tells QRNow to clean up its temporary image. It gives no payment result.
 
 ## Contact links
 

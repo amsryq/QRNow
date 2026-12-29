@@ -85,7 +85,7 @@ export function AppProvider({
 }) {
   const messages = useMessages();
   const engine = useMemo(() => createLibraryEngine(adapters), [adapters]);
-  const { openSheet, resumeStashes, sheet, remapPayee } = sheets;
+  const { openSheet, sheet, remapPayee } = sheets;
   const selection =
     sheet.kind === "qr" && sheet.view !== "details"
       ? sheet.qrId
@@ -119,15 +119,12 @@ export function AppProvider({
               : { kind: "payee", payeeId: event.payeeId, fromContacts: true });
             break;
           }
-          case "resumeStashes":
-            resumeStashes();
-            break;
           case "itemAdded":
             onItemAdded();
             break;
         }
       }),
-    [engine, messages, tell, openSheet, resumeStashes, remapPayee, onItemAdded],
+    [engine, messages, tell, openSheet, remapPayee, onItemAdded],
   );
 
   useLayoutEffect(() => engine.start(), [engine]);

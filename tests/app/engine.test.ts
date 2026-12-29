@@ -302,7 +302,7 @@ test("saving an additional scan keeps the requested payee", async () => {
   }
 });
 
-test("engine resumes stashes on startup/foreground and manages scan -> save -> link lifecycle", async () => {
+test("engine tracks pending scans without auto-opening stashes and manages scan -> save -> link lifecycle", async () => {
   const { repository, adapters, triggerForeground, syncedLinks } =
     createTestAdapters({});
   await repository.recordScan(cases[1].raw, 1000);
@@ -313,7 +313,7 @@ test("engine resumes stashes on startup/foreground and manages scan -> save -> l
   await flush();
 
   try {
-    expect(events).toContainEqual({ type: "resumeStashes" });
+    expect(events).toEqual([]);
     expect(engine.getState().unhandledScanCount).toBe(1);
 
     const scanSheet = await engine.scan({ payload: cases[0].raw });
@@ -345,7 +345,8 @@ test("engine resumes stashes on startup/foreground and manages scan -> save -> l
     events.length = 0;
     triggerForeground();
     await flush();
-    expect(events).toContainEqual({ type: "resumeStashes" });
+    expect(events).toEqual([]);
+    expect(engine.getState().unhandledScanCount).toBe(1);
   } finally {
     stop();
   }
@@ -428,7 +429,6 @@ test("engine routes connected app launch to PayeeSheet without triggering stashe
       owner: owner.id,
     });
     expect(events).toContainEqual({ type: "openPayee", payeeId: payee.id });
-    expect(events).not.toContainEqual({ type: "resumeStashes" });
     expect(events.filter((event) => event.type === "openPayee")).toHaveLength(1);
   } finally {
     stop();

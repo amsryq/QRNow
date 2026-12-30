@@ -17,8 +17,14 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
 import com.google.zxing.NotFoundException
 import com.google.zxing.RGBLuminanceSource
@@ -35,6 +41,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import kotlin.math.sqrt
 
@@ -327,20 +334,64 @@ object QrCodec {
     text.length <= QrSpec.MAX_PAYLOAD_LENGTH &&
       text.all { it in QrSpec.MIN_PAYLOAD_CHAR..QrSpec.MAX_PAYLOAD_CHAR }
 
-  private fun decode(bitmap: Bitmap): Array<String> {
-    val w = bitmap.width
-    val h = bitmap.height
-    val pixels = try {
-      require(w.toLong() * h <= QrSpec.MAX_DECODE_PIXELS)
-      IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
+  private const val MLKIT_DECODE_TIMEOUT_SECONDS = 5L
+  private val zxingDecodeHints = mapOf(
+    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+    DecodeHintType.TRY_HARDER to true,
+    DecodeHintType.ALSO_INVERTED to true,
+  )
+
+  private fun decode(bitmap: Bitmap, allowMlKit: Boolean = true): Array<String> {
+    try {
+      require(bitmap.width.toLong() * bitmap.height <= QrSpec.MAX_DECODE_PIXELS)
+      if (allowMlKit) {
+        val mlKitResults = decodeWithMlKit(bitmap)
+        if (!mlKitResults.isNullOrEmpty()) return mlKitResults
+      }
+      return decodeWithZxing(bitmap)
     } finally {
       bitmap.recycle()
     }
+  }
+
+  private fun decodeWithMlKit(bitmap: Bitmap): Array<String>? =
+    try {
+      val options = BarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+        .build()
+      BarcodeScanning.getClient(options).use { scanner ->
+        val barcodes = Tasks.await(
+          scanner.process(InputImage.fromBitmap(bitmap, 0)),
+          MLKIT_DECODE_TIMEOUT_SECONDS,
+          TimeUnit.SECONDS,
+        )
+        val texts = barcodes.mapNotNull { barcode ->
+          (barcode.rawValue ?: barcode.rawBytes?.toString(Charsets.ISO_8859_1))
+            ?.takeIf { it.isNotEmpty() }
+        }
+        if (texts.isEmpty()) {
+          null
+        } else {
+          texts.map { text ->
+            text.takeIf(::isValidQrText)
+              ?: if (texts.size > 1) "" else error("Invalid QR text")
+          }.toTypedArray()
+        }
+      }
+    } catch (_: Throwable) {
+      // Fall back to ZXing on JVM/Robolectric unit tests or if ML Kit fails.
+      null
+    }
+
+  private fun decodeWithZxing(bitmap: Bitmap): Array<String> {
+    val w = bitmap.width
+    val h = bitmap.height
+    val pixels = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
     val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(w, h, pixels)))
     val results = try {
-      QRCodeMultiReader().decodeMultiple(image)
+      QRCodeMultiReader().decodeMultiple(image, zxingDecodeHints)
     } catch (_: NotFoundException) {
-      arrayOf(QRCodeReader().decode(image))
+      arrayOf(QRCodeReader().decode(image, zxingDecodeHints))
     }
     return results.map { result ->
       result.text.orEmpty().takeIf(::isValidQrText)
@@ -431,7 +482,7 @@ object QrCodec {
   }
 
   fun readPreview(bytes: ByteArray): String =
-    decode(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).single()
+    decode(BitmapFactory.decodeByteArray(bytes, 0, bytes.size), allowMlKit = false).single()
 
   fun checkedCard(raw: String, bitmap: Bitmap): ByteArray {
     val bytes = try {

@@ -78,6 +78,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Refuse duplicate release for an already-released commit
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git fetch --tags --quiet
+          existing=$(git tag --points-at "$GITHUB_SHA" 'v0.*' | grep -Ex 'v0\.[0-9]+\.[0-9]+' || true)
+          if [[ -n "$existing" ]]; then
+            echo "::error::Commit $GITHUB_SHA is already released as $(echo "$existing" | paste -sd ', ' -)."
+            exit 1
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -148,6 +157,13 @@ jobs:
           BUMP: ${{ inputs.bump }}
         run: |
           git fetch --tags --quiet
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            existing=$(git tag --points-at "$GITHUB_SHA" 'v0.*' | grep -Ex 'v0\.[0-9]+\.[0-9]+' || true)
+            if [[ -n "$existing" ]]; then
+              echo "::error::Commit $GITHUB_SHA is already released as $(echo "$existing" | paste -sd ', ' -)."
+              exit 1
+            fi
+          fi
           latest=$(git tag --list 'v0.*' --sort=-v:refname | grep -Ex 'v0\.[0-9]+\.[0-9]+' | sed -n '1p' || true)
           version=0.1.0
           if [[ -n "$latest" ]]; then

@@ -13,7 +13,7 @@ import SedekahDark from "../../assets/branding/sedekah-wordmark-dark.svg.qrnow";
 import WordmarkLight from "../../assets/branding/wordmark.svg.qrnow";
 import WordmarkDark from "../../assets/branding/wordmark-dark.svg.qrnow";
 import { spring, springs } from "../../ui/theme/motion";
-import { useTheme } from "../../ui/theme/ThemeProvider";
+import { useColors, useTheme } from "../../ui/theme/ThemeProvider";
 import { radii, shape, space, spacing } from "../../ui/theme/tokens";
 import { FilterChip } from "../../ui/components/FilterChip";
 import type { FilterChipProps } from "../../ui/components/FilterChip";
@@ -32,7 +32,6 @@ import { ListGroup } from "../../ui/components/ListGroup";
 import { Spinner } from "../../ui/components/Spinner";
 import { Tap } from "../../ui/components/Tap";
 import { row } from "../../ui/theme/layout";
-import { useColors } from "../../ui/theme/ThemeProvider";
 import { TextField } from "../../ui/components/TextField";
 
 export type LibraryScreenProps = {

@@ -1,7 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { donationQr } from "../../../src/features/discover/listings";
-import { parseListingUrl } from "../../../src/features/discover/listings";
+import { donationQr, parseListingUrl } from "../../../src/features/discover/listings";
 import type { DirectoryListing } from "../../../src/types/models";
 import { crc16, handoff } from "../../../src/lib/duitnow";
 import { sedekahDirectory } from "../../../src/features/discover/directory";

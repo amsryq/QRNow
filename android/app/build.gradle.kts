@@ -53,9 +53,9 @@ android {
 dependencies {
   implementation("androidx.core:core-splashscreen:1.2.0")
   implementation(project(":runtime"))
-  implementation("com.google.zxing:core:3.5.4")
-  implementation("androidx.work:work-runtime:2.10.2")
-  androidTestImplementation("androidx.test:runner:1.6.2")
+  implementation("com.google.zxing:core:3.6.0")
+  implementation("androidx.work:work-runtime:2.12.0")
+  androidTestImplementation("androidx.test:runner:1.7.0")
   androidTestImplementation("junit:junit:4.13.2")
 }
 

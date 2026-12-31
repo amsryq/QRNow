@@ -49,7 +49,18 @@ Set-Location android
 Set-Location ..
 ```
 
-These tests exercise rendering and a temporary gallery copy. Test bank scanner compatibility on a physical phone.
+These tests exercise rendering, a temporary gallery copy and the installed share target's launch mode. Keep `MainActivity` in `singleInstance` mode because NitroUI can attach only one activity per process. Test bank scanner compatibility on a physical phone.
+
+To exercise [incoming shares](../android/app/src/androidTest/java/dev/amsryq/qrnow/WarmShareTest.kt) while QRNow is open, run the instrumented tests with the bundled English fixture on the disposable emulator. The test requests a separate task and checks that the original activity shows the result.
+
+```powershell
+$env:QRNOW_MAESTRO = "1"
+try {
+  .\android\gradlew.bat -p android "-PnitroUIAbis=x86_64" "-Pqrnow.bundled=true" "-Pandroid.testInstrumentationRunnerArguments.class=dev.amsryq.qrnow.WarmShareTest" :app:connectedDebugAndroidTest
+} finally {
+  Remove-Item Env:QRNOW_MAESTRO
+}
+```
 
 ## Maestro journeys
 

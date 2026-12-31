@@ -14,6 +14,7 @@ import { Tap } from "./Tap";
 import type { PressAnchor } from "./Tap";
 import { ReducedMotion } from "./MotionPreference";
 import { Grouped } from "./ListGroup";
+import { haptic } from "../../native/store";
 
 export type ListRowVariant = "row" | "destructive" | "accent";
 
@@ -142,7 +143,7 @@ export function ListRow({
   onLongPress,
   active = false,
   variant = "row",
-  selected = false,
+  selected,
   chevron = false,
   checked,
 }: {
@@ -165,7 +166,7 @@ export function ListRow({
   const wasSelectedRef = useRef(selected);
   const appearance = resolveRowAppearance(
     variant,
-    selected,
+    selected ?? false,
     grouped,
     single,
     c,
@@ -189,7 +190,12 @@ export function ListRow({
 
   return (
     <Tap
-      on={on}
+      on={() => {
+        if (selected === false) {
+          haptic("selection");
+        }
+        on();
+      }}
       onLongPress={onLongPress}
       active={active}
       feedback="row"

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { LibraryScreenProps } from "./LibraryScreen";
 import { useApp } from "../../app/AppProvider";
+import { haptic } from "../../native/store";
 import { useMessages } from "../../i18n/Localization";
 import { PAYEE_CATEGORIES } from "../payees/categories";
 import type { SavedSearchState } from "./useSavedSearch";
@@ -46,7 +47,11 @@ export function SavedTabScreen({
               ? messages.sheets.entry.removeFavorite
               : messages.sheets.entry.addFavorite,
             onPress: () => {
-              void engine.toggleFavorite(qr.id);
+              void engine.toggleFavorite(qr.id).then((ok) => {
+                if (ok) {
+                  haptic("selection");
+                }
+              });
             },
           },
           {

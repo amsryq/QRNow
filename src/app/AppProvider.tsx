@@ -106,7 +106,11 @@ export function AppProvider({
       engine.subscribeEvents((event: EngineEvent) => {
         switch (event.type) {
           case "notice":
-            if (event.notice.kind === "updated" || event.notice.kind === "saved") {
+            if (
+              event.notice.kind === "updated" ||
+              event.notice.kind === "saved" ||
+              event.notice.kind === "removed"
+            ) {
               haptic("confirm");
             } else if (
               event.notice.kind === "qr_rejected" ||

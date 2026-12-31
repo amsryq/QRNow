@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { View } from "nitro-ui-renderer";
 import type { ViewRef } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/Localization";
+import { haptic } from "../../native/store";
 import { Chip } from "./Chip";
 import { AnchoredMenu } from "./AnchoredMenu";
 import type { AnchoredMenuItem, MenuAnchor } from "./AnchoredMenu";
@@ -31,9 +32,18 @@ export function FilterChip(props: FilterChipProps) {
         selected={selected}
         leadingIcon={selected ? "Check" : undefined}
         expanded={menu ? Boolean(anchor) : undefined}
-        onPress={"onPress" in props
-          ? props.onPress
-          : () => setAnchor(trigger.current?.getFrameInWindow())}
+        onPress={() => {
+          if ("onPress" in props) {
+            haptic("selection");
+            props.onPress();
+          } else {
+            const frame = trigger.current?.getFrameInWindow();
+            if (frame) {
+              haptic("tap");
+              setAnchor(frame);
+            }
+          }
+        }}
       />
       {menu && anchor && (
         <AnchoredMenu

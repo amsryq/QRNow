@@ -304,6 +304,7 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
 
   override fun performHaptic(kind: String) {
     val effect = when (kind) {
+      "tap" -> HapticFeedbackConstants.VIRTUAL_KEY
       "selection" -> HapticFeedbackConstants.CLOCK_TICK
       "longPress" -> HapticFeedbackConstants.LONG_PRESS
       "confirm" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY

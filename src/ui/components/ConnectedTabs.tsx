@@ -13,7 +13,7 @@ import {
   processColor,
 } from "nitro-ui-renderer";
 import type { Animator, Corner, ViewRef } from "nitro-ui-renderer";
-import { libraryStore } from "../../native/store";
+import { haptic, libraryStore } from "../../native/store";
 import { spring, springs, timed, tween } from "../theme/motion";
 import { shape, spacing, stateLayer } from "../theme/tokens";
 import { ReducedMotion } from "./MotionPreference";
@@ -92,7 +92,12 @@ function ConnectedTab({
   const targetRadius = selected ? 22 : shape.small;
 
   useLayoutEffect(() => {
-    onSelectRef.current = onSelect;
+    onSelectRef.current = () => {
+      if (!disabled && !selected) {
+        haptic("selection");
+      }
+      onSelect();
+    };
     selectedRef.current = selected;
   });
 

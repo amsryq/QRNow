@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import type { AppAdapters } from "./adapters";
 import { useMessages } from "../i18n/Localization";
 import { resolveNoticeMessage } from "../i18n/messages";
+import { haptic } from "../native/store";
 import { createLibraryEngine } from "./libraryEngine";
 import type { EngineEvent, LibraryEngine, LibraryState } from "./libraryEngine";
 import type { SheetController } from "./navigation/sheetState";
@@ -105,6 +106,14 @@ export function AppProvider({
       engine.subscribeEvents((event: EngineEvent) => {
         switch (event.type) {
           case "notice":
+            if (event.notice.kind === "updated" || event.notice.kind === "saved") {
+              haptic("confirm");
+            } else if (
+              event.notice.kind === "qr_rejected" ||
+              (event.notice.kind === "capture" && event.notice.reason === "decode_failed")
+            ) {
+              haptic("reject");
+            }
             tell(resolveNoticeMessage(event.notice, messages));
             break;
           case "payeeMerged":
@@ -120,6 +129,7 @@ export function AppProvider({
             break;
           }
           case "itemAdded":
+            haptic("confirm");
             onItemAdded();
             break;
         }

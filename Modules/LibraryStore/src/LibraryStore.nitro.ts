@@ -34,6 +34,7 @@ export declare class LibraryStore extends HybridObject {
   ): void;
   sdkVersion(): number;
   reducedMotion(): boolean;
+  performHaptic(kind: string): void;
   photoThumbnail(uri: string): Promise<ArrayBuffer>;
   renderQr(payload: string, pink: boolean): Promise<ArrayBuffer>;
   shareQr(payload: string, card: View): Promise<boolean>;

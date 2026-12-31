@@ -1,4 +1,5 @@
 import { Chip } from "../../src/ui/components/Chip";
+import { mockLibraryStore } from "./mocks/store";
 import { act } from "react-test-renderer";
 import { AppProvider, ExitBoundary } from "../../src/app/AppProvider";
 import { useSheet } from "../../src/app/navigation/sheetState";
@@ -653,6 +654,7 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     expect(removeItem).not.toHaveBeenCalled();
 
     await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"));
+    expect(mockLibraryStore.performHaptic).toHaveBeenLastCalledWith("longPress");
     await press(findListRow(screen.root, "Delete QR"));
     const confirm = findButton(screen.root, "Delete QR");
     await act(async () => {
@@ -732,7 +734,9 @@ test("saving from review or recent scans supports 1-tap save and Edit details fi
     await typeText(nameField(), "Corner shop");
     await press(findTapByTestId(screen.root, "payee-business"));
     expect(saveQr).not.toHaveBeenCalled();
+    expect(mockLibraryStore.performHaptic).not.toHaveBeenCalledWith("confirm");
     await press(findButton(screen.root, "Save payee"));
+    expect(mockLibraryStore.performHaptic.mock.calls).toEqual([["confirm"]]);
     expect(saveQr).toHaveBeenCalledTimes(1);
     expect(saveQr.mock.calls[0][0]).toMatchObject({
       fromScanId: 0,

@@ -18,7 +18,7 @@ import type { SheetEntry } from "../../app/navigation/sheetState";
 import { inspectQrPayload } from "../qr/metadata";
 import { payeeDisplayName } from "./model";
 import type { SavedQr } from "../../types/models";
-import { libraryStore } from "../../native/store";
+import { haptic, libraryStore } from "../../native/store";
 import { useMessages } from "../../i18n/Localization";
 import { spring, springs } from "../../ui/theme/motion";
 import { shape, spacing } from "../../ui/theme/tokens";
@@ -597,6 +597,7 @@ export function PayeePage({
                         }
                         void engine.toggleFavorite(qr.id).then((ok) => {
                           if (ok) {
+                            haptic("selection");
                             tell(
                               favorite
                                 ? copy.unfavorited

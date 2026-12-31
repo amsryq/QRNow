@@ -84,6 +84,7 @@ test("keeps scanning invalid codes, then stops on exactly one valid QR", async (
       onBarcodeScanned(random);
     });
     expect(mockScan).not.toHaveBeenCalled();
+    expect(mockLibraryStore.performHaptic).not.toHaveBeenCalled();
     expect(findCameras(screen.root)).toHaveLength(1);
 
     await act(async () => {
@@ -94,6 +95,7 @@ test("keeps scanning invalid codes, then stops on exactly one valid QR", async (
     expect(mockScan).toHaveBeenCalledTimes(1);
     expect(mockScan).toHaveBeenCalledWith({ payload: valid });
     expect(mockOpen).toHaveBeenCalledWith({ kind: "scan", scanId: 7 });
+    expect(mockLibraryStore.performHaptic.mock.calls).toEqual([["confirm"]]);
     expect(findCameras(screen.root)).toHaveLength(0);
   } finally {
     await screen.unmount();

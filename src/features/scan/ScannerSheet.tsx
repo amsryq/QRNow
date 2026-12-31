@@ -10,7 +10,7 @@ import {
 import type { SharedViewProps } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { eligibility } from "../../lib/duitnow";
-import { libraryStore as store } from "../../native/store";
+import { haptic, libraryStore as store } from "../../native/store";
 import { useMessages } from "../../i18n/Localization";
 import { radii, shape, spacing } from "../../ui/theme/tokens";
 import { Avatar } from "../../ui/components/Avatar";
@@ -165,6 +165,7 @@ export function ScannerSheet() {
         return;
       }
       if (next) {
+        haptic("confirm");
         sheets.openSheet(next);
       } else {
         accepted.current = false;

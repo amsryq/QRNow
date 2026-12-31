@@ -1,4 +1,5 @@
 import { View } from "nitro-ui-renderer";
+import { haptic } from "../../native/store";
 import { shape, spacing } from "../theme/tokens";
 import { Button } from "./Button";
 import type { ButtonProps } from "./Button";
@@ -51,7 +52,10 @@ export function IconButtonGroup({
             icon={item.icon}
             label={item.label}
             testID={item.testID}
-            on={item.on}
+            on={() => {
+              haptic("tap");
+              item.on();
+            }}
           />
         );
       })}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { haptic } from "../../native/store";
 import { AnchoredMenu } from "./AnchoredMenu";
 import type { EntityRowData } from "./Collection";
 import { ListRow } from "./ListRow";
@@ -27,6 +28,7 @@ export function MenuListRow({
         onLongPress={
           actions?.length
             ? (next) => {
+                haptic("longPress");
                 setClosing(false);
                 setAnchor(next);
               }

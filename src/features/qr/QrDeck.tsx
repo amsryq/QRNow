@@ -8,7 +8,7 @@ import { useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { useApp } from "../../app/AppProvider";
 import type { SavedQr } from "../../types/models";
 import { inspectQrPayload } from "./metadata";
-import { libraryStore } from "../../native/store";
+import { haptic, libraryStore } from "../../native/store";
 import { springs } from "../../ui/theme/motion";
 import { useMessages } from "../../i18n/Localization";
 import { fillLayout } from "../../ui/theme/layout";
@@ -122,14 +122,23 @@ export function useDeck(
         gesture.state === GestureRecognizerState.Cancelled
       ) {
         const velocity = -gesture.velocity(view).x / dragDistance;
-        go(destination(start, drag, velocity, count - 1), velocity);
+        const next = destination(start, drag, velocity, count - 1);
+        if (gesture.state === GestureRecognizerState.Ended && next !== Math.round(start)) {
+          haptic("selection");
+        }
+        go(next, velocity);
       } else if (!reduced) {
         pos = drag;
         paint();
       }
     };
     return {
-      go,
+      go(i: number) {
+        if (i !== selected.current) {
+          haptic("selection");
+        }
+        go(i);
+      },
       paint,
       stop,
       gestures: count > 1 ? [pan] : [],

@@ -1,4 +1,5 @@
 export const mockLibraryStore = {
+  performHaptic: jest.fn(),
   hasPermission: jest.fn(async (_permission: string) => true),
   requestPermissions: jest.fn(async (permissions: ReadonlyArray<string>) =>
     JSON.stringify(Object.fromEntries(permissions.map((p) => [p, true]))),
@@ -15,6 +16,7 @@ export const mockLibraryStore = {
 };
 
 export function resetStoreMocks() {
+  mockLibraryStore.performHaptic.mockClear();
   mockLibraryStore.hasPermission.mockReset();
   mockLibraryStore.hasPermission.mockResolvedValue(true);
   mockLibraryStore.requestPermissions.mockReset();
@@ -41,6 +43,7 @@ export class ProgressRing {
 }
 
 export class LibraryStore {
+  performHaptic = mockLibraryStore.performHaptic;
   setAccessibilityHidden = jest.fn();
   focusPopup = jest.fn();
   configureInput = jest.fn();

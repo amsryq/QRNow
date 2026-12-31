@@ -9,6 +9,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.util.Size
 import java.io.ByteArrayOutputStream
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import com.margelo.nitro.renderer.NativeView
@@ -300,6 +301,23 @@ class HybridLibraryStore : HybridLibraryStoreSpec() {
   }
 
   override fun reducedMotion(): Boolean = !ValueAnimator.areAnimatorsEnabled()
+
+  override fun performHaptic(kind: String) {
+    val effect = when (kind) {
+      "tap" -> HapticFeedbackConstants.VIRTUAL_KEY
+      "selection" -> HapticFeedbackConstants.CLOCK_TICK
+      "longPress" -> HapticFeedbackConstants.LONG_PRESS
+      "confirm" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+      "reject" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+      else -> return
+    }
+    main.post {
+      val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
+      if (activity.hasWindowFocus()) {
+        activity.window.decorView.performHapticFeedback(effect)
+      }
+    }
+  }
 
   @Suppress("DEPRECATION")
   override fun photoThumbnail(uri: String): Promise<ArrayBuffer> = Promise.parallel {

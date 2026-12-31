@@ -10,6 +10,7 @@ import { View, processColor } from "nitro-ui-renderer";
 import type { EdgeInsets, ViewRef } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { useBackPress } from "../../native/bindings";
+import { haptic } from "../../native/store";
 import { useMessages } from "../../i18n/Localization";
 import {
   exitMs,
@@ -118,6 +119,7 @@ export function LibraryDock({
   }, [clearScheduled, reduced]);
 
   const toggleMenu = useCallback(() => {
+    haptic("tap");
     if (menu === "open") {
       closeMenu();
     } else {
@@ -451,6 +453,7 @@ export function LibraryDock({
                 testID="dock-photo"
                 label={messages.sheets.add.choosePhoto}
                 on={() => {
+                  haptic("tap");
                   closeMenu();
                   void engine.scan("photo").then((next) => {
                     if (next) {
@@ -497,6 +500,7 @@ export function LibraryDock({
                 testID="dock-camera"
                 label={messages.sheets.add.scanCamera}
                 on={() => {
+                  haptic("tap");
                   closeMenu();
                   sheets.openSheet({ kind: "scanner" });
                 }}
@@ -569,6 +573,9 @@ export function LibraryDock({
                   on={() => {
                     if (menu !== "closed") {
                       closeMenu();
+                    }
+                    if (!active) {
+                      haptic("selection");
                     }
                     onSelectTab(tab.index);
                   }}

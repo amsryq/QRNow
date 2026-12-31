@@ -11,6 +11,7 @@ import { Tap } from "./Tap";
 import { useColors } from "../theme/ThemeProvider";
 import type { IconName } from "./Glyph";
 import { ReducedMotion } from "./MotionPreference";
+import { haptic } from "../../native/store";
 
 type PrimaryAction = {
   readonly label: string;
@@ -106,6 +107,7 @@ export function SplitButton({
     if (!frame) {
       return;
     }
+    haptic("tap");
     setAnchor(frame);
     setExpanded(true);
   }

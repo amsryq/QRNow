@@ -1,4 +1,5 @@
 import { Chip } from "../../src/ui/components/Chip";
+import { mockLibraryStore } from "./mocks/store";
 import { act } from "react-test-renderer";
 import { AppProvider, ExitBoundary } from "../../src/app/AppProvider";
 import { useSheet } from "../../src/app/navigation/sheetState";
@@ -184,6 +185,7 @@ test("expands the native import menu without requesting photo access", async () 
     expect(allLabels(screen.root)).toContain("Scan QR");
     expect(captureQr).not.toHaveBeenCalled();
     await press(findTapByTestId(screen.root, "dock-photo"));
+    expect(mockLibraryStore.performHaptic.mock.calls).toEqual([["tap"], ["tap"]]);
     expect(captureQr).toHaveBeenCalledTimes(1);
     expect(allLabels(screen.root)).not.toContain("Choose photo");
   } finally {
@@ -201,7 +203,10 @@ test("switches language without reopening the library", async () => {
       LibraryScreen,
     );
     await act(async () => library.headerActions.onOpenSettings());
+    await press(findListRow(screen.root, "English"));
+    expect(mockLibraryStore.performHaptic).not.toHaveBeenCalled();
     await press(findListRow(screen.root, "Bahasa Melayu"));
+    expect(mockLibraryStore.performHaptic.mock.calls).toEqual([["selection"]]);
     expect(setMalay).toHaveBeenCalledWith(true);
     expect(openRepository).toHaveBeenCalledTimes(1);
   } finally {
@@ -333,6 +338,9 @@ test("Saved filters by payee category across QR counts and combines it with sear
     expect(library().list.items).toHaveLength(0);
     await press(findTapByTestId(screen.root, "saved-personal"));
     expect(library().list.items.map((row) => row.title)).toEqual(["Bo"]);
+    expect(mockLibraryStore.performHaptic.mock.calls).toEqual([
+      ["selection"], ["selection"], ["selection"],
+    ]);
   } finally {
     await screen.unmount();
   }
@@ -383,7 +391,11 @@ test("Saved and Favorites open one payee with a choice of QRs", async () => {
       ).toHaveLength(0);
       const suffix = "QR #" + raw.slice(-4);
       expect(allLabels(choices[1])).not.toContain("Unknown");
+      mockLibraryStore.performHaptic.mockClear();
+      await press(choices[0]);
+      expect(mockLibraryStore.performHaptic).not.toHaveBeenCalled();
       await press(choices[1]);
+      expect(mockLibraryStore.performHaptic.mock.calls).toEqual([["selection"]]);
       expect(screen.root.findAllByType(PayeeSheet)).toHaveLength(0);
       expect(screen.root.findAllByType(BottomSheet)).toHaveLength(0);
       const labels = allLabels(screen.root);
@@ -653,6 +665,7 @@ test("a native row menu targets its QR by key and asks before deleting", async (
     expect(removeItem).not.toHaveBeenCalled();
 
     await longPress(findTapByText(screen.root.findByType(LibraryScreen), "Second"));
+    expect(mockLibraryStore.performHaptic).toHaveBeenLastCalledWith("longPress");
     await press(findListRow(screen.root, "Delete QR"));
     const confirm = findButton(screen.root, "Delete QR");
     await act(async () => {
@@ -732,7 +745,10 @@ test("saving from review or recent scans supports 1-tap save and Edit details fi
     await typeText(nameField(), "Corner shop");
     await press(findTapByTestId(screen.root, "payee-business"));
     expect(saveQr).not.toHaveBeenCalled();
+    expect(mockLibraryStore.performHaptic).not.toHaveBeenCalledWith("confirm");
+    mockLibraryStore.performHaptic.mockClear();
     await press(findButton(screen.root, "Save payee"));
+    expect(mockLibraryStore.performHaptic.mock.calls).toEqual([["confirm"]]);
     expect(saveQr).toHaveBeenCalledTimes(1);
     expect(saveQr.mock.calls[0][0]).toMatchObject({
       fromScanId: 0,
@@ -1176,9 +1192,12 @@ test("Charity preserves results across tabs and waits for submission of draft te
   const screen = await renderScreen(<App adapters={{ ...adapters, directory }} />);
   const tap = (id: string) => press(findTapByTestId(screen.root, id));
   try {
+    await tap("tab-saved");
+    expect(mockLibraryStore.performHaptic).not.toHaveBeenCalled();
     await tap("tab-discover");
     await tap("tab-saved");
     await tap("tab-discover");
+    expect(mockLibraryStore.performHaptic).toHaveBeenCalledTimes(3);
     expect(search).toHaveBeenCalledTimes(1);
     await tap("directory-type");
     await press(findListRow(screen.root, "Surau"));

@@ -6,7 +6,12 @@
 	</picture>
 	<br />
 	<p>Save, find, and share DuitNow QR codes on Android and the web.</p>
-	<a href="https://github.com/amsryq/QRNow/releases/latest/download/QRNow-arm64-v8a.apk"><img src="docs/download-apk.svg" alt="Download APK" width="186" height="46" /></a>
+	<p>
+		<a href="https://github.com/amsryq/QRNow/releases/latest/download/QRNow-arm64-v8a.apk"><img src="docs/download-apk.svg" alt="Download APK" width="186" height="46" /></a>
+	</p>
+	<p>
+		<a href="https://qrnow-app.amsryq.dev"><strong>Open Web App (Beta)</strong></a> · <a href="https://qrnow.amsryq.dev">Website</a>
+	</p>
 </div>
 
 ## Features
@@ -21,11 +26,14 @@
 
 ### Web app
 
-Install [Bun](https://bun.sh) and Node.js. Run `bun install --frozen-lockfile`, then `bun run web` and open [localhost:4173](http://localhost:4173). Restart the command after source edits. The server builds the PWA and forwards public Charity requests. For a phone, serve that loopback server through HTTPS at the root of a dedicated origin. Keep the origin stable so the browser can reopen its local library. On iPhone, open the HTTPS site in Safari and choose Share → Add to Home Screen.
+Use the hosted PWA at [qrnow-app.amsryq.dev](https://qrnow-app.amsryq.dev) (or visit [qrnow.amsryq.dev](https://qrnow.amsryq.dev)). On iPhone, open it in Safari and choose Share → Add to Home Screen; on Android or desktop browsers, install it from the browser prompt or Settings.
 
-The private library works offline after the first online load finishes caching. Scan with the camera or choose a photo with one QR. Download the QR card or share it through the browser. Charity needs a connection to refresh listings. Android contacts, bank shortcuts, temporary gallery copies and document imports are Android-only. Clearing site data can delete the library. There is no account, backup or device sync.
+To run locally, install [Bun](https://bun.sh) and Node.js. Run `bun install --frozen-lockfile`, then `bun run web` and open [localhost:4173](http://localhost:4173). Restart the command after source edits. The server builds the PWA and forwards public Charity requests. For a phone, serve that loopback server through HTTPS at the root of a dedicated origin. Keep the origin stable so the browser can reopen its local library.
+
+The private library works offline after the first online load finishes caching. Scan with the camera or choose a photo (including photos with multiple QR codes). Download the QR card or share it through the browser. Charity needs a connection to refresh listings. Android contacts, bank shortcuts, temporary gallery copies and document imports are Android-only. Clearing site data can delete the library. There is no account, backup or device sync.
 
 - `bun run web:build` creates the static files in `build/web`. Static hosting also needs the same-origin [Charity endpoint](docs/charity.md#web-requests).
+- `bun run web:deploy` builds and deploys the landing page and PWA to Cloudflare Workers (`wrangler.jsonc`); pushes to `master` deploy automatically via [web-deploy.yml](.github/workflows/web-deploy.yml).
 - `bun run web:check` checks TypeScript. For browser tests run `bunx playwright install chromium webkit` once and then `bun run web:test`. The tests use synthetic data and a separate loopback port.
 
 ### Android

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import QRCode from "qrcode";
+import sharp from "sharp";
 import cases from "../tests/fixtures/qr-cases.json" with { type: "json" };
 import { fixtureDirectory } from "../tests/fixtures/directory";
 
@@ -198,4 +199,60 @@ test("add another QR to a payee, switch cards and change language", async ({
   await page.reload();
   await expect(page.getByText("Disimpan", { exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+});
+
+test("decodes rotated pink QR and picks DuitNow QR from multi-QR photo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByText("No saved QRs yet")).toBeVisible();
+
+  const pinkQr = await QRCode.toBuffer(raw, {
+    width: 420,
+    margin: 4,
+    color: { dark: "#ED2E67", light: "#FFFFFF" },
+  });
+  const rotatedPink = await sharp(pinkQr)
+    .rotate(18, { background: "#F7F8FC" })
+    .png()
+    .toBuffer();
+
+  await page.locator("input[type=file]").setInputFiles({
+    name: "rotated-pink.png",
+    mimeType: "image/png",
+    buffer: rotatedPink,
+  });
+  await expect(page.getByText("Save payee", { exact: true })).toBeVisible();
+  await page.getByText("Dismiss", { exact: true }).click();
+
+  const decoyQr = await QRCode.toBuffer("https://example.com/wifi", {
+    width: 360,
+    margin: 2,
+  });
+  const secondDuitNow = await QRCode.toBuffer(
+    payload("merchant-embedded-crc-marker"),
+    { width: 360, margin: 2 },
+  );
+  const multiQr = await sharp({
+    create: {
+      width: 840,
+      height: 440,
+      channels: 4,
+      background: "#FFFFFF",
+    },
+  })
+    .composite([
+      { input: decoyQr, left: 30, top: 40 },
+      { input: secondDuitNow, left: 450, top: 40 },
+    ])
+    .png()
+    .toBuffer();
+
+  await page.locator("input[type=file]").setInputFiles({
+    name: "multi-qr.png",
+    mimeType: "image/png",
+    buffer: multiQr,
+  });
+  await expect(page.getByText("Save payee", { exact: true })).toBeVisible();
+  await expect(page.getByText("TEST 6304 MART")).toBeVisible();
 });

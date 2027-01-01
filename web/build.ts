@@ -49,18 +49,31 @@ await build({
   ],
 });
 
+await build({
+  entryPoints: ["web/qrWorker.ts"],
+  outfile: out + "/qr-worker.js",
+  bundle: true,
+  minify: true,
+  platform: "browser",
+  target: "safari16",
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+
 const shellFiles = [
   "app.js",
+  "qr-worker.js",
   "index.html",
   "app.css",
   "manifest.webmanifest",
   "sql-wasm.wasm",
+  "zxing_reader.wasm",
 ];
-for (const file of shellFiles.slice(1)) {
-  await copyFile(
-    file.endsWith(".wasm") ? "node_modules/sql.js/dist/" + file : "web/" + file,
-    out + "/" + file,
-  );
+const wasmSources: Record<string, string> = {
+  "sql-wasm.wasm": "node_modules/sql.js/dist/sql-wasm.wasm",
+  "zxing_reader.wasm": "node_modules/zxing-wasm/dist/reader/zxing_reader.wasm",
+};
+for (const file of shellFiles.slice(2)) {
+  await copyFile(wasmSources[file] ?? "web/" + file, out + "/" + file);
 }
 
 for (const group of ["branding", "icons"]) {

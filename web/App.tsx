@@ -20,6 +20,7 @@ import { stackMotion } from "../src/app/navigation/motion";
 import { directory, engine, system } from "./platform";
 import { applySprings, prefersReducedMotion } from "./motion";
 import { decode } from "./components/QrPreview";
+import { warmQrDetector } from "./qrDetector";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { PayeePage } from "./screens/PayeePage";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -549,6 +550,17 @@ if (!root) {
   throw Error("Missing root");
 }
 createRoot(root).render(<App />);
+if (typeof window.requestIdleCallback === "function") {
+  window.requestIdleCallback(() => warmQrDetector(), { timeout: 1500 });
+} else {
+  setTimeout(() => warmQrDetector(), 600);
+}
 if ("serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/sw.js");
+  void navigator.serviceWorker.register("/sw.js").then((registration) => {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        void registration.update().catch(() => {});
+      }
+    });
+  });
 }

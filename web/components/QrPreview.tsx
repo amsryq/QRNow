@@ -6,10 +6,15 @@ import {
   useState,
 } from "react";
 import type { PointerEvent, ReactNode } from "react";
-import jsQR from "jsqr";
 import QRCode from "qrcode";
-import { QR_PARAMS, QR_SCAN_LIMITS } from "../../src/features/qr/spec";
+import { QR_PARAMS } from "../../src/features/qr/spec";
 import { eligibility } from "../../src/lib/duitnow";
+import {
+  decodeCanvas,
+  decodeImageFile,
+  detectCameraFrame,
+  warmQrDetector,
+} from "../qrDetector";
 import { donationQr } from "../../src/features/discover/listings";
 import { inspectQrPayload } from "../../src/features/qr/metadata";
 import {
@@ -58,42 +63,7 @@ function context(canvas: HTMLCanvasElement) {
   return ctx;
 }
 
-function readCanvas(canvas: HTMLCanvasElement) {
-  const ctx = context(canvas);
-  const { data, width, height } = ctx.getImageData(
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-  return jsQR(data, width, height)?.data;
-}
-
-export async function decode(file: File) {
-  if (!file.type.startsWith("image/") || file.size > 32 * 1024 * 1024) {
-    throw Error("Invalid image");
-  }
-  const image = new Image();
-  image.src = URL.createObjectURL(file);
-  try {
-    await image.decode();
-    const { naturalWidth: w, naturalHeight: h } = image;
-    if (Math.max(w, h) > QR_SCAN_LIMITS.maxImageDimensionPx) {
-      throw Error("Image too large");
-    }
-    const scale = Math.min(
-      1,
-      Math.sqrt(QR_SCAN_LIMITS.maxDecodePixels / (w * h)),
-    );
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.floor(w * scale);
-    canvas.height = Math.floor(h * scale);
-    context(canvas).drawImage(image, 0, 0, canvas.width, canvas.height);
-    return readCanvas(canvas);
-  } finally {
-    URL.revokeObjectURL(image.src);
-  }
-}
+export const decode = decodeImageFile;
 
 export function useQrImage(raw: string, publicCode = false) {
   const valid = publicCode
@@ -235,7 +205,7 @@ async function renderExportCardBlob(
     '600 44px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.fillText("Malaysia National QR", card.width / 2, card.height - 46);
 
-  if (readCanvas(card) !== raw) {
+  if ((await decodeCanvas(card)) !== raw) {
     return null;
   }
   return new Promise((resolve) => {
@@ -823,57 +793,101 @@ export function Camera({
   useEffect(() => {
     let active = true;
     let stream: MediaStream | undefined;
-    let timer: number | undefined;
+    let rafId: number | undefined;
+    let vfcId: number | undefined;
+    let playerRef: HTMLVideoElement | null = null;
     const stop = () => {
       active = false;
       stream?.getTracks().forEach((track) => track.stop());
-      window.clearTimeout(timer);
+      if (rafId !== undefined) {
+        cancelAnimationFrame(rafId);
+        rafId = undefined;
+      }
+      if (
+        vfcId !== undefined &&
+        playerRef &&
+        "cancelVideoFrameCallback" in playerRef
+      ) {
+        (
+          playerRef as HTMLVideoElement & {
+            cancelVideoFrameCallback: (handle: number) => void;
+          }
+        ).cancelVideoFrameCallback(vfcId);
+        vfcId = undefined;
+      }
     };
     async function start() {
+      void warmQrDetector();
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
       });
       if (!active) {
         return stop();
+      }
+      const track = stream.getVideoTracks()[0];
+      if (track && typeof track.applyConstraints === "function") {
+        const focusConstraint: MediaTrackConstraintSet & {
+          focusMode?: string;
+        } = { focusMode: "continuous" };
+        void track
+          .applyConstraints({
+            advanced: [focusConstraint],
+          })
+          .catch(() => {});
       }
       const player = video.current;
       if (!player) {
         return stop();
       }
+      playerRef = player;
       player.srcObject = stream;
       await player.play();
       const canvas = document.createElement("canvas");
-      const frame = () => {
+      let frameIndex = 0;
+      const scheduleNext = () => {
         if (!active) {
           return;
         }
-        const size = Math.min(player.videoWidth, player.videoHeight);
-        if (size) {
-          canvas.width = canvas.height = Math.min(900, size);
-          context(canvas).drawImage(
-            player,
-            (player.videoWidth - size) / 2,
-            (player.videoHeight - size) / 2,
-            size,
-            size,
-            0,
-            0,
-            canvas.width,
-            canvas.height,
-          );
-          const raw = readCanvas(canvas);
-          if (raw) {
-            const { verdict } = eligibility(raw);
-            if (verdict !== "invalid" && verdict !== "unsupported") {
-              stop();
-              callback.current(raw);
-              return;
+        if ("requestVideoFrameCallback" in player) {
+          vfcId = (
+            player as HTMLVideoElement & {
+              requestVideoFrameCallback: (cb: () => void) => number;
             }
-          }
+          ).requestVideoFrameCallback(() => {
+            vfcId = undefined;
+            void tick();
+          });
+        } else {
+          rafId = requestAnimationFrame(() => {
+            rafId = undefined;
+            void tick();
+          });
         }
-        timer = window.setTimeout(frame, 160);
       };
-      frame();
+      const tick = async () => {
+        if (!active) {
+          return;
+        }
+        try {
+          const raw = await detectCameraFrame(player, canvas, frameIndex++);
+          if (!active) {
+            return;
+          }
+          if (raw) {
+            stop();
+            callback.current(raw);
+            return;
+          }
+        } catch {
+          // Continue scanning on transient frame errors.
+        }
+        scheduleNext();
+      };
+      void tick();
     }
     start().catch(() => {
       if (active) {

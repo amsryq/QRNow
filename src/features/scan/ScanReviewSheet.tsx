@@ -10,8 +10,12 @@ import {
   findMatchingPayeesFromIndex,
   indexSavedPayeeQrs,
 } from "../payees/matching";
+import {
+  buildScanPrimaryAction,
+  buildScanSaveMenu,
+  countActivePayees,
+} from "./saveActions";
 import { useMessages } from "../../i18n/Localization";
-import type { AnchoredMenuItem } from "../../ui/components/AnchoredMenu";
 import { SplitButton } from "../../ui/components/SplitButton";
 import { Glyph } from "../../ui/components/Glyph";
 import { Tap } from "../../ui/components/Tap";
@@ -43,15 +47,10 @@ export function ScanReviewSheet({
     () => indexSavedPayeeQrs(state.payees, state.items),
     [state.payees, state.items],
   );
-  const activePayeeCount = useMemo(() => {
-    const ids = new Set<string>();
-    for (const item of state.items) {
-      if (item.kind === "qr") {
-        ids.add(item.payeeId);
-      }
-    }
-    return state.payees.filter((p) => ids.has(p.id)).length;
-  }, [state.items, state.payees]);
+  const activePayeeCount = useMemo(
+    () => countActivePayees(state.payees, state.items),
+    [state.items, state.payees],
+  );
 
   const event = state.history.find((item) => item.id === scanId);
   const inspected = event ? inspectQrPayload(event.payload) : null;
@@ -145,96 +144,28 @@ export function ScanReviewSheet({
     };
 
     const autoMatch = owner ? null : match.best;
-    const autoMatchName = autoMatch ? payeeDisplayName(autoMatch.payee) : undefined;
-    const autoInlineLabel = autoMatchName ? copy.addToPayee(autoMatchName) : undefined;
-    const primaryAction =
-      autoMatch && autoMatchName && autoInlineLabel
-        ? !messages.isMalay && autoInlineLabel.length <= 16
-          ? {
-              icon: "Plus" as const,
-              label: autoInlineLabel,
-              lines: 1,
-              testID: "save-scan-primary",
-              on: () => saveToPayee(autoMatch.payee.id),
-            }
-          : autoInlineLabel.length <= 19
-            ? {
-                label: autoInlineLabel,
-                lines: 1,
-                testID: "save-scan-primary",
-                on: () => saveToPayee(autoMatch.payee.id),
-              }
-            : {
-                eyebrow: copy.addToPrefix,
-                label: autoMatchName,
-                lines: 1,
-                testID: "save-scan-primary",
-                on: () => saveToPayee(autoMatch.payee.id),
-              }
-        : {
-            icon: "Check" as const,
-            label: copy.save,
-            lines: 1,
-            testID: "save-scan-primary",
-            on: saveToNew,
-          };
-    const possibleMatches = owner || autoMatch ? [] : match.candidates.slice(0, 2);
-    const menuItems: Array<AnchoredMenuItem> = [];
-
-    if (autoMatch) {
-      menuItems.push({
-        key: "save-new",
-        label: copy.saveAsNew,
-        icon: "Plus",
-        testID: "save-scan-new",
-        on: saveToNew,
-      });
-      if (activePayeeCount > 1) {
-        menuItems.push({
-          key: "choose-other",
-          label: copy.chooseAnotherPayee,
-          icon: "ArrowRightLeft",
-          testID: "save-scan-existing",
-          on: () => setPayeePickerOpen(true),
-        });
-      }
-    } else {
-      for (const candidate of possibleMatches) {
-        menuItems.push({
-          key: `match:${candidate.payee.id}`,
-          label: copy.addToPayee(payeeDisplayName(candidate.payee)),
-          icon: "Plus",
-          variant: "accent",
-          on: () => saveToPayee(candidate.payee.id),
-        });
-      }
-      if (activePayeeCount > possibleMatches.length) {
-        menuItems.push({
-          key: "choose-existing",
-          label: copy.addToExisting,
-          icon: "ArrowRightLeft",
-          testID: "save-scan-existing",
-          on: () => setPayeePickerOpen(true),
-        });
-      }
-    }
-
-    menuItems.push(
-      {
-        key: "save-contact",
-        label: copy.saveToContact,
-        icon: "Contact",
-        testID: "save-scan-contact",
-        on: () => void saveToContact(),
-      },
-      {
-        key: "edit-first",
-        label: copy.editBeforeSaving,
-        icon: "Pencil",
-        testID: "save-scan-edit",
-        on: () => sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" }),
-      },
-    );
+    const primaryAction = {
+      ...buildScanPrimaryAction({
+        autoMatch,
+        messages,
+        onSaveNew: saveToNew,
+        onSaveToPayee: saveToPayee,
+      }),
+      lines: 1,
+    };
+    const menuItems = buildScanSaveMenu({
+      autoMatch,
+      candidates: owner ? [] : match.candidates,
+      activePayeeCount,
+      includeTestIDs: true,
+      messages,
+      onSaveNew: saveToNew,
+      onSaveToPayee: saveToPayee,
+      onPickPayee: () => setPayeePickerOpen(true),
+      onSaveToContact: () => void saveToContact(),
+      onEditBeforeSaving: () =>
+        sheets.openSheet({ kind: "scan", scanId: event.id, view: "save" }),
+    });
 
     return (
       <View>

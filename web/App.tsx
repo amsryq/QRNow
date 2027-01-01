@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { colors, darkColors } from "../src/ui/theme/tokens";
 import { createMessages, resolveNoticeMessage } from "../src/i18n/messages";
@@ -12,12 +18,12 @@ import {
 import type { SheetEntry } from "../src/app/navigation/sheetState";
 import { stackMotion } from "../src/app/navigation/motion";
 import { directory, engine, system } from "./platform";
-import { applySprings } from "./motion";
+import { applySprings, prefersReducedMotion } from "./motion";
 import { decode } from "./components/QrPreview";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { PayeePage } from "./screens/PayeePage";
 import { SettingsScreen } from "./screens/SettingsScreen";
-import { AppSheetHost } from "./sheets/Sheets";
+import { AppSheetHost } from "./sheets/SheetHost";
 import { Dialog, EmptyState, Spinner, StatusNotice } from "./ui/primitives";
 import { useInstallPrompt } from "./ui/useInstallPrompt";
 
@@ -98,8 +104,6 @@ function App() {
     if (colorSchemeMeta) {
       colorSchemeMeta.setAttribute("content", scheme);
     }
-    // Replace <meta name="theme-color"> so Android Chrome WebAPK & iOS Safari
-    // immediately repaint both status bar and gesture navigation bar.
     for (const el of document.querySelectorAll('meta[name="theme-color"]')) {
       el.remove();
     }
@@ -152,16 +156,17 @@ function App() {
   if (payeeEntry && payeeEntry !== lastPayee) {
     setLastPayee(payeeEntry);
   }
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = prefersReducedMotion();
   const activePayee = payeeEntry ?? (reduced ? undefined : lastPayee);
   const payeeExiting = !shouldShowPayee && activePayee !== undefined;
+
   const closeSettings = useCallback(() => {
-    if (reduced) {
+    if (prefersReducedMotion()) {
       setSettingsState("closed");
       return;
     }
     setSettingsState((s) => (s === "open" ? "closing" : s));
-  }, [reduced]);
+  }, []);
 
   useEffect(() => {
     if (settingsState !== "closing") {
@@ -181,41 +186,36 @@ function App() {
       : undefined;
 
   useEffect(() => {
-    if (closingEntryId === undefined) {
+    if (closingEntryId === undefined && !payeeExiting) {
       return;
     }
-    const timer = window.setTimeout(
-      () => sheets.onDismiss(closingEntryId),
-      reduced ? 0 : stackMotion.out_right.duration,
-    );
+    const delay = reduced ? 0 : stackMotion.out_right.duration;
+    const timer = window.setTimeout(() => {
+      if (closingEntryId !== undefined) {
+        sheets.onDismiss(closingEntryId);
+      }
+      if (payeeExiting) {
+        setLastPayee(undefined);
+      }
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [closingEntryId, reduced, sheets]);
-
-  useEffect(() => {
-    if (!payeeExiting) {
-      return;
-    }
-    const timer = window.setTimeout(
-      () => setLastPayee(undefined),
-      stackMotion.out_right.duration,
-    );
-    return () => window.clearTimeout(timer);
-  }, [payeeExiting]);
+  }, [closingEntryId, payeeExiting, reduced, sheets]);
 
   const topPushed = settingsState === "open" || shouldShowPayee;
   const baseRef = useRef<HTMLDivElement>(null);
   const topLayerRef = useRef<HTMLDivElement>(null);
 
-  // Sync browser History API so Android hardware Back & browser Back pop sheets/screens
-  // instead of immediately exiting the PWA.
-  const desiredDepth =
+  // Single back-trap entry in History API so hardware/browser Back pops the topmost
+  // sheet or screen cleanly without ever calling history.back() programmatically.
+  const openCount =
     (settingsState === "open" ? 1 : 0) +
     sheets.stack.filter((entry) => !entry.closing).length;
-  const historyDepthRef = useRef(0);
-  const desiredDepthRef = useRef(desiredDepth);
+  const trapActiveRef = useRef(false);
+  const openCountRef = useRef(openCount);
   const backHandlerRef = useRef<() => void>(() => {});
+
   useEffect(() => {
-    desiredDepthRef.current = desiredDepth;
+    openCountRef.current = openCount;
     backHandlerRef.current = () => {
       if (settingsState === "open") {
         closeSettings();
@@ -223,27 +223,21 @@ function App() {
         sheets.back();
       }
     };
-  }, [desiredDepth, settingsState, closeSettings, sheets]);
+  }, [openCount, settingsState, closeSettings, sheets]);
 
   useEffect(() => {
-    try {
-      history.replaceState({ qrnow: 0 }, "");
-    } catch {
-      // Ignore restricted history contexts.
-    }
-    const onPopState = (event: PopStateEvent) => {
-      const popState: unknown = event.state;
-      const rawDepth =
-        typeof popState === "object" &&
-        popState !== null &&
-        "qrnow" in popState
-          ? popState.qrnow
-          : 0;
-      const nextDepth =
-        typeof rawDepth === "number" ? Math.max(0, rawDepth) : 0;
-      historyDepthRef.current = nextDepth;
-      if (nextDepth < desiredDepthRef.current) {
+    const onPopState = () => {
+      trapActiveRef.current = false;
+      if (openCountRef.current > 0) {
         backHandlerRef.current();
+        if (openCountRef.current > 1) {
+          try {
+            history.pushState({ qrnowTrap: true }, "");
+            trapActiveRef.current = true;
+          } catch {
+            // Ignore restricted history contexts.
+          }
+        }
       }
     };
     window.addEventListener("popstate", onPopState);
@@ -251,26 +245,15 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const current = historyDepthRef.current;
-    if (desiredDepth > current) {
-      for (let d = current + 1; d <= desiredDepth; d++) {
-        try {
-          history.pushState({ qrnow: d }, "");
-        } catch {
-          break;
-        }
-      }
-      historyDepthRef.current = desiredDepth;
-    } else if (desiredDepth < current) {
-      const delta = desiredDepth - current;
-      historyDepthRef.current = desiredDepth;
+    if (openCount > 0 && !trapActiveRef.current) {
       try {
-        history.go(delta);
+        history.pushState({ qrnowTrap: true }, "");
+        trapActiveRef.current = true;
       } catch {
         // Ignore restricted history contexts.
       }
     }
-  }, [desiredDepth]);
+  }, [openCount]);
 
   // Interactive left-edge swipe-back for iOS PWA & mobile browsers on PayeePage / SettingsScreen.
   useEffect(() => {
@@ -279,6 +262,9 @@ function App() {
     if (!layer || !topPushed || hasOverlaySheets) {
       return;
     }
+    const baseDepth = stackMotion.out_left.to;
+    const baseDim = stackMotion.out_left.alpha[1];
+    let resetTimer: number | undefined;
     let swipe: {
       startX: number;
       startY: number;
@@ -291,7 +277,9 @@ function App() {
     } | null = null;
 
     const clearInline = () => {
+      resetTimer = undefined;
       layer.style.transition = "";
+      layer.style.animation = "";
       layer.style.transform = "";
       if (base) {
         base.style.transition = "";
@@ -303,6 +291,10 @@ function App() {
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         return;
+      }
+      if (resetTimer !== undefined) {
+        window.clearTimeout(resetTimer);
+        clearInline();
       }
       const touch = e.touches[0];
       const rect = layer.getBoundingClientRect();
@@ -352,8 +344,8 @@ function App() {
       layer.style.transform = `translate3d(${tx}px, 0, 0)`;
       if (base) {
         base.style.transition = "none";
-        base.style.transform = `translate3d(${-25 * (1 - progress)}%, 0, 0)`;
-        base.style.opacity = String(0.85 + 0.15 * progress);
+        base.style.transform = `translate3d(${baseDepth * (1 - progress)}%, 0, 0)`;
+        base.style.opacity = String(baseDim + (1 - baseDim) * progress);
       }
     };
 
@@ -386,7 +378,7 @@ function App() {
           base.style.transform = "";
           base.style.opacity = "";
         }
-        window.setTimeout(clearInline, 280);
+        resetTimer = window.setTimeout(clearInline, 280);
       }
     };
 
@@ -395,6 +387,9 @@ function App() {
     layer.addEventListener("touchend", onTouchEnd, { passive: true });
     layer.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
+      if (resetTimer !== undefined) {
+        window.clearTimeout(resetTimer);
+      }
       layer.removeEventListener("touchstart", onTouchStart);
       layer.removeEventListener("touchmove", onTouchMove);
       layer.removeEventListener("touchend", onTouchEnd);
@@ -407,14 +402,7 @@ function App() {
       <div className="screen screen-centered">
         <EmptyState
           icon="Info"
-          title={
-            blocked
-              ? m.t(
-                  "Changes couldn’t be saved. Reload to reopen the latest library.",
-                  "Perubahan gagal disimpan. Muat semula untuk membuka pustaka terkini.",
-                )
-              : m.app.storageOpenFailed
-          }
+          title={blocked ? m.web.saveBlocked : m.app.storageOpenFailed}
           action={{
             label: m.sheets.pickers.retry,
             onPress: () => location.reload(),
@@ -534,40 +522,20 @@ function App() {
 
       {installPrompt.guideOpen && (
         <Dialog
-          title={m.t("Install QRNow", "Pasang QRNow")}
+          title={m.web.installTitle}
           icon="Download"
           onDismiss={installPrompt.closeGuide}
           m={m}
         >
           {installPrompt.guideKind === "firefox" ? (
             <>
-              <p className="dialog-text">
-                {m.t(
-                  "1. Tap the ⋮ menu button in Firefox.",
-                  "1. Ketik butang menu ⋮ dalam Firefox.",
-                )}
-              </p>
-              <p className="dialog-text">
-                {m.t(
-                  "2. Tap Add app to home screen.",
-                  "2. Ketik Tambah aplikasi ke skrin utama.",
-                )}
-              </p>
+              <p className="dialog-text">{m.web.firefoxStep1}</p>
+              <p className="dialog-text">{m.web.firefoxStep2}</p>
             </>
           ) : (
             <>
-              <p className="dialog-text">
-                {m.t(
-                  "1. Tap the Share button in Safari’s toolbar.",
-                  "1. Ketik butang Kongsi pada bar alat Safari.",
-                )}
-              </p>
-              <p className="dialog-text">
-                {m.t(
-                  "2. Scroll down and tap Add to Home Screen.",
-                  "2. Tatal ke bawah dan ketik Tambah ke Skrin Utama.",
-                )}
-              </p>
+              <p className="dialog-text">{m.web.iosStep1}</p>
+              <p className="dialog-text">{m.web.iosStep2}</p>
             </>
           )}
         </Dialog>

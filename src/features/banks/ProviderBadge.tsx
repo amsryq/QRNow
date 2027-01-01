@@ -1,6 +1,11 @@
 import { Image, View } from "nitro-ui-renderer";
 import type { Provider } from "./catalog";
 import {
+  fitWordmarkSize,
+  isLightHex,
+  providerMonogram,
+} from "./assets";
+import {
   providerRasterIcons,
   providerSvgIcons,
   providerWordmarks,
@@ -9,31 +14,6 @@ import { Glyph } from "../../ui/components/Glyph";
 import { HAIRLINE } from "../../ui/theme/layout";
 import { Label } from "../../ui/components/Label";
 import { useTheme } from "../../ui/theme/ThemeProvider";
-
-function isLightHex(hex: string): boolean {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) {
-    return false;
-  }
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  return 0.299 * r + 0.587 * g + 0.114 * b > 165;
-}
-
-function providerMonogram(name: string): string {
-  const words = name
-    .trim()
-    .split(/[\s.-]+/)
-    .filter(Boolean);
-  if (words.length >= 2) {
-    return (Array.from(words[0])[0] + Array.from(words[1])[0]).toUpperCase();
-  }
-  return Array.from(words[0] ?? "")
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
 
 export function ProviderIcon({
   provider,
@@ -153,10 +133,11 @@ export function ProviderWordmark({
 
   const wordmark = providerWordmarks[provider.id];
   if (wordmark) {
-    const width = Math.round(
-      Math.min(height * wordmark.aspectRatio, maxWidth),
+    const { width, height: fittedHeight } = fitWordmarkSize(
+      wordmark.aspectRatio,
+      height,
+      maxWidth,
     );
-    const fittedHeight = Math.max(12, Math.round(width / wordmark.aspectRatio));
     const WordmarkSvg = wordmark.Component;
     const inkColor =
       onLightSurface || !dark ? wordmark.lightColor : wordmark.darkColor;

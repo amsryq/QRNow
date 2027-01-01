@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { inspectQrPayload } from "../../src/features/qr/metadata";
 import { payeeDisplayName } from "../../src/features/payees/model";
+import { presentPayeeCodes } from "../../src/features/payees/view";
 import type { LibraryState } from "../../src/app/libraryEngine";
-import type { ActiveSheet, SheetEntry } from "../../src/app/navigation/sheetState";
+import type {
+  ActiveSheet,
+  SheetEntry,
+} from "../../src/app/navigation/sheetState";
 import type { AppMessages } from "../../src/i18n/messages";
 import type { SavedQr } from "../../src/types/models";
 import { engine } from "../platform";
@@ -10,12 +13,14 @@ import {
   AlertDialog,
   AnchoredMenu,
   Avatar,
-  Button,
   Dialog,
   Icon,
+  ListGroup,
+  ListRow,
 } from "../ui/primitives";
 import type { IconName, MenuAnchor } from "../ui/primitives";
-import { QrDeck, exportQrCard, useDeck } from "../components/QrPreview";
+import { QrDeck, QrExportActions, useDeck } from "../components/QrPreview";
+import { DeleteQrDialog } from "../sheets/DeleteQrDialog";
 
 export function PayeePage({
   entry,
@@ -91,38 +96,13 @@ export function PayeePage({
     payee && openSheet({ kind: "payee", payeeId: payee.id, editing: true });
   const addQr = () => openSheet({ kind: "add", payeeId: owner });
 
-  const codes = items.map((item) =>
-    inspectQrPayload(item.payload, item.providerOverride),
+  const { labels, code, providerInfo, qrLabel } = presentPayeeCodes(
+    items,
+    index,
+    m,
   );
-  const banks = codes.map((meta) =>
-    meta.providerInfo?.id === "tng"
-      ? "TNG"
-      : meta.provider?.replace(/ Bank$/, ""),
-  );
-  const labels = items.map((item, i) => {
-    const bank = banks[i];
-    if (bank && banks.indexOf(bank) === banks.lastIndexOf(bank)) {
-      return bank;
-    }
-    return (
-      item.qrNameOverride ||
-      codes[i].code?.qrName ||
-      bank ||
-      m.library.unknownProvider
-    );
-  });
-
-  const activeMeta = codes[index];
-  const code = activeMeta?.code;
-  const providerInfo = activeMeta?.providerInfo ?? null;
-  const qrLabel =
-    qr?.qrNameOverride ||
-    (providerInfo?.id === "tng" ? "TNG eWallet" : banks[index]) ||
-    labels[index] ||
-    "";
   const favorite =
     qr && (state.pendingFavoriteId === qr.id ? !qr.favorite : qr.favorite);
-  const canShare = typeof navigator.share === "function";
 
   const actions: ReadonlyArray<
     readonly [IconName, string, "edit" | "move" | "preview" | "info"]
@@ -151,7 +131,7 @@ export function PayeePage({
       <div className={`top-app-bar ${raised ? "top-app-bar-raised" : ""}`}>
         <button
           type="button"
-          className="top-bar-icon-btn"
+          className="icon-btn icon-btn-lg"
           aria-label={m.settings.back}
           onClick={onBack}
         >
@@ -166,7 +146,7 @@ export function PayeePage({
           <button
             ref={menuBtnRef}
             type="button"
-            className="top-bar-icon-btn"
+            className="icon-btn icon-btn-lg"
             aria-label={copy.options}
             onClick={() => {
               const rect = menuBtnRef.current?.getBoundingClientRect();
@@ -191,7 +171,7 @@ export function PayeePage({
       >
         <div className="payee-hero">
           <Avatar name={name} size={60} />
-          <div className="payee-hero-copy">
+          <div className="row-copy payee-hero-copy">
             <h1 className="payee-hero-name">{name}</h1>
             <div className="payee-hero-meta">
               {items[0] && (
@@ -199,9 +179,7 @@ export function PayeePage({
                   {m.sheets.editor[items[0].qrType]}
                 </span>
               )}
-              <span className="payee-qr-count">
-                {m.library.qrCount(items.length)}
-              </span>
+              <span className="row-sub">{m.library.qrCount(items.length)}</span>
             </div>
           </div>
           {payee && (
@@ -286,44 +264,15 @@ export function PayeePage({
                       <span className="reference-val">{code.reference}</span>
                     </div>
                   )}
-                  <div className="payee-export-buttons">
-                    <Button
-                      variant={canShare ? "secondary" : "primary"}
-                      icon="Download"
-                      label={m.sheets.preview.saveImage}
-                      grow
-                      onClick={() =>
-                        void exportQrCard({
-                          mode: "save",
-                          raw: qr.payload,
-                          name: qr.qrNameOverride || code.qrName,
-                          provider: providerInfo,
-                          m,
-                          tell,
-                          onExport: () => void engine.recordQrExport(qr.id),
-                        })
-                      }
-                    />
-                    {canShare && (
-                      <Button
-                        variant="primary"
-                        icon="Share2"
-                        label={m.sheets.preview.share}
-                        grow
-                        onClick={() =>
-                          void exportQrCard({
-                            mode: "share",
-                            raw: qr.payload,
-                            name: qr.qrNameOverride || code.qrName,
-                            provider: providerInfo,
-                            m,
-                            tell,
-                            onExport: () => void engine.recordQrExport(qr.id),
-                          })
-                        }
-                      />
-                    )}
-                  </div>
+                  <QrExportActions
+                    className="payee-export-buttons"
+                    raw={qr.payload}
+                    name={qr.qrNameOverride || code.qrName}
+                    provider={providerInfo}
+                    m={m}
+                    tell={tell}
+                    onExport={() => void engine.recordQrExport(qr.id)}
+                  />
                 </div>
               )}
 
@@ -336,7 +285,7 @@ export function PayeePage({
                 </div>
                 <button
                   type="button"
-                  className={`qr-star-btn ${favorite ? "qr-star-active" : ""}`}
+                  className={`icon-btn icon-btn-lg qr-star-btn ${favorite ? "accent-icon" : "muted-icon"}`}
                   aria-label={
                     favorite
                       ? m.sheets.entry.removeFavorite
@@ -352,45 +301,33 @@ export function PayeePage({
                     });
                   }}
                 >
-                  <Icon
-                    name={favorite ? "StarFilled" : "Star"}
-                    size={22}
-                  />
+                  <Icon name={favorite ? "StarFilled" : "Star"} size={22} />
                 </button>
               </div>
 
-              <div className="payee-action-group">
+              <ListGroup>
                 {actions.map(([icon, label, view]) => (
-                  <button
-                    type="button"
+                  <ListRow
                     key={view}
-                    className="payee-action-row"
+                    icon={icon}
+                    label={label}
+                    chevron
                     onClick={() =>
                       openSheet({ kind: "qr", qrId: qr.id, view })
                     }
-                  >
-                    <Icon name={icon} size={20} className="muted-icon" />
-                    <span className="payee-action-label">{label}</span>
-                    <Icon
-                      name="ChevronRight"
-                      size={18}
-                      className="muted-icon"
-                    />
-                  </button>
+                  />
                 ))}
-              </div>
+              </ListGroup>
 
-              <button
-                type="button"
-                data-testid="open-delete-qr"
-                className="payee-action-row payee-action-danger"
-                onClick={() => setDeleting("qr")}
-              >
-                <Icon name="Trash2" size={20} />
-                <span className="payee-action-label">
-                  {m.sheets.entry.deleteConfirm}
-                </span>
-              </button>
+              <div className="payee-danger-wrap">
+                <ListRow
+                  testID="open-delete-qr"
+                  icon="Trash2"
+                  variant="destructive"
+                  label={m.sheets.entry.deleteConfirm}
+                  onClick={() => setDeleting("qr")}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -415,28 +352,17 @@ export function PayeePage({
       )}
 
       {deleting === "qr" && qr && (
-        <AlertDialog
-          title={m.sheets.entry.deleteConfirm}
-          destructive
-          icon="Trash2"
-          confirmLabel={m.sheets.entry.deleteConfirm}
-          onCancel={() => setDeleting(undefined)}
-          onConfirm={() => {
-            setDeleting(undefined);
-            void engine.removeItem(qr.id).then((ok) => {
-              if (ok && items.length <= 1) {
-                onCloseAll();
-              }
-            });
-          }}
+        <DeleteQrDialog
+          qrId={qr.id}
+          state={state}
           m={m}
-        >
-          <p className="dialog-text">
-            {m.sheets.entry.deletePrompt(
-              qr.qrNameOverride || code?.qrName || m.library.unavailableQr,
-            )}
-          </p>
-        </AlertDialog>
+          onDismiss={() => setDeleting(undefined)}
+          onRemoved={() => {
+            if (items.length <= 1) {
+              onCloseAll();
+            }
+          }}
+        />
       )}
 
       {deleting === "payee" && payee && (

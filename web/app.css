@@ -13,6 +13,8 @@
   --stack-depth: -25%;
   --stack-dim: 0.85;
   --bottom: calc(12px + env(safe-area-inset-bottom));
+  --group-radius: 16px;
+  --row-bg: var(--card);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -167,6 +169,8 @@ p {
   overflow-wrap: anywhere;
 }
 
+/* ── Shared Utilities ── */
+
 .glyph {
   display: inline-block;
   flex: none;
@@ -217,6 +221,60 @@ p {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+
+.icon-btn {
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: transform var(--fast);
+}
+
+.icon-btn-sm {
+  width: 36px;
+  height: 36px;
+}
+
+.icon-btn-md {
+  width: 44px;
+  height: 44px;
+}
+
+.icon-btn-lg {
+  width: 48px;
+  height: 48px;
+}
+
+.row-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
+.row-title-strong {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.row-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--onSurfaceVariant);
+}
+
+.list-row-selected .row-sub {
+  color: var(--onPrimaryContainer);
 }
 
 /* ── Avatars & Provider Badges ── */
@@ -367,6 +425,13 @@ p {
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
+.btn-outlined {
+  border: 1px solid var(--outline);
+  color: var(--primary);
+  padding: 0 18px;
+  flex: none;
+}
+
 .btn-icon-only {
   width: 48px;
   min-height: 48px;
@@ -424,25 +489,6 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.btn-outlined {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 52px;
-  padding: 0 18px;
-  border-radius: 26px;
-  border: 1px solid var(--outline);
-  color: var(--primary);
-  font-size: 15px;
-  font-weight: 600;
-  flex: none;
-  transition: transform var(--fast);
-}
-
-.btn-outlined:active {
-  transform: scale(0.97);
 }
 
 .icon-btn-group {
@@ -561,21 +607,6 @@ p {
   flex: none;
 }
 
-.search-submit-btn,
-.field-clear-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary);
-}
-
-.field-clear-btn {
-  color: var(--onSurfaceVariant);
-}
-
 /* ── Filter Chips ── */
 
 .chip-row {
@@ -622,7 +653,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  border-radius: 16px;
+  border-radius: var(--group-radius);
   overflow: hidden;
 }
 
@@ -634,7 +665,7 @@ p {
   min-height: 52px;
   padding: 10px 16px;
   text-align: left;
-  background: var(--card);
+  background: var(--row-bg);
   color: var(--onSurface);
   font-size: 16px;
   line-height: 24px;
@@ -652,7 +683,7 @@ p {
 }
 
 .list-row-standalone {
-  border-radius: 16px;
+  border-radius: var(--group-radius);
 }
 
 .list-row-rich {
@@ -765,7 +796,7 @@ p {
   border-radius: 22px;
 }
 
-/* ── Spinner ── */
+/* ── Spinner & Empty State ── */
 
 .spinner {
   display: inline-block;
@@ -793,8 +824,6 @@ p {
   }
 }
 
-/* ── Empty State ── */
-
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -803,6 +832,11 @@ p {
   padding: 24px 0;
   gap: 16px;
   margin: auto;
+}
+
+.empty-state-compact {
+  padding: 32px 16px;
+  gap: 12px;
 }
 
 .empty-state-copy {
@@ -843,6 +877,21 @@ p {
   flex: 1;
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.beta-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--secondaryContainer);
+  color: var(--onSecondaryContainer);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .credit-row {
@@ -902,25 +951,11 @@ p {
   display: block;
 }
 
-.install-card-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
 .install-card-title {
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
   color: var(--onSurface);
-}
-
-.install-card-sub {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--onSurfaceVariant);
 }
 
 .install-card-btn {
@@ -931,17 +966,6 @@ p {
   color: var(--onPrimary);
   font-size: 13px;
   font-weight: 600;
-  flex: none;
-}
-
-.install-card-close {
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--onSurfaceVariant);
   flex: none;
 }
 
@@ -1048,14 +1072,6 @@ p {
   color: var(--onSurfaceVariant);
 }
 
-.entity-row-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .entity-row-title {
   font-size: 16px;
   line-height: 24px;
@@ -1074,12 +1090,6 @@ p {
   font-weight: 500;
   color: var(--primary);
   flex: none;
-}
-
-.entity-row-subtitle {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--onSurfaceVariant);
 }
 
 .list-loading {
@@ -1200,14 +1210,14 @@ p {
   top: 6px;
   bottom: 6px;
   left: 6px;
-  width: 106px;
+  width: calc(50% - 6px);
   border-radius: 22px;
   background: var(--primaryContainer);
   transition: transform var(--fast);
 }
 
 .dock-nav-discover .dock-pill {
-  transform: translateX(106px);
+  transform: translateX(100%);
 }
 
 .dock-tab {
@@ -1334,22 +1344,12 @@ p {
   align-items: center;
   gap: 2px;
   flex: none;
+  color: var(--onSurface);
   transition: background-color 0.18s ease;
 }
 
 .top-app-bar-raised {
   background: var(--surfaceContainer);
-}
-
-.top-bar-icon-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--onSurface);
-  flex: none;
 }
 
 .top-bar-title {
@@ -1396,10 +1396,6 @@ p {
 }
 
 .payee-hero-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
   gap: 6px;
 }
 
@@ -1428,12 +1424,6 @@ p {
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
-}
-
-.payee-qr-count {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--onSurfaceVariant);
 }
 
 .payee-edit-pill {
@@ -1474,6 +1464,15 @@ p {
   position: relative;
   z-index: 1;
   padding: 12px 22px 16px;
+  --group-radius: 20px;
+}
+
+[data-theme="dark"] .payee-body {
+  --row-bg: var(--surfaceContainerHigh);
+}
+
+.payee-danger-wrap {
+  margin-top: 10px;
 }
 
 .payee-selector-row {
@@ -1492,7 +1491,7 @@ p {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: var(--card);
+  background: var(--row-bg);
   color: var(--onSurfaceVariant);
   font-size: 14px;
   font-weight: 600;
@@ -1501,10 +1500,6 @@ p {
     border-radius var(--fast),
     background-color 0.18s ease,
     color 0.18s ease;
-}
-
-[data-theme="dark"] .payee-segment:not(.payee-segment-active) {
-  background: var(--surfaceContainerHigh);
 }
 
 .payee-segment-first {
@@ -1539,14 +1534,10 @@ p {
   margin-top: 14px;
   padding: 12px;
   border-radius: 24px;
-  background: var(--card);
+  background: var(--row-bg);
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-[data-theme="dark"] .payee-export-card {
-  background: var(--surfaceContainerHigh);
 }
 
 .payee-export-buttons {
@@ -1622,62 +1613,8 @@ p {
   white-space: nowrap;
 }
 
-.qr-star-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--onSurfaceVariant);
-  flex: none;
-  transition: transform var(--fast);
-}
-
 .qr-star-btn:active {
   transform: scale(0.8);
-}
-
-.qr-star-active {
-  color: var(--primary);
-}
-
-.payee-action-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  border-radius: 20px;
-  overflow: hidden;
-}
-
-.payee-action-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  min-height: 54px;
-  padding: 0 14px 0 16px;
-  background: var(--card);
-  color: var(--onSurface);
-  font-size: 16px;
-  line-height: 24px;
-  border-radius: 4px;
-  text-align: left;
-}
-
-[data-theme="dark"] .payee-action-row {
-  background: var(--surfaceContainerHigh);
-}
-
-.payee-action-label {
-  flex: 1;
-  min-width: 0;
-}
-
-.payee-action-danger {
-  margin-top: 10px;
-  border-radius: 20px;
-  color: var(--error);
 }
 
 /* ── DuitNow Card & 3D QrDeck ── */
@@ -1761,7 +1698,7 @@ p {
 }
 
 .duitnow-deck .duitnow-panel {
-  padding: 10px 10px 10px;
+  padding: 10px;
   border-radius: 16px;
 }
 
@@ -2019,18 +1956,6 @@ p {
   margin-top: 2px;
 }
 
-.sheet-close-btn,
-.sheet-fav-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--onSurfaceVariant);
-  flex: none;
-}
-
 .sheet-fav-active {
   background: var(--primaryContainer);
   color: var(--onPrimaryContainer);
@@ -2128,16 +2053,6 @@ p {
   padding: 0 4px;
 }
 
-.field-info-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--onSurfaceVariant);
-}
-
 .field-hint {
   font-size: 12px;
   line-height: 16px;
@@ -2163,38 +2078,6 @@ p {
   gap: 8px;
 }
 
-.picker-row-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.picker-row-title {
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 500;
-}
-
-.picker-row-sub {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--onSurfaceVariant);
-}
-
-.list-row-selected .picker-row-sub {
-  color: var(--onPrimaryContainer);
-}
-
-.picker-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 32px 16px;
-}
-
 .circle-edit-badge {
   width: 36px;
   height: 36px;
@@ -2217,26 +2100,6 @@ p {
   border-radius: 16px;
   border: 1px solid var(--outlineVariant);
   background: var(--card);
-}
-
-.move-summary-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.move-summary-title {
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 600;
-}
-
-.move-summary-sub {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--onSurfaceVariant);
 }
 
 .info-card {
@@ -2510,13 +2373,26 @@ p {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transform-origin: top center;
   animation: menu-pop var(--spatial);
+}
+
+.anchored-above {
+  transform-origin: bottom center;
+  animation-name: menu-pop-up;
 }
 
 @keyframes menu-pop {
   from {
     opacity: 0;
     transform: scale(0.92, 0.84) translateY(-8px);
+  }
+}
+
+@keyframes menu-pop-up {
+  from {
+    opacity: 0;
+    transform: scale(0.92, 0.84) translateY(8px);
   }
 }
 

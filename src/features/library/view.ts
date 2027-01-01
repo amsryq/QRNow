@@ -5,7 +5,7 @@ import { inspectQrPayload } from "../qr/metadata";
 import { matchesSavedItem } from "./filters";
 import type { SavedFilterGroup } from "./filters";
 import { payeeDisplayName } from "../payees/model";
-import type { BookmarkedListing, DirectoryListing, LibraryItem, Payee, SavedQr } from "../../types/models";
+import type { BookmarkedListing, DirectoryListing, DirectoryResult, LibraryItem, Payee, SavedQr } from "../../types/models";
 import type { AppMessages } from "../../i18n/messages";
 import type { EntityRowData, TileItemData } from "../../ui/components/Collection";
 
@@ -201,6 +201,24 @@ export function presentSavedLibrary({
     isEmpty: rows.length === 0 && favorites.length === 0,
     hasAnyItems: items.length > 0,
   };
+}
+
+export function formatDistanceKm(distanceKm?: number): string | undefined {
+  if (distanceKm === undefined) {
+    return undefined;
+  }
+  return distanceKm < 0.1 ? "<0.1 km" : `${distanceKm.toFixed(1)} km`;
+}
+
+export function presentDiscoverRows(
+  items: ReadonlyArray<DirectoryResult>,
+  onOpen: (selected: DirectoryResult) => void,
+): Array<EntityRowData> {
+  return items.map((listing) => ({
+    ...presentDirectoryListingRow(listing, onOpen),
+    distance: formatDistanceKm(listing.distanceKm),
+    subtitle: listingLocation(listing),
+  }));
 }
 
 export function noMatches(

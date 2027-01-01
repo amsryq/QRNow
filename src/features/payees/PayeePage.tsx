@@ -15,8 +15,8 @@ import {
 import type { ReactNode } from "react";
 import { useApp, useExitWrite } from "../../app/AppProvider";
 import type { SheetEntry } from "../../app/navigation/sheetState";
-import { inspectQrPayload } from "../qr/metadata";
 import { payeeDisplayName } from "./model";
+import { presentPayeeCodes } from "./view";
 import type { SavedQr } from "../../types/models";
 import { haptic, libraryStore } from "../../native/store";
 import { useMessages } from "../../i18n/Localization";
@@ -310,31 +310,7 @@ export function PayeePage({
     payee &&
     sheets.openSheet({ kind: "payee", payeeId: payee.id, editing: true });
   const add = () => sheets.openSheet({ kind: "add", payeeId: owner });
-  const codes = items.map((item) =>
-    inspectQrPayload(item.payload, item.providerOverride),
-  );
-  const banks = codes.map((meta) =>
-    meta.providerInfo?.id === "tng"
-      ? "TNG"
-      : meta.provider?.replace(/ Bank$/, ""),
-  );
-  const labels = items.map((item, i) => {
-    const bank = banks[i];
-    if (bank && banks.indexOf(bank) === banks.lastIndexOf(bank)) {
-      return bank;
-    }
-    return (
-      item.qrNameOverride ||
-      codes[i].code?.qrName ||
-      bank ||
-      messages.library.unknownProvider
-    );
-  });
-  const code = codes[index]?.code;
-  const qrLabel =
-    qr?.qrNameOverride ||
-    (codes[index]?.providerInfo?.id === "tng" ? "TNG eWallet" : banks[index]) ||
-    labels[index];
+  const { labels, code, qrLabel } = presentPayeeCodes(items, index, messages);
   const favorite =
     qr && (state.pendingFavoriteId === qr.id ? !qr.favorite : qr.favorite);
   const actions: Array<

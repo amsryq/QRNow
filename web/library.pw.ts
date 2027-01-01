@@ -47,6 +47,7 @@ test("save, reopen offline, detect duplicates and delete", async ({
   const download = page.waitForEvent("download");
   await page.getByText("Save image").click();
   const path = await (await download).path();
+  await expect(page.locator(".qr-heading-subtitle")).toContainText("Used");
   await page.getByRole("button", { name: "Add to favorites" }).click();
   await expect(
     page.getByRole("button", { name: "Remove from favorites" }),
@@ -67,7 +68,7 @@ test("save, reopen offline, detect duplicates and delete", async ({
   await expect(page.getByText("Already saved")).toBeVisible();
   await page.getByTestId("open-delete-qr").click();
   await page
-    .getByRole("dialog", { name: "Delete QR" })
+    .getByRole("dialog", { name: "Delete QR?" })
     .getByRole("button", { name: "Delete QR" })
     .click();
   await expect(page.getByText("No saved QRs yet")).toBeVisible();
@@ -86,6 +87,7 @@ test("fixed amounts cannot be saved", async ({ page }) => {
 
 test("private search stays local and changed donations disappear", async ({
   page,
+  context,
 }, info) => {
   const [listing] = (
     await fixtureDirectory.search(
@@ -94,7 +96,7 @@ test("private search stays local and changed donations disappear", async ({
     )
   ).items;
   let requests = 0;
-  await page.route("**/api/institutions?*", (route) => {
+  await context.route("**/api/institutions?*", (route) => {
     expect(route.request().url()).not.toContain("private");
     requests++;
     return route.fulfill({
@@ -117,7 +119,7 @@ test("private search stays local and changed donations disappear", async ({
   expect(requests).toBe(0);
   await page.getByText("Charity", { exact: true }).click();
   await page.getByText(listing.name).click();
-  await expect(page.locator(".publicqr img").first()).toBeVisible();
+  await expect(page.getByTestId("public-qr").locator("img").first()).toBeVisible();
   const bookmarkSwitch = page.getByRole("switch", { name: "Bookmark" });
   await expect(bookmarkSwitch).toHaveAttribute("aria-checked", "false");
   await bookmarkSwitch.click();
@@ -129,7 +131,7 @@ test("private search stays local and changed donations disappear", async ({
   });
   await page.getByText(listing.name).click();
   await expect(page.getByText(/Details may have changed/)).toBeVisible();
-  await expect(page.locator(".publicqr img")).toHaveCount(0);
+  await expect(page.getByTestId("public-qr")).toHaveCount(0);
 });
 
 test("an older tab cannot overwrite newer scans", async ({ page, context }) => {

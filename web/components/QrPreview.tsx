@@ -22,14 +22,33 @@ import {
   stepSpring,
 } from "../../src/features/qr/deckMotion";
 import { springs } from "../../src/ui/theme/springs";
+import { WORDMARK_META } from "../../src/features/banks/assets";
 import type { Provider } from "../../src/features/banks/catalog";
 import type { SavedQr } from "../../src/types/models";
 import type { AppMessages } from "../../src/i18n/messages";
+import { prefersReducedMotion } from "../motion";
 import { Avatar, Button, Icon, Spinner } from "../ui/primitives";
 import { ProviderWordmark } from "../ui/ProviderBadge";
-import { WORDMARK_META } from "../ui/bankAssets";
 
 const DUITNOW_PINK = QR_PARAMS.previewInkColor;
+
+function canSharePngFile(): boolean {
+  if (typeof navigator.share !== "function") {
+    return false;
+  }
+  if (typeof navigator.canShare !== "function") {
+    return false;
+  }
+  try {
+    return navigator.canShare({
+      files: [new File([], "QRNow.png", { type: "image/png" })],
+    });
+  } catch {
+    return false;
+  }
+}
+
+const CAN_SHARE_FILE = canSharePngFile();
 
 function context(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -135,11 +154,11 @@ function roundRectPath(
   ctx.closePath();
 }
 
-export async function renderExportCardPng(
+async function renderExportCardBlob(
   raw: string,
   name: string,
   provider?: Provider | null,
-): Promise<string | null> {
+): Promise<Blob | null> {
   if (eligibility(raw).verdict !== "eligible") {
     return null;
   }
@@ -176,57 +195,55 @@ export async function renderExportCardPng(
   card.height = 1660;
   const ctx = context(card);
 
-  // Pink DuitNow outer frame
   ctx.fillStyle = DUITNOW_PINK;
   roundRectPath(ctx, 0, 0, card.width, card.height, 64);
   ctx.fill();
 
-  // White inner card panel
   const pad = 40;
   const panelHeight = card.height - 150;
   ctx.fillStyle = QR_PARAMS.backgroundColor;
   roundRectPath(ctx, pad, pad, card.width - pad * 2, panelHeight, 44);
   ctx.fill();
 
-  // DuitNow QR Logo
   const logoH = 240;
   const logoW = Math.round(logoH * (2400 / 2610));
   ctx.drawImage(logo, (card.width - logoW) / 2, 86, logoW, logoH);
 
-  // Crisp QR code
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(qrCanvas, 120, 350, 840, 840);
   ctx.imageSmoothingEnabled = true;
 
-  // Name
   ctx.textAlign = "center";
   ctx.fillStyle = "#14213D";
-  ctx.font = '600 58px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font =
+    '600 58px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.fillText(name, card.width / 2, 1295, 900);
 
-  // Provider wordmark or text
   if (wordmarkImg && wmMeta) {
     const h = 92;
     const w = Math.min(Math.round(h * wmMeta.aspectRatio), 600);
     const fh = Math.max(40, Math.round(w / wmMeta.aspectRatio));
     ctx.drawImage(wordmarkImg, (card.width - w) / 2, 1365, w, fh);
   } else if (provider) {
-    ctx.font = '600 46px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.font =
+      '600 46px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillText(provider.name, card.width / 2, 1425, 900);
   }
 
-  // Footer
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = '600 44px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font =
+    '600 44px Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.fillText("Malaysia National QR", card.width / 2, card.height - 46);
 
   if (readCanvas(card) !== raw) {
     return null;
   }
-  return card.toDataURL("image/png");
+  return new Promise((resolve) => {
+    card.toBlob(resolve, "image/png");
+  });
 }
 
-export async function exportQrCard({
+async function exportQrCard({
   mode,
   raw,
   name,
@@ -244,27 +261,26 @@ export async function exportQrCard({
   readonly onExport?: () => void;
 }) {
   try {
-    const png = await renderExportCardPng(raw, name, provider);
-    if (!png) {
+    const blob = await renderExportCardBlob(raw, name, provider);
+    if (!blob) {
       tell(m.sheets.preview.exportFailed);
       return;
     }
-    if (mode === "share" && typeof navigator.share === "function") {
-      const bytes = Uint8Array.from(atob(png.split(",")[1]), (c) =>
-        c.charCodeAt(0),
-      );
-      const file = new File([bytes], "QRNow.png", { type: "image/png" });
+    if (mode === "share" && CAN_SHARE_FILE) {
+      const file = new File([blob], "QRNow.png", { type: "image/png" });
       await navigator.share({ files: [file] });
       onExport?.();
       tell(m.sheets.preview.shareOpened);
       return;
     }
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = png;
+    link.href = url;
     link.download = "QRNow.png";
     document.body.append(link);
     link.click();
     link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     onExport?.();
     tell(m.sheets.preview.imageSaved);
   } catch (error) {
@@ -278,6 +294,65 @@ export async function exportQrCard({
     }
     tell(m.sheets.preview.exportFailed);
   }
+}
+
+export function QrExportActions({
+  raw,
+  name,
+  provider,
+  m,
+  tell,
+  onExport,
+  className = "qr-export-actions",
+}: {
+  readonly raw: string;
+  readonly name: string;
+  readonly provider?: Provider | null;
+  readonly m: AppMessages;
+  readonly tell: (msg: string) => void;
+  readonly onExport?: () => void;
+  readonly className?: string;
+}) {
+  return (
+    <div className={className}>
+      <Button
+        variant={CAN_SHARE_FILE ? "secondary" : "primary"}
+        icon="Download"
+        label={m.sheets.preview.saveImage}
+        grow
+        onClick={() =>
+          void exportQrCard({
+            mode: "save",
+            raw,
+            name,
+            provider,
+            m,
+            tell,
+            onExport,
+          })
+        }
+      />
+      {CAN_SHARE_FILE && (
+        <Button
+          variant="primary"
+          icon="Share2"
+          label={m.sheets.preview.share}
+          grow
+          onClick={() =>
+            void exportQrCard({
+              mode: "share",
+              raw,
+              name,
+              provider,
+              m,
+              tell,
+              onExport,
+            })
+          }
+        />
+      )}
+    </div>
+  );
 }
 
 export function QrCardFrame({
@@ -299,7 +374,7 @@ export function QrCardFrame({
   );
 }
 
-export function DuitNowCard({
+function DuitNowCard({
   deck = false,
   full = false,
   raw,
@@ -422,7 +497,6 @@ export function QrPreview({
   readonly onExpand?: () => void;
   readonly onExport?: () => void;
 }) {
-  const canShare = typeof navigator.share === "function";
   const displayName = name ?? m.sheets.recent.unknown;
   return (
     <>
@@ -443,44 +517,14 @@ export function QrPreview({
         m={m}
       />
       {full && allowExport && (
-        <div className="qr-export-actions">
-          <Button
-            variant={canShare ? "secondary" : "primary"}
-            icon="Download"
-            label={m.sheets.preview.saveImage}
-            grow
-            onClick={() =>
-              void exportQrCard({
-                mode: "save",
-                raw,
-                name: displayName,
-                provider,
-                m,
-                tell,
-                onExport,
-              })
-            }
-          />
-          {canShare && (
-            <Button
-              variant="primary"
-              icon="Share2"
-              label={m.sheets.preview.share}
-              grow
-              onClick={() =>
-                void exportQrCard({
-                  mode: "share",
-                  raw,
-                  name: displayName,
-                  provider,
-                  m,
-                  tell,
-                  onExport,
-                })
-              }
-            />
-          )}
-        </div>
+        <QrExportActions
+          raw={raw}
+          name={displayName}
+          provider={provider}
+          m={m}
+          tell={tell}
+          onExport={onExport}
+        />
       )}
     </>
   );
@@ -492,7 +536,7 @@ export function useDeck(
   select: (i: number) => void,
   hint: boolean,
 ) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = prefersReducedMotion();
   const cards = useRef(new Map<number, HTMLDivElement>());
   const dims = useRef(new Map<number, HTMLDivElement>());
   const selected = useRef(index);

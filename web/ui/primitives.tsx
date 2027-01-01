@@ -10,80 +10,12 @@ import {
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { avatarFor } from "../../src/ui/avatars";
+import { iconFileName } from "../../src/ui/iconNames";
+import type { IconName } from "../../src/ui/iconNames";
 import type { AppMessages } from "../../src/i18n/messages";
+import { prefersReducedMotion } from "../motion";
 
-export type IconName =
-  | "ArrowLeft"
-  | "StarFilled"
-  | "History"
-  | "Settings"
-  | "Sun"
-  | "Moon"
-  | "Smartphone"
-  | "Search"
-  | "SlidersHorizontal"
-  | "Star"
-  | "ChevronRight"
-  | "EllipsisVertical"
-  | "ArrowDownUp"
-  | "Bookmark"
-  | "Compass"
-  | "Mosque"
-  | "Plus"
-  | "X"
-  | "ScanLine"
-  | "Info"
-  | "Image"
-  | "Camera"
-  | "Share2"
-  | "Pencil"
-  | "Trash2"
-  | "Check"
-  | "Contact"
-  | "Download"
-  | "Maximize2"
-  | "Clock"
-  | "Cloud"
-  | "ArrowRightLeft"
-  | "ChevronDown"
-  | "ExternalLink";
-
-const ICON_FILE: Record<IconName, string> = {
-  ArrowLeft: "arrow-left",
-  StarFilled: "star-filled",
-  History: "history",
-  Settings: "settings",
-  Sun: "sun",
-  Moon: "moon",
-  Smartphone: "smartphone",
-  Search: "search",
-  SlidersHorizontal: "sliders-horizontal",
-  Star: "star",
-  ChevronRight: "chevron-right",
-  EllipsisVertical: "ellipsis-vertical",
-  ArrowDownUp: "arrow-down-up",
-  Bookmark: "bookmark",
-  Compass: "compass",
-  Mosque: "mosque",
-  Plus: "plus",
-  X: "x",
-  ScanLine: "scan-line",
-  Info: "info",
-  Image: "image",
-  Camera: "camera",
-  Share2: "share2",
-  Pencil: "pencil",
-  Trash2: "trash2",
-  Check: "check",
-  Contact: "contact",
-  Download: "download",
-  Maximize2: "maximize2",
-  Clock: "clock",
-  Cloud: "cloud",
-  ArrowRightLeft: "arrow-right-left",
-  ChevronDown: "chevron-down",
-  ExternalLink: "external-link",
-};
+export type { IconName };
 
 export function Icon({
   name,
@@ -94,6 +26,7 @@ export function Icon({
   readonly size?: number;
   readonly className?: string;
 }) {
+  const url = `url(/icons/${iconFileName(name)}.svg)`;
   return (
     <i
       aria-hidden="true"
@@ -101,8 +34,8 @@ export function Icon({
       style={{
         width: size,
         height: size,
-        maskImage: `url(/icons/${ICON_FILE[name]}.svg)`,
-        WebkitMaskImage: `url(/icons/${ICON_FILE[name]}.svg)`,
+        maskImage: url,
+        WebkitMaskImage: url,
       }}
     />
   );
@@ -163,7 +96,8 @@ export type ButtonVariant =
   | "secondary"
   | "tonal"
   | "danger"
-  | "ghost";
+  | "ghost"
+  | "outlined";
 
 export function Button({
   label,
@@ -282,6 +216,8 @@ export function TextField({
   accessibilityLabel,
   leading,
   trailing,
+  onClear,
+  clearLabel,
   pill = false,
   bordered = false,
   onSubmit,
@@ -293,11 +229,25 @@ export function TextField({
   readonly accessibilityLabel?: string;
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
+  readonly onClear?: () => void;
+  readonly clearLabel?: string;
   readonly pill?: boolean;
   readonly bordered?: boolean;
   readonly onSubmit?: () => void;
   readonly type?: "text" | "search";
 }) {
+  const clearNode =
+    onClear && value.length > 0 ? (
+      <button
+        type="button"
+        className="icon-btn icon-btn-md muted-icon"
+        aria-label={clearLabel}
+        onClick={onClear}
+      >
+        <Icon name="X" size={18} />
+      </button>
+    ) : undefined;
+  const end = trailing ?? clearNode;
   const input = (
     <div
       className={`text-field ${pill ? "text-field-pill" : ""} ${bordered ? "text-field-bordered" : ""}`}
@@ -310,7 +260,7 @@ export function TextField({
         aria-label={accessibilityLabel ?? placeholder}
         onChange={(e) => onChangeText(e.target.value)}
       />
-      {trailing && <span className="text-field-trailing">{trailing}</span>}
+      {end && <span className="text-field-trailing">{end}</span>}
     </div>
   );
   if (onSubmit) {
@@ -501,26 +451,35 @@ export function EmptyState({
   title,
   message,
   action,
+  compact = false,
 }: {
   readonly icon: IconName;
-  readonly title: string;
+  readonly title?: string;
   readonly message?: string;
+  readonly compact?: boolean;
   readonly action?: {
     readonly label: string;
     readonly icon?: IconName;
+    readonly variant?: ButtonVariant;
     readonly onPress: () => void;
   };
 }) {
   return (
-    <div className="empty-state">
-      <Avatar icon={icon} size={72} radius={24} iconSize={34} />
+    <div className={`empty-state ${compact ? "empty-state-compact" : ""}`}>
+      <Avatar
+        icon={icon}
+        size={compact ? 56 : 72}
+        radius={compact ? 20 : 24}
+        iconSize={compact ? 26 : 34}
+        tone={compact ? "surface" : "primary"}
+      />
       <div className="empty-state-copy">
-        <div className="empty-state-title">{title}</div>
+        {title && <div className="empty-state-title">{title}</div>}
         {message ? <p className="empty-state-message">{message}</p> : null}
       </div>
       {action && (
         <Button
-          variant="primary"
+          variant={action.variant ?? "primary"}
           icon={action.icon}
           label={action.label}
           onClick={action.onPress}
@@ -568,7 +527,11 @@ export function AnchoredMenu({
   readonly onClose: () => void;
 }) {
   const [exiting, setExiting] = useState(false);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const timerRef = useRef<number | undefined>(undefined);
+  const reduced = prefersReducedMotion();
+
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+
   const dismiss = useCallback(
     (action?: () => void) => {
       if (exiting) {
@@ -581,7 +544,7 @@ export function AnchoredMenu({
         return;
       }
       setExiting(true);
-      window.setTimeout(() => {
+      timerRef.current = window.setTimeout(() => {
         onClose();
         action?.();
       }, 150);
@@ -655,7 +618,7 @@ export function AnchoredMenu({
       }}
     >
       <div
-        className={`anchored-card ${above ? "anchored-above" : "anchored-below"}`}
+        className={`anchored-card ${above ? "anchored-above" : ""}`}
         role="menu"
         style={style}
       >
@@ -877,7 +840,10 @@ export function Dialog({
   readonly m: AppMessages;
 }) {
   const [exiting, setExiting] = useState(false);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const timerRef = useRef<number | undefined>(undefined);
+  const reduced = prefersReducedMotion();
+
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
 
   const leave = useCallback(
     (action: () => void) => {
@@ -889,7 +855,7 @@ export function Dialog({
         return;
       }
       setExiting(true);
-      window.setTimeout(action, 150);
+      timerRef.current = window.setTimeout(action, 150);
     },
     [exiting, reduced],
   );
@@ -1026,7 +992,7 @@ export function BottomSheet({
   useLayoutEffect(() => {
     onCloseRef.current = onClose;
   });
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = prefersReducedMotion();
 
   useEffect(() => {
     if (!closing) {
@@ -1100,7 +1066,11 @@ export function BottomSheet({
       }
       const touch = e.touches[0];
       const hit = document.elementFromPoint(touch.clientX, touch.clientY);
-      if (hit?.closest("button, a, input, select")) {
+      if (
+        hit?.closest(
+          "input, select, textarea, .sheet-close-btn, .sheet-fav-btn",
+        )
+      ) {
         return;
       }
       const fromHeader = Boolean(
@@ -1125,7 +1095,11 @@ export function BottomSheet({
       }
       const touch = e.touches[0];
       const scrollEl = scrollRef.current;
-      if (!state.fromHeader && !state.pulling && (scrollEl?.scrollTop ?? 0) > 0) {
+      if (
+        !state.fromHeader &&
+        !state.pulling &&
+        (scrollEl?.scrollTop ?? 0) > 0
+      ) {
         state.originY = touch.clientY;
         state.lastY = touch.clientY;
         state.lastTime = e.timeStamp;
@@ -1232,7 +1206,7 @@ export function BottomSheet({
           {headerAction}
           <button
             type="button"
-            className="sheet-close-btn"
+            className="icon-btn icon-btn-md sheet-close-btn muted-icon"
             aria-label={closeLabel}
             onClick={onClose}
           >

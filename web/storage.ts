@@ -96,7 +96,11 @@ export async function openRepository() {
         await run({ execute });
         db.run("COMMIT");
       } catch (error) {
-        db.run("ROLLBACK");
+        try {
+          db.run("ROLLBACK");
+        } catch {
+          // Ignore rollback failure so the original error surfaces.
+        }
         throw error;
       }
       if (before === changes()) {

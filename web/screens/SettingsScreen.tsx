@@ -35,7 +35,7 @@ export function SettingsScreen({
       <div className="top-app-bar">
         <button
           type="button"
-          className="top-bar-icon-btn"
+          className="icon-btn icon-btn-lg"
           aria-label={m.settings.back}
           onClick={onBack}
         >
@@ -80,13 +80,11 @@ export function SettingsScreen({
 
         {installPrompt.available && (
           <section className="settings-section">
-            <h2 className="settings-section-title">
-              {m.t("App", "Aplikasi")}
-            </h2>
+            <h2 className="settings-section-title">{m.web.appSection}</h2>
             <ListGroup>
               <ListRow
                 icon="Download"
-                label={m.t("Install QRNow", "Pasang QRNow")}
+                label={m.web.installTitle}
                 chevron
                 onClick={installPrompt.install}
               />
@@ -97,12 +95,7 @@ export function SettingsScreen({
         <section className="settings-section">
           <div className="settings-note">
             <Icon name="Info" size={16} className="muted-icon" />
-            <p className="settings-note-text">
-              {m.t(
-                "Your library stays in this browser. Clearing site data deletes it.",
-                "Pustaka anda disimpan dalam pelayar ini. Mengosongkan data laman akan memadamkannya.",
-              )}
-            </p>
+            <p className="settings-note-text">{m.web.browserStorageNote}</p>
           </div>
         </section>
       </div>

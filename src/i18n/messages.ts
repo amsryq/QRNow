@@ -661,6 +661,40 @@ export function createMessages(isMalay: boolean) {
         });
       },
     },
+    web: {
+      beta: t("Beta", "Beta"),
+      appSection: t("App", "Aplikasi"),
+      installTitle: t("Install QRNow", "Pasang QRNow"),
+      installSubtitle: t(
+        "Add to your home screen for offline use",
+        "Tambah ke skrin utama untuk kegunaan luar talian",
+      ),
+      installButton: t("Install", "Pasang"),
+      browserStorageNote: t(
+        "Your library stays in this browser. Clearing site data deletes it.",
+        "Pustaka anda disimpan dalam pelayar ini. Mengosongkan data laman akan memadamkannya.",
+      ),
+      saveBlocked: t(
+        "Changes couldn’t be saved. Reload to reopen the latest library.",
+        "Perubahan gagal disimpan. Muat semula untuk membuka pustaka terkini.",
+      ),
+      iosStep1: t(
+        "1. Tap the Share button in Safari’s toolbar.",
+        "1. Ketik butang Kongsi pada bar alat Safari.",
+      ),
+      iosStep2: t(
+        "2. Scroll down and tap Add to Home Screen.",
+        "2. Tatal ke bawah dan ketik Tambah ke Skrin Utama.",
+      ),
+      firefoxStep1: t(
+        "1. Tap the ⋮ menu button in Firefox.",
+        "1. Ketik butang menu ⋮ dalam Firefox.",
+      ),
+      firefoxStep2: t(
+        "2. Tap Add app to home screen.",
+        "2. Ketik Tambah aplikasi ke skrin utama.",
+      ),
+    },
   };
 }
 

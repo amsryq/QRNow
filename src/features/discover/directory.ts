@@ -110,6 +110,14 @@ export function createDirectory(endpoint: string): DirectoryPort {
     },
   };
 }
-export const sedekahDirectory = createDirectory(
-  "https://sedekah.je/api/institutions",
-);
+export const DIRECTORY_UPSTREAM_URL = "https://sedekah.je/api/institutions";
+export const DIRECTORY_QUERY_PARAMS = [
+  "category",
+  "mode",
+  "page",
+  "limit",
+  "search",
+  "state",
+] as const;
+
+export const sedekahDirectory = createDirectory(DIRECTORY_UPSTREAM_URL);

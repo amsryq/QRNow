@@ -2,20 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SavedSearchState } from "../../src/features/library/useSavedSearch";
 import type { DirectorySearchState } from "../../src/features/discover/useDirectorySearch";
 import {
-  listingLocation,
   noMatches,
-  presentDirectoryListingRow,
+  presentDiscoverRows,
   presentSavedLibrary,
 } from "../../src/features/library/view";
 import { PAYEE_CATEGORIES } from "../../src/features/payees/categories";
-import { inspectQrPayload } from "../../src/features/qr/metadata";
 import type { AppMessages } from "../../src/i18n/messages";
 import type { LibraryState } from "../../src/app/libraryEngine";
 import type { ActiveSheet } from "../../src/app/navigation/sheetState";
 import type { DirectoryListing } from "../../src/types/models";
 import { engine } from "../platform";
 import {
-  AlertDialog,
   AnchoredMenu,
   Avatar,
   Button,
@@ -31,6 +28,7 @@ import {
 } from "../ui/primitives";
 import type { AnchoredMenuItem, MenuAnchor } from "../ui/primitives";
 import type { InstallPromptController } from "../ui/useInstallPrompt";
+import { DeleteQrDialog } from "../sheets/DeleteQrDialog";
 
 type RowContextMenu = {
   readonly anchor: MenuAnchor;
@@ -174,17 +172,7 @@ export function LibraryScreen({
   );
 
   const discoverRows = useMemo(
-    () =>
-      discover.items.map((listing) => ({
-        ...presentDirectoryListingRow(listing, onOpenListing),
-        distance:
-          listing.distanceKm === undefined
-            ? undefined
-            : listing.distanceKm < 0.1
-              ? "<0.1 km"
-              : `${listing.distanceKm.toFixed(1)} km`,
-        subtitle: listingLocation(listing),
-      })),
+    () => presentDiscoverRows(discover.items, onOpenListing),
     [discover.items, onOpenListing],
   );
 
@@ -234,11 +222,7 @@ export function LibraryScreen({
     if (!state.ready || !presentedSaved.isEmpty) {
       return undefined;
     }
-    if (
-      presentedSaved.hasAnyItems ||
-      saved.query.trim() ||
-      saved.filtered
-    ) {
+    if (presentedSaved.hasAnyItems || saved.query.trim() || saved.filtered) {
       return noMatches(l, saved);
     }
     return {
@@ -263,16 +247,6 @@ export function LibraryScreen({
     state.ready,
   ]);
 
-  const deleteTargetQr = deleteQrId
-    ? state.items.find((i) => i.kind === "qr" && i.id === deleteQrId)
-    : undefined;
-  const deleteTargetName =
-    deleteTargetQr?.kind === "qr"
-      ? deleteTargetQr.qrNameOverride ||
-        inspectQrPayload(deleteTargetQr.payload).code?.qrName ||
-        l.unavailableQr
-      : "";
-
   return (
     <div className="screen library-screen">
       <header className="library-header">
@@ -284,6 +258,7 @@ export function LibraryScreen({
               alt={m.app.brand}
               src={`/branding/wordmark${brand}.svg`}
             />
+            <span className="beta-badge">{m.web.beta}</span>
           </div>
           <IconButtonGroup
             items={[
@@ -324,7 +299,7 @@ export function LibraryScreen({
             charity ? (
               <button
                 type="submit"
-                className="search-submit-btn"
+                className="icon-btn icon-btn-md accent-icon"
                 data-testid="directory-search"
                 aria-label={
                   discover.failed || discover.locationFailed
@@ -422,8 +397,7 @@ export function LibraryScreen({
         className="library-scroll"
         key={`${tab}-${search.revision}`}
         style={{
-          paddingBottom:
-            !charity && state.unhandledScanCount > 0 ? 164 : 104,
+          paddingBottom: !charity && state.unhandledScanCount > 0 ? 164 : 104,
         }}
       >
         {!charity && installPrompt.showBanner && (
@@ -435,27 +409,20 @@ export function LibraryScreen({
               width={40}
               height={40}
             />
-            <div className="install-card-copy">
-              <div className="install-card-title">
-                {m.t("Install QRNow", "Pasang QRNow")}
-              </div>
-              <div className="install-card-sub">
-                {m.t(
-                  "Add to your home screen for offline use",
-                  "Tambah ke skrin utama untuk kegunaan luar talian",
-                )}
-              </div>
+            <div className="row-copy">
+              <div className="install-card-title">{m.web.installTitle}</div>
+              <div className="row-sub">{m.web.installSubtitle}</div>
             </div>
             <button
               type="button"
               className="install-card-btn"
               onClick={installPrompt.install}
             >
-              {m.t("Install", "Pasang")}
+              {m.web.installButton}
             </button>
             <button
               type="button"
-              className="install-card-close"
+              className="icon-btn icon-btn-sm muted-icon"
               aria-label={s.close}
               onClick={installPrompt.dismiss}
             >
@@ -463,6 +430,7 @@ export function LibraryScreen({
             </button>
           </div>
         )}
+
         {rows.length > 0 || (!charity && presentedSaved.favorites.length > 0) ? (
           <div className="library-scroll-inner">
             {!charity && presentedSaved.favorites.length > 0 && (
@@ -522,64 +490,64 @@ export function LibraryScreen({
                   {rows.map((item) => {
                     const rowActions = item.actions;
                     return (
-                    <ListRow
-                      key={item.key}
-                      testID={item.testID}
-                      onClick={item.onPress}
-                      onContextMenu={
-                        rowActions?.length
-                          ? (anchor) =>
-                              setRowMenu({
-                                anchor,
-                                items: rowActions.map((a) => ({
-                                  label: a.label,
-                                  on: a.onPress,
-                                })),
-                              })
-                          : undefined
-                      }
-                    >
-                      <Avatar
-                        size={42}
-                        radius={21}
-                        icon={charity ? undefined : item.avatarIcon}
-                        name={item.title}
-                      />
-                      <span className="entity-row-copy">
-                        <span
-                          className={`entity-row-title ${charity ? "lines-2" : "lines-1"}`}
-                        >
-                          {item.title}
-                        </span>
-                        {(item.distance || item.subtitle) && (
-                          <span className="entity-row-meta">
-                            {item.distance && (
-                              <span className="entity-row-distance">
-                                {item.distance}
-                              </span>
-                            )}
-                            {item.subtitle && (
-                              <span
-                                className={`entity-row-subtitle ${charity ? "" : "lines-1"}`}
-                              >
-                                {item.subtitle}
-                              </span>
-                            )}
+                      <ListRow
+                        key={item.key}
+                        testID={item.testID}
+                        onClick={item.onPress}
+                        onContextMenu={
+                          rowActions?.length
+                            ? (anchor) =>
+                                setRowMenu({
+                                  anchor,
+                                  items: rowActions.map((a) => ({
+                                    label: a.label,
+                                    on: a.onPress,
+                                  })),
+                                })
+                            : undefined
+                        }
+                      >
+                        <Avatar
+                          size={42}
+                          radius={21}
+                          icon={charity ? undefined : item.avatarIcon}
+                          name={item.title}
+                        />
+                        <span className="row-copy">
+                          <span
+                            className={`entity-row-title ${charity ? "lines-2" : "lines-1"}`}
+                          >
+                            {item.title}
                           </span>
-                        )}
-                      </span>
-                      <Icon
-                        name={
-                          item.trailingAccent
-                            ? "Star"
-                            : (item.trailingIcon ?? "ChevronRight")
-                        }
-                        size={19}
-                        className={
-                          item.trailingAccent ? "accent-icon" : "muted-icon"
-                        }
-                      />
-                    </ListRow>
+                          {(item.distance || item.subtitle) && (
+                            <span className="entity-row-meta">
+                              {item.distance && (
+                                <span className="entity-row-distance">
+                                  {item.distance}
+                                </span>
+                              )}
+                              {item.subtitle && (
+                                <span
+                                  className={`row-sub ${charity ? "" : "lines-1"}`}
+                                >
+                                  {item.subtitle}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </span>
+                        <Icon
+                          name={
+                            item.trailingAccent
+                              ? "Star"
+                              : (item.trailingIcon ?? "ChevronRight")
+                          }
+                          size={19}
+                          className={
+                            item.trailingAccent ? "accent-icon" : "muted-icon"
+                          }
+                        />
+                      </ListRow>
                     );
                   })}
                 </ListGroup>
@@ -651,7 +619,7 @@ export function LibraryScreen({
         />
       )}
 
-      <footer className={`library-dock ${fabOpen ? "dock-open" : ""}`}>
+      <footer className="library-dock">
         {fabOpen && (
           <div className="fab-menu" role="menu" aria-label={l.addQr}>
             <button
@@ -667,7 +635,7 @@ export function LibraryScreen({
             </button>
             <button
               type="button"
-              className="fab-menu-item fab-menu-item-camera"
+              className="fab-menu-item"
               onClick={() => {
                 setFabOpen(false);
                 openSheet({ kind: "scanner" });
@@ -755,21 +723,12 @@ export function LibraryScreen({
       )}
 
       {deleteQrId && (
-        <AlertDialog
-          title={s.entry.deleteConfirm}
-          destructive
-          icon="Trash2"
-          confirmLabel={s.entry.deleteConfirm}
-          onCancel={() => setDeleteQrId(undefined)}
-          onConfirm={() => {
-            const id = deleteQrId;
-            setDeleteQrId(undefined);
-            void engine.removeItem(id);
-          }}
+        <DeleteQrDialog
+          qrId={deleteQrId}
+          state={state}
           m={m}
-        >
-          <p className="dialog-text">{s.entry.deletePrompt(deleteTargetName)}</p>
-        </AlertDialog>
+          onDismiss={() => setDeleteQrId(undefined)}
+        />
       )}
     </div>
   );

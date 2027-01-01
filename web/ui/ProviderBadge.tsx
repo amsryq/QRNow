@@ -1,31 +1,12 @@
 import type { Provider } from "../../src/features/banks/catalog";
-import { LOGO_EXT, WORDMARK_META } from "./bankAssets";
+import {
+  LOGO_EXT,
+  WORDMARK_META,
+  fitWordmarkSize,
+  isLightHex,
+  providerMonogram,
+} from "../../src/features/banks/assets";
 import { Icon } from "./primitives";
-
-function isLightHex(hex: string): boolean {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) {
-    return false;
-  }
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  return 0.299 * r + 0.587 * g + 0.114 * b > 165;
-}
-
-function providerMonogram(name: string): string {
-  const words = name
-    .trim()
-    .split(/[\s.-]+/)
-    .filter(Boolean);
-  if (words.length >= 2) {
-    return (Array.from(words[0])[0] + Array.from(words[1])[0]).toUpperCase();
-  }
-  return Array.from(words[0] ?? "")
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
 
 export function ProviderIcon({
   provider,
@@ -112,8 +93,11 @@ export function ProviderWordmark({
 
   const meta = WORDMARK_META[provider.id];
   if (meta) {
-    const width = Math.round(Math.min(height * meta.aspectRatio, maxWidth));
-    const fittedHeight = Math.max(12, Math.round(width / meta.aspectRatio));
+    const { width, height: fittedHeight } = fitWordmarkSize(
+      meta.aspectRatio,
+      height,
+      maxWidth,
+    );
     const useDark = dark && !onLightSurface && Boolean(meta.darkColor);
     const src = `/banks/wordmarks/${provider.id}${useDark ? "-dark" : ""}.svg`;
     return (

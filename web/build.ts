@@ -5,14 +5,21 @@ import {
   readFile,
   writeFile,
   readdir,
+  rm,
 } from "node:fs/promises";
-import { resolve } from "node:path";
+import { basename } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { LOGO_EXT, WORDMARK_META } from "./ui/bankAssets";
+import { LOGO_EXT, WORDMARK_META } from "../src/features/banks/assets";
+import {
+  DIRECTORY_QUERY_PARAMS,
+  DIRECTORY_UPSTREAM_URL,
+} from "../src/features/discover/directory";
 
 const out = "build/web";
+await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
+
 await build({
   entryPoints: ["web/App.tsx"],
   outfile: out + "/app.js",
@@ -22,31 +29,40 @@ await build({
   platform: "browser",
   target: "safari16",
   define: { "process.env.NODE_ENV": '"production"' },
-  loader: { ".webp": "dataurl" },
   plugins: [
     {
-      name: "winkfold",
+      name: "winkfold-static",
       setup(builder) {
         builder.onResolve({ filter: /\.webp\.qrnow$/ }, (args) => ({
-          path: resolve(args.resolveDir, args.path.replace(/\.qrnow$/, "")),
+          path: "/winkfold/" + basename(args.path.replace(/\.qrnow$/, "")),
+          namespace: "winkfold-url",
         }));
+        builder.onLoad(
+          { filter: /.*/, namespace: "winkfold-url" },
+          (args) => ({
+            contents: `export default ${JSON.stringify(args.path)};`,
+            loader: "js",
+          }),
+        );
       },
     },
   ],
 });
-const files = [
+
+const shellFiles = [
   "app.js",
   "index.html",
   "app.css",
   "manifest.webmanifest",
   "sql-wasm.wasm",
 ];
-for (const file of files.slice(1)) {
+for (const file of shellFiles.slice(1)) {
   await copyFile(
     file.endsWith(".wasm") ? "node_modules/sql.js/dist/" + file : "web/" + file,
     out + "/" + file,
   );
 }
+
 for (const group of ["branding", "icons"]) {
   await mkdir(out + "/" + group, { recursive: true });
   for (const name of await readdir("src/assets/" + group)) {
@@ -55,36 +71,10 @@ for (const group of ["branding", "icons"]) {
     }
     const path = group + "/" + name;
     await copyFile("src/assets/" + path, out + "/" + path);
-    files.push(path);
+    shellFiles.push(path);
   }
 }
-await mkdir(out + "/banks/logos", { recursive: true });
-for (const [id, ext] of Object.entries(LOGO_EXT)) {
-  const path = `banks/logos/${id}.${ext}`;
-  await copyFile(`src/assets/${path}`, `${out}/${path}`);
-  files.push(path);
-}
-await mkdir(out + "/banks/wordmarks", { recursive: true });
-for (const [id, meta] of Object.entries(WORDMARK_META)) {
-  if (!meta) {
-    continue;
-  }
-  const rawSvg = await readFile(`src/assets/banks/wordmarks/${id}.svg`, "utf8");
-  const lightPath = `banks/wordmarks/${id}.svg`;
-  const lightSvg = meta.lightColor
-    ? rawSvg.replaceAll("currentColor", meta.lightColor)
-    : rawSvg;
-  await writeFile(`${out}/${lightPath}`, lightSvg);
-  files.push(lightPath);
-  if (meta.darkColor) {
-    const darkPath = `banks/wordmarks/${id}-dark.svg`;
-    await writeFile(
-      `${out}/${darkPath}`,
-      rawSvg.replaceAll("currentColor", meta.darkColor),
-    );
-    files.push(darkPath);
-  }
-}
+
 const markSvg = (await readFile("src/assets/branding/mark.svg", "utf8")).replace(
   'fill="#2156D8"',
   'fill="#FFFFFF"',
@@ -109,12 +99,59 @@ for (const size of [180, 192, 512]) {
     .flatten({ background: brandBg })
     .png()
     .toFile(out + "/" + file);
-  files.push(file);
+  shellFiles.push(file);
 }
-const shell = ["/", ...files.map((name) => "/" + name)];
+
+// Static assets cached lazily by the Service Worker on first fetch.
+const lazyFiles: Array<string> = [];
+await mkdir(out + "/winkfold", { recursive: true });
+for (const name of await readdir("src/assets/winkfold")) {
+  if (!name.endsWith(".webp")) {
+    continue;
+  }
+  const path = "winkfold/" + name;
+  await copyFile("src/assets/" + path, out + "/" + path);
+  lazyFiles.push(path);
+}
+
+await mkdir(out + "/banks/logos", { recursive: true });
+for (const [id, ext] of Object.entries(LOGO_EXT)) {
+  const path = `banks/logos/${id}.${ext}`;
+  await copyFile(`src/assets/${path}`, `${out}/${path}`);
+  lazyFiles.push(path);
+}
+
+await mkdir(out + "/banks/wordmarks", { recursive: true });
+for (const [id, meta] of Object.entries(WORDMARK_META)) {
+  if (!meta) {
+    continue;
+  }
+  const rawSvg = await readFile(`src/assets/banks/wordmarks/${id}.svg`, "utf8");
+  const lightPath = `banks/wordmarks/${id}.svg`;
+  const lightSvg = meta.lightColor
+    ? rawSvg.replaceAll("currentColor", meta.lightColor)
+    : rawSvg;
+  await writeFile(`${out}/${lightPath}`, lightSvg);
+  lazyFiles.push(lightPath);
+  if (meta.darkColor) {
+    const darkPath = `banks/wordmarks/${id}-dark.svg`;
+    await writeFile(
+      `${out}/${darkPath}`,
+      rawSvg.replaceAll("currentColor", meta.darkColor),
+    );
+    lazyFiles.push(darkPath);
+  }
+}
+
+const shell = ["/", ...shellFiles.map((name) => "/" + name)];
+const allowedPaths = new Set([
+  ...shell,
+  "/sw.js",
+  ...lazyFiles.map((name) => "/" + name),
+]);
 const worker = await readFile("web/sw.js", "utf8");
 const hash = createHash("sha256").update(worker).update(JSON.stringify(shell));
-for (const file of files) {
+for (const file of shellFiles) {
   hash.update(await readFile(out + "/" + file));
 }
 await writeFile(
@@ -127,6 +164,7 @@ await writeFile(
     worker,
 );
 console.log("Built " + out);
+
 if (process.argv.includes("--serve")) {
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -137,15 +175,8 @@ if (process.argv.includes("--serve")) {
         return new Response(null, { status: 405 });
       }
       if (url.pathname === "/api/institutions") {
-        const upstream = new URL("https://sedekah.je/api/institutions");
-        for (const key of [
-          "category",
-          "mode",
-          "page",
-          "limit",
-          "search",
-          "state",
-        ]) {
+        const upstream = new URL(DIRECTORY_UPSTREAM_URL);
+        for (const key of DIRECTORY_QUERY_PARAMS) {
           const value = url.searchParams.get(key);
           if (value) {
             upstream.searchParams.set(key, value);
@@ -176,7 +207,7 @@ if (process.argv.includes("--serve")) {
           return new Response(null, { status: 502 });
         }
       }
-      if (!shell.includes(url.pathname) && url.pathname !== "/sw.js") {
+      if (!allowedPaths.has(url.pathname)) {
         return new Response(null, { status: 404 });
       }
       const file = Bun.file(

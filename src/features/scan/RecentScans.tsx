@@ -10,6 +10,7 @@ import { payeeDisplayName } from "../payees/model";
 import type { Payee, ScanEvent } from "../../types/models";
 import { findMatchingPayeesFromIndex, indexSavedPayeeQrs } from "../payees/matching";
 import type { PayeeMatchCandidate, PayeeMatchIndex } from "../payees/matching";
+import { buildScanSaveMenu, countActivePayees } from "./saveActions";
 import type { AnchoredMenuItem } from "../../ui/components/AnchoredMenu";
 import { ConnectedTabs } from "../../ui/components/ConnectedTabs";
 import { useMessages } from "../../i18n/Localization";
@@ -63,15 +64,11 @@ function ScanRow({
   const eligible = code?.verdict === "eligible";
   const pending = event.status === "UNHANDLED";
   const payeeCopy = messages.sheets.payee;
-  const match = useMemo(
-    () =>
-      pending && eligible && qrName
-        ? findMatchingPayeesFromIndex(qrName, matchIndex)
-        : { best: null, candidates: [] },
-    [pending, eligible, qrName, matchIndex],
-  );
+  const match =
+    pending && eligible && qrName
+      ? findMatchingPayeesFromIndex(qrName, matchIndex)
+      : { best: null, candidates: [] };
   const autoMatch = match.best;
-  const possibleMatches = autoMatch ? [] : match.candidates.slice(0, 2);
   const actionLabelTitle =
     qrName ?? providerInfo?.name ?? messages.sheets.recent.unknown;
   const meta = [
@@ -82,63 +79,30 @@ function ScanRow({
     .filter(Boolean)
     .join(" · ");
 
-  const menuItems: Array<AnchoredMenuItem> = [];
-  if (pending && eligible) {
-    if (autoMatch) {
-      menuItems.push({
-        key: "save-new",
-        label: payeeCopy.saveAsNew,
-        icon: "Plus",
-        on: onSaveNew,
-      });
-      if (activePayeeCount > 1) {
-        menuItems.push({
-          key: "choose-other",
-          label: payeeCopy.chooseAnotherPayee,
-          icon: "ArrowRightLeft",
-          on: () => onPickPayee(match.candidates, autoMatch.payee.id),
-        });
-      }
-    } else {
-      for (const candidate of possibleMatches) {
-        menuItems.push({
-          key: `match:${candidate.payee.id}`,
-          label: payeeCopy.addToPayee(payeeDisplayName(candidate.payee)),
-          icon: "Plus",
-          variant: "accent",
-          on: () => onSaveToPayee(candidate.payee.id),
-        });
-      }
-      if (activePayeeCount > possibleMatches.length) {
-        menuItems.push({
-          key: "choose-existing",
-          label: payeeCopy.addToExisting,
-          icon: "ArrowRightLeft",
-          on: () => onPickPayee(match.candidates),
-        });
-      }
-    }
-    menuItems.push(
-      {
-        key: "save-contact",
-        label: payeeCopy.saveToContact,
-        icon: "Contact",
-        on: () => onSaveToContact(suggestedPayeeCategory(code?.category)),
-      },
-      {
-        key: "edit-first",
-        label: payeeCopy.editBeforeSaving,
-        icon: "Pencil",
-        on: onEditBeforeSaving,
-      },
-    );
-  }
-  menuItems.push({
-    key: "dismiss",
-    label: messages.sheets.recent.dismiss,
-    icon: "X",
-    on: onDismiss,
-  });
+  const menuItems: Array<AnchoredMenuItem> =
+    pending && eligible
+      ? buildScanSaveMenu({
+          autoMatch,
+          candidates: match.candidates,
+          activePayeeCount,
+          messages,
+          onSaveNew,
+          onSaveToPayee,
+          onPickPayee: () =>
+            onPickPayee(match.candidates, autoMatch?.payee.id),
+          onSaveToContact: () =>
+            onSaveToContact(suggestedPayeeCategory(code?.category)),
+          onEditBeforeSaving,
+          onDismiss,
+        })
+      : [
+          {
+            key: "dismiss",
+            label: messages.sheets.recent.dismiss,
+            icon: "X",
+            on: onDismiss,
+          },
+        ];
 
   return (
     <View
@@ -301,15 +265,10 @@ export function ScanList({
     () => indexSavedPayeeQrs(state.payees, state.items),
     [state.payees, state.items],
   );
-  const activePayeeCount = useMemo(() => {
-    const ids = new Set<string>();
-    for (const item of state.items) {
-      if (item.kind === "qr") {
-        ids.add(item.payeeId);
-      }
-    }
-    return state.payees.filter((p) => ids.has(p.id)).length;
-  }, [state.items, state.payees]);
+  const activePayeeCount = useMemo(
+    () => countActivePayees(state.payees, state.items),
+    [state.items, state.payees],
+  );
 
   const openSaved = (qrId: string) => {
     sheets.openSheet({

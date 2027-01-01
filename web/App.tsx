@@ -26,6 +26,11 @@ import { PayeePage } from "./screens/PayeePage";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { AppSheetHost } from "./sheets/SheetHost";
 import { Dialog, EmptyState, Spinner, StatusNotice } from "./ui/primitives";
+import {
+  consumeJustUpdatedFlag,
+  useAppUpdate,
+  WEB_VERSION,
+} from "./ui/useAppUpdate";
 import { useInstallPrompt } from "./ui/useInstallPrompt";
 
 applySprings();
@@ -50,7 +55,11 @@ function App() {
   const [settingsState, setSettingsState] = useState<
     "closed" | "open" | "closing"
   >("closed");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(() =>
+    consumeJustUpdatedFlag()
+      ? translations[Number(ms)].web.justUpdated(WEB_VERSION)
+      : "",
+  );
   const [blocked, setBlocked] = useState(false);
   const [reading, setReading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -58,6 +67,7 @@ function App() {
   const m = translations[Number(ms)];
   const tell = useCallback((msg: string) => setNotice(msg), []);
   const sheets = useSheet();
+  const appUpdate = useAppUpdate();
   const installPrompt = useInstallPrompt();
   const saved = useSavedSearch();
   const discover = useDirectorySearch(
@@ -444,6 +454,7 @@ function App() {
           resumeStashes={sheets.resumeStashes}
           onPickPhoto={onPickPhoto}
           installPrompt={installPrompt}
+          appUpdate={appUpdate}
         />
       </div>
 
@@ -483,6 +494,8 @@ function App() {
             }}
             onBack={closeSettings}
             installPrompt={installPrompt}
+            appUpdate={appUpdate}
+            tell={tell}
           />
         </div>
       )}
@@ -554,13 +567,4 @@ if (typeof window.requestIdleCallback === "function") {
   window.requestIdleCallback(() => warmQrDetector(), { timeout: 1500 });
 } else {
   setTimeout(() => warmQrDetector(), 600);
-}
-if ("serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/sw.js").then((registration) => {
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        void registration.update().catch(() => {});
-      }
-    });
-  });
 }

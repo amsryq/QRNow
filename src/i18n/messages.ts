@@ -670,6 +670,23 @@ export function createMessages(isMalay: boolean) {
         "Tambah ke skrin utama untuk kegunaan luar talian",
       ),
       installButton: t("Install", "Pasang"),
+      updateAvailableTitle: t("Update available", "Kemas kini tersedia"),
+      updateAvailableSubtitle: t(
+        "Restart to use the latest version",
+        "Mula semula untuk versi terkini",
+      ),
+      updateNowButton: t("Update now", "Kemas kini"),
+      updatingButton: t("Updating…", "Mengemas kini…"),
+      checkForUpdates: t("Check for updates", "Semak kemas kini"),
+      checkingUpdates: t("Checking for updates…", "Menyemak kemas kini…"),
+      upToDate: t("You’re on the latest version", "Anda menggunakan versi terkini"),
+      updateCheckFailed: t(
+        "Couldn’t check for updates right now",
+        "Tidak dapat menyemak kemas kini sekarang",
+      ),
+      versionLabel: (v: string) => t(`Version ${v}`, `Versi ${v}`),
+      justUpdated: (v: string) =>
+        t(`Updated to version ${v}`, `Dikemas kini ke versi ${v}`),
       browserStorageNote: t(
         "Your library stays in this browser. Clearing site data deletes it.",
         "Pustaka anda disimpan dalam pelayar ini. Mengosongkan data laman akan memadamkannya.",

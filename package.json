@@ -42,6 +42,7 @@
     "web": "bun web/build.ts --serve",
     "web:build": "bun web/build.ts",
     "web:check": "tsc --noEmit -p web",
+    "web:deploy": "bun run web:build && bunx wrangler deploy",
     "web:test": "playwright test -c web/playwright.config.ts"
   },
   "devDependencies": {

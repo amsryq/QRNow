@@ -8,6 +8,7 @@ import {
   rm,
 } from "node:fs/promises";
 import { basename } from "node:path";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { LOGO_EXT, WORDMARK_META } from "../src/features/banks/assets";
@@ -20,6 +21,43 @@ const out = "build/web";
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
+async function resolveWebVersion(): Promise<string> {
+  if (process.env.QRNOW_WEB_VERSION) {
+    return process.env.QRNOW_WEB_VERSION;
+  }
+  try {
+    const gradle = await readFile("android/app/build.gradle.kts", "utf8");
+    const match = gradle.match(/qrnow\.phoneVersion"\)\.getOrElse\("([^"]+)"\)/);
+    if (match?.[1]) {
+      return match[1];
+    }
+  } catch {
+    // Fall back when Gradle file is absent in standalone web builds.
+  }
+  return "0.1.0";
+}
+
+function resolveWebBuild(): string {
+  const envCommit =
+    process.env.QRNOW_WEB_BUILD ??
+    process.env.SOURCE_COMMIT ??
+    process.env.GITHUB_SHA;
+  if (envCommit) {
+    return envCommit.slice(0, 7);
+  }
+  try {
+    return execFileSync("git", ["rev-parse", "--short=7", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "dev";
+  }
+}
+
+const webVersion = await resolveWebVersion();
+const webBuild = resolveWebBuild();
+
 await build({
   entryPoints: ["web/App.tsx"],
   outfile: out + "/app.js",
@@ -28,7 +66,11 @@ await build({
   jsx: "automatic",
   platform: "browser",
   target: "safari16",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    __QRNOW_WEB_VERSION__: JSON.stringify(webVersion),
+    __QRNOW_WEB_BUILD__: JSON.stringify(webBuild),
+  },
   plugins: [
     {
       name: "winkfold-static",
@@ -157,9 +199,13 @@ for (const [id, meta] of Object.entries(WORDMARK_META)) {
 }
 
 const shell = ["/", ...shellFiles.map((name) => "/" + name)];
+await copyFile("web/landing/index.html", out + "/landing.html");
+await copyFile("web/landing/demo.mp4", out + "/landing-demo.mp4");
 const allowedPaths = new Set([
   ...shell,
   "/sw.js",
+  "/landing.html",
+  "/landing-demo.mp4",
   ...lazyFiles.map((name) => "/" + name),
 ]);
 const worker = await readFile("web/sw.js", "utf8");

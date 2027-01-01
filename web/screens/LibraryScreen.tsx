@@ -27,6 +27,7 @@ import {
   TextField,
 } from "../ui/primitives";
 import type { AnchoredMenuItem, MenuAnchor } from "../ui/primitives";
+import type { AppUpdateController } from "../ui/useAppUpdate";
 import type { InstallPromptController } from "../ui/useInstallPrompt";
 import { DeleteQrDialog } from "../sheets/DeleteQrDialog";
 
@@ -48,6 +49,7 @@ export function LibraryScreen({
   resumeStashes,
   onPickPhoto,
   installPrompt,
+  appUpdate,
 }: {
   readonly m: AppMessages;
   readonly state: LibraryState;
@@ -61,6 +63,7 @@ export function LibraryScreen({
   readonly resumeStashes: () => void;
   readonly onPickPhoto: () => void;
   readonly installPrompt: InstallPromptController;
+  readonly appUpdate: AppUpdateController;
 }) {
   const charity = tab === "discover";
   const l = m.library;
@@ -400,6 +403,36 @@ export function LibraryScreen({
           paddingBottom: !charity && state.unhandledScanCount > 0 ? 164 : 104,
         }}
       >
+        {appUpdate.showBanner && (
+          <div className="install-card" data-testid="update-banner">
+            <Avatar icon="Download" size={40} radius={10} iconSize={20} />
+            <div className="row-copy">
+              <div className="install-card-title">
+                {m.web.updateAvailableTitle}
+              </div>
+              <div className="row-sub">{m.web.updateAvailableSubtitle}</div>
+            </div>
+            <button
+              type="button"
+              className="install-card-btn"
+              disabled={appUpdate.updating}
+              onClick={appUpdate.applyUpdate}
+            >
+              {appUpdate.updating
+                ? m.web.updatingButton
+                : m.web.updateNowButton}
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm muted-icon"
+              aria-label={s.close}
+              onClick={appUpdate.dismissBanner}
+            >
+              <Icon name="X" size={18} />
+            </button>
+          </div>
+        )}
+
         {!charity && installPrompt.showBanner && (
           <div className="install-card">
             <img

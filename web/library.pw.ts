@@ -256,3 +256,92 @@ test("decodes rotated pink QR and picks DuitNow QR from multi-QR photo", async (
   await expect(page.getByText("Save payee", { exact: true })).toBeVisible();
   await expect(page.getByText("TEST 6304 MART")).toBeVisible();
 });
+
+test("prompts to apply PWA updates and confirms after reload", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const swListeners = new Map<string, Set<EventListener>>();
+    const regListeners = new Map<string, Set<EventListener>>();
+    let checkCount = 0;
+
+    const waitingWorker = {
+      state: "installed",
+      postMessage(msg: { type?: string }) {
+        if (msg?.type === "SKIP_WAITING") {
+          setTimeout(() => {
+            for (const listener of swListeners.get("controllerchange") ?? []) {
+              listener(new Event("controllerchange"));
+            }
+          }, 0);
+        }
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+
+    const registration: {
+      waiting: typeof waitingWorker | null;
+      installing: null;
+      update: () => Promise<void>;
+      addEventListener: (type: string, fn: EventListener) => void;
+      removeEventListener: (type: string, fn: EventListener) => void;
+    } = {
+      waiting: null,
+      installing: null,
+      async update() {
+        checkCount++;
+        if (checkCount >= 2) {
+          registration.waiting = waitingWorker;
+          for (const listener of regListeners.get("updatefound") ?? []) {
+            listener(new Event("updatefound"));
+          }
+        }
+      },
+      addEventListener(type, fn) {
+        const set = regListeners.get(type) ?? new Set<EventListener>();
+        set.add(fn);
+        regListeners.set(type, set);
+      },
+      removeEventListener(type, fn) {
+        regListeners.get(type)?.delete(fn);
+      },
+    };
+
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        controller: {},
+        ready: Promise.resolve(registration),
+        register: async () => registration,
+        addEventListener(type: string, fn: EventListener) {
+          const set = swListeners.get(type) ?? new Set<EventListener>();
+          set.add(fn);
+          swListeners.set(type, set);
+        },
+        removeEventListener(type: string, fn: EventListener) {
+          swListeners.get(type)?.delete(fn);
+        },
+      },
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("No saved QRs yet")).toBeVisible();
+
+  await page.getByTestId("open-settings").click();
+  await expect(page.getByText(/Version 0\.1\.0/)).toBeVisible();
+  await page.getByText("Check for updates").click();
+  await expect(page.getByRole("status")).toContainText("latest version");
+
+  await page.getByText("Check for updates").click();
+  await expect(
+    page.locator(".settings-screen").getByText("Update available"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByTestId("update-banner")).toBeVisible();
+
+  await page.getByRole("button", { name: "Update now" }).click();
+  await expect(page.getByRole("status")).toContainText("Updated to version");
+  await expect(page.getByTestId("update-banner")).toHaveCount(0);
+});

@@ -31,11 +31,15 @@ import {
   useAppUpdate,
   WEB_VERSION,
 } from "./ui/useAppUpdate";
+import { useInAppBrowser } from "./ui/useInAppBrowser";
 import { useInstallPrompt } from "./ui/useInstallPrompt";
 
 applySprings();
 
 const darkMode = matchMedia("(prefers-color-scheme: dark)");
+const isIosDevice =
+  /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const translations = [createMessages(false), createMessages(true)];
 
 function App() {
@@ -68,6 +72,7 @@ function App() {
   const tell = useCallback((msg: string) => setNotice(msg), []);
   const sheets = useSheet();
   const appUpdate = useAppUpdate();
+  const inAppBrowser = useInAppBrowser();
   const installPrompt = useInstallPrompt();
   const saved = useSavedSearch();
   const discover = useDirectorySearch(
@@ -237,6 +242,9 @@ function App() {
   }, [openCount, settingsState, closeSettings, sheets]);
 
   useEffect(() => {
+    if (isIosDevice) {
+      return;
+    }
     const onPopState = () => {
       trapActiveRef.current = false;
       if (openCountRef.current > 0) {
@@ -256,6 +264,9 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (isIosDevice) {
+      return;
+    }
     if (openCount > 0 && !trapActiveRef.current) {
       try {
         history.pushState({ qrnowTrap: true }, "");
@@ -311,6 +322,15 @@ function App() {
       const rect = layer.getBoundingClientRect();
       if (touch.clientX - rect.left > 28) {
         return;
+      }
+      const hit = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (
+        hit?.closest("button, a, input, select, textarea, [role='button']")
+      ) {
+        return;
+      }
+      if (isIosDevice) {
+        e.preventDefault();
       }
       swipe = {
         startX: touch.clientX,
@@ -393,7 +413,9 @@ function App() {
       }
     };
 
-    layer.addEventListener("touchstart", onTouchStart, { passive: true });
+    layer.addEventListener("touchstart", onTouchStart, {
+      passive: !isIosDevice,
+    });
     layer.addEventListener("touchmove", onTouchMove, { passive: false });
     layer.addEventListener("touchend", onTouchEnd, { passive: true });
     layer.addEventListener("touchcancel", onTouchEnd, { passive: true });
@@ -453,6 +475,7 @@ function App() {
           openSettings={() => setSettingsState("open")}
           resumeStashes={sheets.resumeStashes}
           onPickPhoto={onPickPhoto}
+          inAppBrowser={inAppBrowser}
           installPrompt={installPrompt}
           appUpdate={appUpdate}
         />

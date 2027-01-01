@@ -16,6 +16,15 @@ const APP_ORIGIN = "https://qrnow-app.amsryq.dev";
 
 const PWA_CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'";
+const LEGACY_SAFARI_PWA_CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'";
+
+function pwaCspFor(request: Request): string {
+  const ua = request.headers.get("user-agent") ?? "";
+  return /OS 1[0-5]_|Version\/1[0-5]\./.test(ua)
+    ? LEGACY_SAFARI_PWA_CSP
+    : PWA_CSP;
+}
 
 async function proxyInstitutions(request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -118,8 +127,9 @@ export default {
     }
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "no-cache");
+    headers.set("Vary", "User-Agent");
     headers.set("X-Content-Type-Options", "nosniff");
-    headers.set("Content-Security-Policy", PWA_CSP);
+    headers.set("Content-Security-Policy", pwaCspFor(request));
     return new Response(response.body, {
       status: response.status,
       headers,

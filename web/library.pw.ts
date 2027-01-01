@@ -345,3 +345,23 @@ test("prompts to apply PWA updates and confirms after reload", async ({
   await expect(page.getByRole("status")).toContainText("Updated to version");
   await expect(page.getByTestId("update-banner")).toHaveCount(0);
 });
+
+test("in-app browser banner warns and can be dismissed", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22A3354 Instagram 350.0.0.0.1",
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.getByTestId("in-app-browser-banner")).toBeVisible();
+  await expect(page.getByText("Open in your browser")).toBeVisible();
+
+  await page
+    .getByTestId("in-app-browser-banner")
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(page.getByTestId("in-app-browser-banner")).toHaveCount(0);
+});

@@ -210,7 +210,10 @@ export async function decodeCanvas(
 }
 
 export async function decodeImageFile(file: File): Promise<string | undefined> {
-  if (!file.type.startsWith("image/") || file.size > 32 * 1024 * 1024) {
+  if (
+    (file.type !== "" && !file.type.startsWith("image/")) ||
+    file.size > 32 * 1024 * 1024
+  ) {
     throw Error("Invalid image");
   }
   const image = new Image();

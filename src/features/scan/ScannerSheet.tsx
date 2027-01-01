@@ -282,15 +282,17 @@ export function ScannerSheet() {
           style={{
             cornerRadius: radii.tile,
             borderColor: "#ffffffcc",
-            boxShadow: [
-              {
-                offsetX: 0,
-                offsetY: 0,
-                blurRadius: 0,
-                spreadDistance: 600,
-                color: "#00000045",
-              },
-            ],
+            boxShadow: Application.supportsShadows
+              ? [
+                  {
+                    offsetX: 0,
+                    offsetY: 0,
+                    blurRadius: 0,
+                    spreadDistance: 600,
+                    color: "#00000045",
+                  },
+                ]
+              : undefined,
           }}
         />
       </View>

@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
+  Application,
   ScrollView,
   ScrollViewContent,
   View,
@@ -175,14 +176,16 @@ function DialogSurface({
           background: c.surfaceContainerHigh,
           cornerRadius: radii.sheet,
           opacity: reduced ? 1 : 0,
-          boxShadow: [
-            {
-              offsetX: 0,
-              offsetY: 8,
-              blurRadius: 20,
-              color: "rgba(0,0,0,0.22)",
-            },
-          ],
+          boxShadow: Application.supportsShadows
+            ? [
+                {
+                  offsetX: 0,
+                  offsetY: 8,
+                  blurRadius: 20,
+                  color: "rgba(0,0,0,0.22)",
+                },
+              ]
+            : undefined,
         }}
       >
         <ScrollView

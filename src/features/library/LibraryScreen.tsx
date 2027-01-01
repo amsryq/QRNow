@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useRef } from "react";
 import {
+  Application,
   ScrollView,
   ScrollViewContent,
   View,
@@ -505,9 +506,11 @@ export function LibraryScreen({
           style={{
             background: c.inverseSurface,
             cornerRadius: shape.full,
-            boxShadow: [
-              { offsetX: 0, offsetY: 4, blurRadius: 12, color: "rgba(0,0,0,0.22)" },
-            ],
+            boxShadow: Application.supportsShadows
+              ? [
+                  { offsetX: 0, offsetY: 4, blurRadius: 12, color: "rgba(0,0,0,0.22)" },
+                ]
+              : undefined,
           }}
         >
           <Glyph name="ScanLine" size={20} color={c.inversePrimary} />

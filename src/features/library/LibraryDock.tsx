@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { View, processColor } from "nitro-ui-renderer";
+import { Application, View, processColor } from "nitro-ui-renderer";
 import type { EdgeInsets, ViewRef } from "nitro-ui-renderer";
 import { useApp } from "../../app/AppProvider";
 import { useBackPress } from "../../native/bindings";
@@ -83,14 +83,16 @@ export function LibraryDock({
   const openRafRef = useRef<number | undefined>(undefined);
 
   const closeLabel = messages.app.closeMenu;
-  const shadow = [
-    {
-      offsetX: 0,
-      offsetY: 4,
-      blurRadius: 12,
-      color: dark ? "rgba(0,0,0,0.45)" : "rgba(20,33,61,0.16)",
-    },
-  ];
+  const shadow = Application.supportsShadows
+    ? [
+        {
+          offsetX: 0,
+          offsetY: 4,
+          blurRadius: 12,
+          color: dark ? "rgba(0,0,0,0.45)" : "rgba(20,33,61,0.16)",
+        },
+      ]
+    : undefined;
 
   const clearScheduled = useCallback(() => {
     if (exitTimerRef.current !== undefined) {

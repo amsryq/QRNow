@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { ReactNode, Ref } from "react";
-import { Image, Text, View } from "nitro-ui-renderer";
+import { Application, Image, Text, View } from "nitro-ui-renderer";
 import type { ViewProps, ViewRef } from "nitro-ui-renderer";
 import { useRenderedQr } from "./useRenderedQr";
 import DuitNowQrLogo from "../../assets/branding/duitnow-qr-logo.svg.qrnow";
@@ -63,7 +63,9 @@ export function QrCardFrame({
       layout={layout}
       style={{
         cornerRadius: QR_CARD_RADIUS,
-        boxShadow: [...QR_CARD_SHADOWS[glow]],
+        boxShadow: Application.supportsShadows
+          ? [...QR_CARD_SHADOWS[glow]]
+          : undefined,
       }}
     >
       {children}

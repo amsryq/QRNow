@@ -283,6 +283,7 @@ export const Appearance = {
 };
 
 export const Application = {
+  supportsShadows: true,
   get state(): MockApplicationState {
     return appState;
   },

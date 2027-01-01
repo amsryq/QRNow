@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { View, useSafeAreaInsets } from "nitro-ui-renderer";
+import { Application, View, useSafeAreaInsets } from "nitro-ui-renderer";
 import type { ViewRef } from "nitro-ui-renderer";
 import { spring, springs } from "../theme/motion";
 import { radii, shape } from "../theme/tokens";
@@ -66,14 +66,16 @@ export function StatusNotice({
       style={{
         background: c.inverseSurface,
         cornerRadius: radii.toast,
-        boxShadow: [
-          {
-            offsetX: 0,
-            offsetY: 8,
-            blurRadius: 16,
-            color: "rgba(0,0,0,0.2)",
-          },
-        ],
+        boxShadow: Application.supportsShadows
+          ? [
+              {
+                offsetX: 0,
+                offsetY: 8,
+                blurRadius: 16,
+                color: "rgba(0,0,0,0.2)",
+              },
+            ]
+          : undefined,
       }}
     >
       <Label color={c.inverseOnSurface} layout={{ flexShrink: 1 }}>

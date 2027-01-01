@@ -212,7 +212,7 @@ jobs:
             cat release-notes.md
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish GitHub prerelease
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -224,12 +224,11 @@ jobs:
               --target "$GITHUB_SHA" \
               --title "QRNow v$VERSION" \
               --notes-file release-notes.md \
-              --prerelease \
               --draft
             gh release edit "v$VERSION" \
               --tag "v$VERSION" \
               --target "$GITHUB_SHA" \
-              --prerelease \
+              --latest \
               --draft=false
           else
             title="QRNow Nightly $VERSION ($SHORT_SHA)"

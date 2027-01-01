@@ -148,6 +148,8 @@ const tasks = [];
 if (!args.has("--native")) {
   const parallelChecks = [
     { name: "lint", cmd: "bun", args: ["run", "lint"] },
+    { name: "tsc (web)", cmd: "bun", args: ["run", "web:check"] },
+    { name: "web build", cmd: "bun", args: ["run", "web:build"] },
     { name: "tsc (app)", cmd: "bun", args: ["run", "typecheck"] },
     {
       name: "tsc (tests)",

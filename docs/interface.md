@@ -1,5 +1,9 @@
 # Interface
 
+## Browser interface
+
+[Web controls](../web/screens/LibraryScreen.tsx) use React DOM and a centered mobile layout up to 480 CSS pixels wide. Share the palette, spring tokens, icons, avatars and translations with Android. Respect reduced motion and safe areas. On web, saving an image or sharing a saved card counts as use for sorting. The browser file picker accepts one photo at a time. Keep contacts, payment shortcuts and gallery cleanup out of browser actions.
+
 ## Saved and Charity
 
 [App.tsx](../src/app/App.tsx) opens on Saved. Keep the private search and Charity query separate. Saved filters local records. Submitting a [Charity search](charity.md) sends the query to sedekah.je.

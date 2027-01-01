@@ -10,6 +10,10 @@ The Charity tab uses the internal route `Discover`. A bookmark stores public lis
 - Near me requests approximate foreground location. It uses `mode=markers` with the same public filters. The device ranks public coordinates and retains up to 30 nearest matches. Listings without coordinates cannot appear in this list.
 - The search timeout is 10 seconds for pages and 20 seconds for markers after location lookup. Ignore results from cancelled requests. On HTTP 429 the client uses `Retry-After` or defaults to 60 seconds.
 
+## Web requests
+
+The [web server](../web/build.ts) accepts GET requests at `/api/institutions` and forwards only category, mode, page, limit, search and state to the fixed sedekah.je endpoint. The hosting server can see those public search terms. Disable query logging and caching for this route at any reverse proxy. Forward HTTP status and Retry-After, omit cookies and credentials, and reject redirects. The service worker caches only the app shell. Browser and Android clients share response validation, local distance ranking and listing refresh checks. Web users can view a verified listing QR, bookmark it or share its source URL.
+
 ## Opening a listing
 
 [Response parsing](../src/features/discover/directoryResponse.ts) accepts only `masjid` and `surau` listings. Build the URL on `https://sedekah.je` with the category and one slug of at most 240 lowercase ASCII letters, digits or hyphens. Reject duplicate valid IDs within a page. Never open a URL supplied as an arbitrary response field.

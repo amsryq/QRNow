@@ -57,6 +57,9 @@ export function quickChecks(files) {
   ) {
     checks.push(["run", "verify", "--native"]);
   }
+  if (changed.some((file) => file.startsWith("web/"))) {
+    checks.push(["run", "web:check"], ["run", "web:build"]);
+  }
   return checks;
 }
 

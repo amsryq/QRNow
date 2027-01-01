@@ -16,6 +16,7 @@ const origins = new WeakMap<
 let retryAt = 0;
 
 async function fetchPage(
+  endpoint: string,
   criteria: DirectoryCriteria,
   signal: AbortSignal,
   near?: Coordinates,
@@ -44,10 +45,7 @@ async function fetchPage(
   };
   // Bun and NitroUI declare incompatible onabort signatures for the same fetch option.
   Object.assign(options, { signal });
-  const res = await fetch(
-    `https://sedekah.je/api/institutions?${params}`,
-    options,
-  );
+  const res = await fetch(`${endpoint}?${params}`, options);
   if (res.status === 429) {
     const delay = res.headers.get("Retry-After");
     retryAt =
@@ -65,42 +63,53 @@ async function fetchPage(
     : parseDirectoryPage(payload, page);
 }
 
-export const sedekahDirectory: DirectoryPort = {
-  async search(criteria, signal, near) {
-    const { items, codes, hasMore } = await fetchPage(criteria, signal, near);
-    const results = items.map((item) => {
-      const raw = codes.get(item.id);
-      const listing =
-        raw && donationQr(raw) ? item : { ...item, sourceOnly: true };
-      origins.set(listing, { criteria: near ? undefined : criteria, raw });
-      return listing;
-    });
-    return { items: results, hasMore };
-  },
+export function createDirectory(endpoint: string): DirectoryPort {
+  return {
+    async search(criteria, signal, near) {
+      const { items, codes, hasMore } = await fetchPage(
+        endpoint,
+        criteria,
+        signal,
+        near,
+      );
+      const results = items.map((item) => {
+        const raw = codes.get(item.id);
+        const listing =
+          raw && donationQr(raw) ? item : { ...item, sourceOnly: true };
+        origins.set(listing, { criteria: near ? undefined : criteria, raw });
+        return listing;
+      });
+      return { items: results, hasMore };
+    },
 
-  async resolve(listing, signal) {
-    const origin = origins.get(listing);
-    const { items, codes } = await fetchPage(
-      origin?.criteria ?? {
-        query: listing.name,
-        group: listing.institutionType,
-        state: listing.state,
-        page: 1,
-      },
-      signal,
-    );
-    const current = items.find((item) => item.id === listing.id);
-    const raw = codes.get(listing.id);
-    if (
-      !current ||
-      current.url !== listing.url ||
-      current.name !== listing.name ||
-      current.state !== listing.state ||
-      current.city !== listing.city ||
-      (origin && origin.raw !== raw)
-    ) {
-      return { changed: true };
-    }
-    return raw ?? null;
-  },
-};
+    async resolve(listing, signal) {
+      const origin = origins.get(listing);
+      const { items, codes } = await fetchPage(
+        endpoint,
+        origin?.criteria ?? {
+          query: listing.name,
+          group: listing.institutionType,
+          state: listing.state,
+          page: 1,
+        },
+        signal,
+      );
+      const current = items.find((item) => item.id === listing.id);
+      const raw = codes.get(listing.id);
+      if (
+        !current ||
+        current.url !== listing.url ||
+        current.name !== listing.name ||
+        current.state !== listing.state ||
+        current.city !== listing.city ||
+        (origin && origin.raw !== raw)
+      ) {
+        return { changed: true };
+      }
+      return raw ?? null;
+    },
+  };
+}
+export const sedekahDirectory = createDirectory(
+  "https://sedekah.je/api/institutions",
+);

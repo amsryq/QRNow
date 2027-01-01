@@ -4,7 +4,7 @@ Follow the [setup instructions](../README.md#getting-started) first. Run command
 
 ## Choose a check
 
-Run `bun run test:quick` during local edits. It reads staged, unstaged and untracked paths relative to HEAD. It runs Bun by default, adds Jest for UI changes and JVM checks for Android, Nitro modules and shared QR fixtures. Edits confined to existing test files can run just those suites. With no edits it runs Bun. This is a shortcut for iteration. Use `bun run verify` for all device-free checks.
+Run `bun run test:quick` during local edits. It reads staged, unstaged and untracked paths relative to HEAD. It runs Bun by default, adds Jest for UI changes and JVM checks for Android, Nitro modules and shared QR fixtures. Web edits add a type check and production build. Run the [browser tests](../README.md#web-app) separately. Edits confined to existing test files can run just those suites. With no edits it runs Bun. This is a shortcut for iteration. Use `bun run verify` for all device-free checks.
 
 For a specific regression, substitute the affected test or flow in these examples.
 

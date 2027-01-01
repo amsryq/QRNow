@@ -25,7 +25,7 @@ function isIosSafariBrowser(): boolean {
   const isIos =
     /iPhone|iPad|iPod/i.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (!isIos) {
+  if (!isIos || /OS 1[0-5]_|Version\/1[0-5]\./.test(ua)) {
     return false;
   }
   return /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);

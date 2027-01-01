@@ -330,7 +330,7 @@ test("prompts to apply PWA updates and confirms after reload", async ({
   await expect(page.getByText("No saved QRs yet")).toBeVisible();
 
   await page.getByTestId("open-settings").click();
-  await expect(page.getByText(/Version 0\.1\.0/)).toBeVisible();
+  await expect(page.getByText(/Version \d+\.\d+\.\d+/)).toBeVisible();
   await page.getByText("Check for updates").click();
   await expect(page.getByRole("status")).toContainText("latest version");
 

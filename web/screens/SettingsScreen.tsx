@@ -87,11 +87,8 @@ export function SettingsScreen({
           <h2 className="settings-section-title">{m.web.appSection}</h2>
           <ListGroup>
             {appUpdate.available ? (
-              <ListRow
-                icon="Download"
-                chevron
-                onClick={appUpdate.applyUpdate}
-              >
+              <ListRow onClick={appUpdate.applyUpdate}>
+                <Icon name="Download" size={20} />
                 <div className="row-copy">
                   <div className="row-title">
                     {appUpdate.updating
@@ -102,10 +99,10 @@ export function SettingsScreen({
                     {m.web.updateAvailableSubtitle}
                   </div>
                 </div>
+                <Icon name="ChevronRight" size={18} className="muted-icon" />
               </ListRow>
             ) : (
               <ListRow
-                icon="Download"
                 onClick={() => {
                   if (appUpdate.checking) {
                     return;
@@ -121,6 +118,7 @@ export function SettingsScreen({
                   });
                 }}
               >
+                <Icon name="Download" size={20} />
                 <div className="row-copy">
                   <div className="row-title">
                     {appUpdate.checking

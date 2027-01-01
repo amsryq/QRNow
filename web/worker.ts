@@ -28,6 +28,7 @@ async function proxyInstitutions(request: Request): Promise<Response> {
   }
   try {
     const response = await fetch(upstream.toString(), {
+      method: request.method,
       redirect: "manual",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]),
       headers: {
@@ -41,12 +42,13 @@ async function proxyInstitutions(request: Request): Promise<Response> {
     const headers = new Headers({
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     });
     const retry = response.headers.get("Retry-After");
     if (retry) {
       headers.set("Retry-After", retry);
     }
-    return new Response(response.body, {
+    return new Response(request.method === "HEAD" ? null : response.body, {
       status: response.status,
       headers,
     });
@@ -69,6 +71,7 @@ async function serveLanding(
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "public, max-age=300");
     headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("X-Frame-Options", "DENY");
     return new Response(response.body, {
       status: response.status,
       headers,

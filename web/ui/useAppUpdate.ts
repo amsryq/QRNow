@@ -39,24 +39,20 @@ export function consumeJustUpdatedFlag(): boolean {
 
 function waitForWorkerInstalled(worker: ServiceWorker): Promise<boolean> {
   return new Promise((resolve) => {
-    const finish = () => {
-      if (worker.state === "installed") {
-        resolve(true);
-      } else if (worker.state === "redundant" || worker.state === "activated") {
-        resolve(false);
+    const check = () => {
+      if (worker.state === "parsed" || worker.state === "installing") {
+        return false;
       }
+      worker.removeEventListener("statechange", onStateChange);
+      resolve(worker.state === "installed");
+      return true;
     };
-    if (worker.state !== "installing") {
-      finish();
-      return;
-    }
     const onStateChange = () => {
-      if (worker.state !== "installing") {
-        worker.removeEventListener("statechange", onStateChange);
-        finish();
-      }
+      check();
     };
-    worker.addEventListener("statechange", onStateChange);
+    if (!check()) {
+      worker.addEventListener("statechange", onStateChange);
+    }
   });
 }
 
@@ -75,6 +71,7 @@ export function useAppUpdate(): AppUpdateController {
     }
     let active = true;
     let registration: ServiceWorkerRegistration | undefined;
+    const workerCleanups: Array<() => void> = [];
 
     const markWaiting = () => {
       if (!active) {
@@ -99,8 +96,14 @@ export function useAppUpdate(): AppUpdateController {
         ) {
           markWaiting();
         }
+        if (worker.state === "activated" || worker.state === "redundant") {
+          worker.removeEventListener("statechange", onStateChange);
+        }
       };
       worker.addEventListener("statechange", onStateChange);
+      workerCleanups.push(() =>
+        worker.removeEventListener("statechange", onStateChange),
+      );
       onStateChange();
     };
 
@@ -111,7 +114,13 @@ export function useAppUpdate(): AppUpdateController {
     };
 
     const onControllerChange = () => {
-      if (!applyingRef.current || reloadingRef.current) {
+      if (!applyingRef.current) {
+        if (active) {
+          setAvailable(false);
+        }
+        return;
+      }
+      if (reloadingRef.current) {
         return;
       }
       reloadingRef.current = true;
@@ -156,12 +165,19 @@ export function useAppUpdate(): AppUpdateController {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
       registration?.removeEventListener("updatefound", onUpdateFound);
+      for (const cleanup of workerCleanups) {
+        cleanup();
+      }
     };
   }, []);
 
   const applyUpdate = useCallback(() => {
+    if (applyingRef.current) {
+      return;
+    }
     const waiting = registrationRef.current?.waiting;
     if (!waiting) {
+      setAvailable(false);
       return;
     }
     applyingRef.current = true;

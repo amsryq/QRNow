@@ -413,7 +413,9 @@ function App() {
       }
     };
 
-    layer.addEventListener("touchstart", onTouchStart, { passive: false });
+    layer.addEventListener("touchstart", onTouchStart, {
+      passive: !isIosDevice,
+    });
     layer.addEventListener("touchmove", onTouchMove, { passive: false });
     layer.addEventListener("touchend", onTouchEnd, { passive: true });
     layer.addEventListener("touchcancel", onTouchEnd, { passive: true });

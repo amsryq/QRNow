@@ -127,6 +127,7 @@ export default {
     }
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "no-cache");
+    headers.set("Vary", "User-Agent");
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Content-Security-Policy", pwaCspFor(request));
     return new Response(response.body, {

@@ -805,6 +805,7 @@ export function Camera({
 
   useEffect(() => {
     let active = true;
+    let started = false;
     let stream: MediaStream | undefined;
     let rafId: number | undefined;
     let vfcId: number | undefined;
@@ -859,6 +860,7 @@ export function Camera({
       playerRef = player;
       player.srcObject = stream;
       await player.play();
+      started = true;
       const canvas = document.createElement("canvas");
       let frameIndex = 0;
       const scheduleNext = () => {
@@ -903,7 +905,7 @@ export function Camera({
       void tick();
     }
     const onVisibility = () => {
-      if (!active || document.hidden) {
+      if (!active || !started || document.hidden) {
         return;
       }
       const track = stream?.getVideoTracks()[0];

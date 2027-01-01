@@ -281,6 +281,7 @@ if (process.argv.includes("--serve")) {
         headers: {
           "Content-Type": file.type,
           "Cache-Control": "no-cache",
+          Vary: "User-Agent",
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": csp,
         },

@@ -3,11 +3,8 @@ import { ScannerSheet } from "../../features/scan/ScannerSheet";
 import { useApp } from "../AppProvider";
 import { isPayeePageSheet, sheetIdentity } from "./sheetState";
 import type { ActiveSheet } from "./sheetState";
-import { findSavedQrByPayload } from "../../features/library/queries";
-import { inspectQrPayload } from "../../features/qr/metadata";
-import type { ScanEvent } from "../../types/models";
+import { resolveSheetChrome } from "./sheetChrome";
 import { useMessages } from "../../i18n/Localization";
-import type { AppMessages } from "../../i18n/messages";
 import { shape } from "../../ui/theme/tokens";
 import { BottomSheet } from "../../ui/components/BottomSheet";
 import { StatusNotice } from "../../ui/components/StatusNotice";
@@ -18,7 +15,6 @@ import { Tap } from "../../ui/components/Tap";
 import { Glyph } from "../../ui/components/Glyph";
 import { useColors } from "../../ui/theme/ThemeProvider";
 import { HowItWorksSheet } from "../../features/settings/HowItWorksSheet";
-import { listingLocation } from "../../features/library/view";
 import { ListingPreview } from "../../features/discover/ListingPreview";
 import { ListingSheet } from "../../features/discover/ListingSheet";
 import { PayeeSheet } from "../../features/payees/PayeeSheet";
@@ -31,66 +27,6 @@ type SortConfig = {
   readonly recent: boolean;
   readonly setRecent: (recent: boolean) => void;
 };
-
-function resolveSheetHeader(
-  sheet: ActiveSheet,
-  history: ReadonlyArray<ScanEvent>,
-  messages: AppMessages,
-): {
-  readonly title: string;
-  readonly subtitle?: string;
-} {
-  switch (sheet.kind) {
-    case "qr":
-      return { title: messages.sheets.titles[sheet.view] };
-    case "scan": {
-      if (sheet.view === "save") {
-        return { title: messages.sheets.payee.save };
-      }
-      if (sheet.view === "preview" || sheet.view === "info") {
-        return { title: messages.sheets.titles[sheet.view] };
-      }
-      const event = history.find((item) => item.id === sheet.scanId);
-      if (!event) {
-        return { title: messages.sheets.titles.scan };
-      }
-      const { code } = inspectQrPayload(event.payload);
-      const title =
-        code?.verdict === "dynamic"
-          ? messages.sheets.titles.temporary
-          : code?.verdict === "fixed"
-            ? messages.sheets.titles.fixed
-            : event.status === "UNHANDLED"
-              ? messages.sheets.titles.scan
-              : messages.sheets.titles.scanned;
-      return { title };
-    }
-    case "listingPreview":
-      return {
-        title:
-          sheet.view === "info" ? messages.sheets.titles.info : "DuitNow QR",
-        subtitle: sheet.listing.name,
-      };
-    case "listing":
-      return {
-        title: sheet.listing.name,
-        subtitle:
-          listingLocation(sheet.listing) || sheet.listing.institutionType,
-      };
-    case "payee":
-      return { title: messages.sheets.payee.edit };
-    case "scanner":
-      return { title: messages.sheets.add.scanCamera };
-    case "recent":
-    case "stashes":
-      return { title: messages.sheets.titles.recent };
-    case "add":
-    case "inbox":
-    case "sort":
-    case "howItWorks":
-      return { title: messages.sheets.titles[sheet.kind] };
-  }
-}
 
 export function AppSheet({
   message,
@@ -118,39 +54,24 @@ export function AppSheet({
         const index = visibleStart + offset;
         const active = entry.sheet;
         const isTop = index === sheets.stack.length - 1;
-        const header = resolveSheetHeader(active, state.history, messages);
-        const qr =
-          active.kind === "qr" && active.view === "duplicate"
-            ? state.items.find(
-                (item) => item.id === active.qrId && item.kind === "qr",
-              )
-            : undefined;
-        const favorite =
-          qr &&
-          (state.pendingFavoriteId === qr.id ? !qr.favorite : qr.favorite);
-        const payload =
-          qr?.kind === "qr"
-            ? qr.payload
-            : active.kind === "scan" &&
-                (active.view === undefined || active.view === "review")
-              ? state.history.find((event) => event.id === active.scanId)
-                  ?.payload
-              : undefined;
-        const centerQr =
-          !!payload && inspectQrPayload(payload).code?.verdict === "eligible";
-        const scan =
-          active.kind === "scan" &&
-          centerQr &&
-          payload &&
-          !findSavedQrByPayload(state.items, payload);
         const parent = sheets.stack[index - 1]?.sheet;
+        const chrome = resolveSheetChrome({
+          active,
+          parent,
+          items: state.items,
+          history: state.history,
+          pendingFavoriteId: state.pendingFavoriteId,
+          messages,
+        });
+        const qr = chrome.duplicateQr;
+        const favorite = chrome.favorite;
         return (
           <BottomSheet
             key={entry.id}
             sheetId={entry.id}
             covered={!isTop}
-            centerQr={centerQr && !scan}
-            compactScan={!!scan}
+            centerQr={chrome.centerQr && !chrome.compactScan}
+            compactScan={chrome.compactScan}
             initialFraction={
               active.kind === "recent" || active.kind === "stashes"
                 ? 0.6
@@ -164,7 +85,7 @@ export function AppSheet({
             contentKey={sheetIdentity(entry.sheet)}
             closing={entry.closing}
             onDismiss={sheets.onDismiss}
-            title={scan ? messages.sheets.payee.scanned : header.title}
+            title={chrome.title}
             headerAction={
               qr && (
                 <Tap
@@ -197,13 +118,7 @@ export function AppSheet({
                 </Tap>
               )
             }
-            subtitle={
-              scan
-                ? parent?.kind === "recent" || parent?.kind === "stashes"
-                  ? messages.sheets.payee.fromRecent
-                  : messages.sheets.payee.unsaved
-                : header.subtitle
-            }
+            subtitle={chrome.subtitle}
             onClose={sheets.dismiss}
           >
             <SheetBody

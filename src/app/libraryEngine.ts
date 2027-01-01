@@ -635,6 +635,16 @@ export function createLibraryEngine(
         emitNotice({ kind: "handoff", outcome });
         return outcome;
       }),
+    recordQrExport: (qrId: string) =>
+      runExclusiveBool(async (repo) => {
+        const item = findSavedItemById(state.items, qrId);
+        if (item?.kind !== "qr") {
+          return false;
+        }
+        await repo.markQrUsed(item.id, Date.now());
+        await refresh(repo);
+      }),
+
     handoffToBank: (
       target: { readonly qrId?: string; readonly payload: string },
       bankId: BankId,

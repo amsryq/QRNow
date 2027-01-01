@@ -1,5 +1,6 @@
 import type { FC } from "react";
 import type { BankId, ProviderId } from "./catalog";
+import { WORDMARK_META } from "./assets";
 import type { Asset, VectorIconProps } from "../../native/assets";
 
 import aeonbankIcon from "../../assets/banks/logos/aeonbank.svg.qrnow";
@@ -229,207 +230,49 @@ export type WordmarkAsset = {
   readonly darkColor?: string;
 };
 
+function wordmark(
+  id: ProviderId,
+  Component: FC<VectorIconProps>,
+): WordmarkAsset {
+  const meta = WORDMARK_META[id];
+  return { Component, aspectRatio: meta?.aspectRatio ?? 1, ...meta };
+}
+
 export const providerWordmarks: Partial<Record<ProviderId, WordmarkAsset>> = {
-  maybank: {
-    Component: maybankWordmark,
-    aspectRatio: 4.976,
-    lightColor: "#231F20",
-    darkColor: "#F1F6FF",
-  },
-  cimb: {
-    Component: cimbWordmark,
-    aspectRatio: 6.298,
-    lightColor: "#76101C",
-    darkColor: "#F1F6FF",
-  },
-  rhb: {
-    Component: rhbWordmark,
-    aspectRatio: 3.108,
-    lightColor: "#0067B1",
-    darkColor: "#58B4FF",
-  },
-  publicbank: {
-    Component: publicbankWordmark,
-    aspectRatio: 2.333,
-  },
-  hlb: {
-    Component: hlbWordmark,
-    aspectRatio: 8.5,
-    lightColor: "#181F40",
-    darkColor: "#F1F6FF",
-  },
-  bimb: {
-    Component: bimbWordmark,
-    aspectRatio: 4.286,
-    lightColor: "#656263",
-    darkColor: "#F1F6FF",
-  },
-  ambank: {
-    Component: ambankWordmark,
-    aspectRatio: 2.338,
-    lightColor: "#ED1C24",
-    darkColor: "#FFF200",
-  },
-  uob: {
-    Component: uobWordmark,
-    aspectRatio: 2.799,
-    lightColor: "#003E7E",
-    darkColor: "#F1F6FF",
-  },
-  gxbank: {
-    Component: gxbankWordmark,
-    aspectRatio: 4.762,
-    lightColor: "#0C0120",
-    darkColor: "#FFFFFF",
-  },
-  boostbank: {
-    Component: boostbankWordmark,
-    aspectRatio: 4.149,
-    lightColor: "#14213D",
-    darkColor: "#FFFFFF",
-  },
-  affin: {
-    Component: affinWordmark,
-    aspectRatio: 5.272,
-    lightColor: "#0867B3",
-    darkColor: "#58B4FF",
-  },
-  alliance: {
-    Component: allianceWordmark,
-    aspectRatio: 6.643,
-    lightColor: "#2C3F75",
-    darkColor: "#F1F6FF",
-  },
-  bsn: {
-    Component: bsnWordmark,
-    aspectRatio: 2.683,
-    lightColor: "#009CA6",
-    darkColor: "#38D9E2",
-  },
-  bankrakyat: {
-    Component: bankrakyatWordmark,
-    aspectRatio: 5.296,
-    lightColor: "#176FC1",
-    darkColor: "#F1F6FF",
-  },
-  muamalat: {
-    Component: muamalatWordmark,
-    aspectRatio: 7.302,
-    lightColor: "#26366F",
-    darkColor: "#F1F6FF",
-  },
-  agrobank: {
-    Component: agrobankWordmark,
-    aspectRatio: 3.125,
-    lightColor: "#231F20",
-    darkColor: "#F1F6FF",
-  },
-  ocbc: {
-    Component: ocbcWordmark,
-    aspectRatio: 4.7,
-  },
-  hsbc: {
-    Component: hsbcWordmark,
-    aspectRatio: 3.73,
-    lightColor: "#111111",
-    darkColor: "#F1F6FF",
-  },
-  scb: {
-    Component: scbWordmark,
-    aspectRatio: 2.624,
-    lightColor: "#006EA6",
-    darkColor: "#58B4FF",
-  },
-  mbsb: {
-    Component: mbsbWordmark,
-    aspectRatio: 4.445,
-    lightColor: "#00599D",
-    darkColor: "#58B4FF",
-  },
-  aeonbank: {
-    Component: aeonbankWordmark,
-    aspectRatio: 5.706,
-  },
-  rytbank: {
-    Component: rytbankWordmark,
-    aspectRatio: 3.75,
-    lightColor: "#0202E6",
-    darkColor: "#6B9BFF",
-  },
-  alrajhi: {
-    Component: alrajhiWordmark,
-    aspectRatio: 2.804,
-    lightColor: "#221AFB",
-    darkColor: "#6B9BFF",
-  },
-  boc: {
-    Component: bocWordmark,
-    aspectRatio: 3.54,
-    lightColor: "#111111",
-    darkColor: "#F1F6FF",
-  },
-  kfh: {
-    Component: kfhWordmark,
-    aspectRatio: 3.69,
-  },
-  citibank: {
-    Component: citibankWordmark,
-    aspectRatio: 3.977,
-    lightColor: "#255BE3",
-    darkColor: "#6B9BFF",
-  },
-  bnpparibas: {
-    Component: bnpparibasWordmark,
-    aspectRatio: 4.819,
-    lightColor: "#111111",
-    darkColor: "#F1F6FF",
-  },
-  deutschebank: {
-    Component: deutschebankWordmark,
-    aspectRatio: 6.288,
-    lightColor: "#1E2A78",
-    darkColor: "#F1F6FF",
-  },
-  tng: {
-    Component: tngWordmark,
-    aspectRatio: 1.277,
-    lightColor: "#015ABF",
-    darkColor: "#FFFFFF",
-  },
-  boost: {
-    Component: boostWordmark,
-    aspectRatio: 3.167,
-  },
-  grabpay: {
-    Component: grabpayWordmark,
-    aspectRatio: 1.151,
-    lightColor: "#008A33",
-    darkColor: "#00C84B",
-  },
-  shopeepay: {
-    Component: shopeepayWordmark,
-    aspectRatio: 2.446,
-  },
-  setel: {
-    Component: setelWordmark,
-    aspectRatio: 3.438,
-    lightColor: "#111111",
-    darkColor: "#F1F6FF",
-  },
-  fave: {
-    Component: faveWordmark,
-    aspectRatio: 3.061,
-  },
-  wise: {
-    Component: wiseWordmark,
-    aspectRatio: 2.393,
-    lightColor: "#163300",
-    darkColor: "#9FE870",
-  },
-  fiuu: {
-    Component: fiuuWordmark,
-    aspectRatio: 5.49,
-    lightColor: "#1B8A12",
-    darkColor: "#44D62C",
-  },
+  maybank: wordmark("maybank", maybankWordmark),
+  cimb: wordmark("cimb", cimbWordmark),
+  rhb: wordmark("rhb", rhbWordmark),
+  publicbank: wordmark("publicbank", publicbankWordmark),
+  hlb: wordmark("hlb", hlbWordmark),
+  bimb: wordmark("bimb", bimbWordmark),
+  ambank: wordmark("ambank", ambankWordmark),
+  uob: wordmark("uob", uobWordmark),
+  gxbank: wordmark("gxbank", gxbankWordmark),
+  boostbank: wordmark("boostbank", boostbankWordmark),
+  affin: wordmark("affin", affinWordmark),
+  alliance: wordmark("alliance", allianceWordmark),
+  bsn: wordmark("bsn", bsnWordmark),
+  bankrakyat: wordmark("bankrakyat", bankrakyatWordmark),
+  muamalat: wordmark("muamalat", muamalatWordmark),
+  agrobank: wordmark("agrobank", agrobankWordmark),
+  ocbc: wordmark("ocbc", ocbcWordmark),
+  hsbc: wordmark("hsbc", hsbcWordmark),
+  scb: wordmark("scb", scbWordmark),
+  mbsb: wordmark("mbsb", mbsbWordmark),
+  aeonbank: wordmark("aeonbank", aeonbankWordmark),
+  rytbank: wordmark("rytbank", rytbankWordmark),
+  alrajhi: wordmark("alrajhi", alrajhiWordmark),
+  boc: wordmark("boc", bocWordmark),
+  kfh: wordmark("kfh", kfhWordmark),
+  citibank: wordmark("citibank", citibankWordmark),
+  bnpparibas: wordmark("bnpparibas", bnpparibasWordmark),
+  deutschebank: wordmark("deutschebank", deutschebankWordmark),
+  tng: wordmark("tng", tngWordmark),
+  boost: wordmark("boost", boostWordmark),
+  grabpay: wordmark("grabpay", grabpayWordmark),
+  shopeepay: wordmark("shopeepay", shopeepayWordmark),
+  setel: wordmark("setel", setelWordmark),
+  fave: wordmark("fave", faveWordmark),
+  wise: wordmark("wise", wiseWordmark),
+  fiuu: wordmark("fiuu", fiuuWordmark),
 };

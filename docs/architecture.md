@@ -1,6 +1,6 @@
 # Architecture
 
-[AndroidApp](../src/app/AndroidApp.tsx) connects the Android module and SQLCipher database to [App](../src/app/App.tsx). Tests can supply their own adapters through the same [adapter interfaces](../src/app/adapters.ts). Android is the supported target.
+[AndroidApp](../src/app/AndroidApp.tsx) connects the Android module and SQLCipher database to [App](../src/app/App.tsx). Tests can supply their own adapters through the same [adapter interfaces](../src/app/adapters.ts). The [web entry point](../web/App.tsx) uses React DOM with [browser adapters](../web/platform.ts). Both clients use the same library engine, repository, eligibility rules, payee matching, search and directory code.
 
 ## Where to make a change
 
@@ -10,7 +10,7 @@ Use [UI components](../src/ui/components) for reusable controls, [theme](../src/
 
 - Keep the [DuitNow parser](../src/lib/duitnow) in `lib/`. Put [QR metadata](../src/features/qr/metadata.ts), [library queries](../src/features/library/queries.ts) and [payee matching](../src/features/payees/matching.ts) with the feature that owns them. Keep React, storage and network calls out of these functions.
 - Use the [library engine](../src/app/libraryEngine.ts) to coordinate scans, writes, contact refreshes and bank launches. [Sheet state](../src/app/navigation/sheetState.ts) controls what the user sees next.
-- Keep transactions in the [SQLite repository](../src/storage/libraryRepository.ts). Production uses the [Nitro SQLCipher connection](../src/storage/connection.ts). Bun tests exercise the repository through [SQLite](../tests/support/sqlite.ts).
+- Keep transactions in the [SQLite repository](../src/storage/libraryRepository.ts). Android uses the [Nitro SQLCipher connection](../src/storage/connection.ts). Bun tests exercise the repository through [SQLite](../tests/support/sqlite.ts).
 - Define native calls in [LibraryStore](../Modules/LibraryStore/src/LibraryStore.nitro.ts). `bunx nitro-ui prepare` generates the interface for the [Kotlin module](../Modules/LibraryStore/android/src/main/java/com/margelo/nitro/app/librarystore/HybridLibraryStore.kt). [Android adapters](../src/native/adapters.ts) translate its results for the engine.
 
 ## Opening the library
@@ -20,6 +20,16 @@ Android starts the encrypted database on its dedicated executor while Hermes sta
 [LibraryKeyProvider](../Modules/LibraryStore/android/src/main/java/dev/amsryq/qrnow/LibraryKeyProvider.kt) wraps the random SQLCipher key with the Android Keystore alias `qrnow.sqlcipher.v2`. The wrapped key lives in `noBackupFilesDir/library-key.v2`. The database is `qrnow-library-v2.sqlite`.
 
 If the database exists and the key is missing or unreadable, block writes. Generating another key would leave existing records unreadable. The legacy `library.v1` JSON file and its alias have no migration path. Key provisioning removes them.
+
+## Browser storage and sync boundaries
+
+[Browser storage](../web/storage.ts) runs the same SQLite schema and migrations in memory with sql.js. Each changed transaction exports the database and restores foreign key enforcement. The adapter encrypts the export with AES-GCM and a fresh IV. IndexedDB holds the encrypted snapshot and a non-extractable Web Crypto key in separate stores. The key is available to scripts running on the app origin. This provides no protection from compromised same-origin code or a substitute for Android Keystore isolation.
+
+The repository reports success after the IndexedDB write completes. A revision comparison inside the write transaction prevents a stale tab from silently replacing a newer snapshot. A failed write blocks further use until reload. Tabs do not merge changes. A missing key or failed decryption blocks startup. Exporting the full database costs more as history grows. Browser storage can be [evicted](https://webkit.org/blog/14403/updates-to-storage-policy/) even if the app is installed. A persistence request can be denied.
+
+Neither client synchronizes devices. The Android key and the browser key are local to their own installations. Neither database file is a portable backup. A backup needs a versioned logical export, independent key recovery and a validated restore path.
+
+For future sync, use the repository transaction as the boundary for recording mutations. Payees and QR entries have string IDs, but scan IDs are local integers, positions are local ordering, and deletion removes records. The snapshot revision detects competing browser writes only. Reliable sync needs stable cross-device identities, a durable change log with deletion records, idempotent replay and explicit conflict rules for edits, moves and identical payloads saved independently. Keep Android contact lookup keys and permissions local. Decide separately whether scan history should leave the device. Public bookmarks must continue to resolve against the live directory without storing public payment payloads.
 
 ## Scan history and saved QRs
 

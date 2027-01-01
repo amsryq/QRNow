@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qrnow",
+  "main": "web/worker.ts",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./build/web",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": true
+  },
+  "routes": [
+    {
+      "pattern": "qrnow.amsryq.dev",
+      "custom_domain": true
+    },
+    {
+      "pattern": "qrnow-app.amsryq.dev",
+      "custom_domain": true
+    }
+  ]
+}

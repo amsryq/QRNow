@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { ScrollViewContent, View } from "nitro-ui-renderer";
-import { inspectQrPayload } from "../qr/metadata";
-import { payeeDisplayName } from "./model";
 import type { LibraryItem, Payee } from "../../types/models";
 import type { PayeeMatchCandidate } from "./matching";
+import {
+  buildPayeePickerEntries,
+  filterPayeePickerEntries,
+} from "./view";
 import { useWindowSize } from "../../native/bindings";
 import { useMessages } from "../../i18n/Localization";
 import { shape, space, spacing } from "../../ui/theme/tokens";
@@ -17,16 +19,6 @@ import { row } from "../../ui/theme/layout";
 import { useColors } from "../../ui/theme/ThemeProvider";
 import { TextField } from "../../ui/components/TextField";
 import { PickerSheet, usePickerSheet } from "../../ui/pickers/PickerSheet";
-
-type PayeeEntry = {
-  readonly payee: Payee;
-  readonly displayName: string;
-  readonly count: number;
-  readonly banks: ReadonlyArray<string>;
-  readonly qrNames: ReadonlyArray<string>;
-  readonly matchedQrName?: string;
-  readonly searchText: string;
-};
 
 export function PayeePickerSheet({
   payees,
@@ -54,88 +46,15 @@ export function PayeePickerSheet({
   const pickersCopy = messages.sheets.pickers;
   const listHeight = Math.max(240, Math.min(Math.round(height * 0.52), 420));
 
-  const entries = useMemo<ReadonlyArray<PayeeEntry>>(() => {
-    const suggestedById = new Map(
-      suggested.map((candidate, index) => [
-        candidate.payee.id,
-        { candidate, rank: index },
-      ]),
-    );
-    const qrMetaByPayee = new Map<
-      string,
-      { count: number; banks: Set<string>; qrNames: Array<string> }
-    >();
-    for (const item of items) {
-      if (item.kind !== "qr") {
-        continue;
-      }
-      let bucket = qrMetaByPayee.get(item.payeeId);
-      if (!bucket) {
-        bucket = { count: 0, banks: new Set(), qrNames: [] };
-        qrMetaByPayee.set(item.payeeId, bucket);
-      }
-      bucket.count++;
-      const { code, provider } = inspectQrPayload(
-        item.payload,
-        item.providerOverride,
-      );
-      if (provider) {
-        bucket.banks.add(provider);
-      }
-      const qrName = code?.qrName.trim();
-      if (qrName) {
-        bucket.qrNames.push(qrName);
-      }
-    }
+  const entries = useMemo(
+    () => buildPayeePickerEntries(payees, items, suggested),
+    [items, payees, suggested],
+  );
 
-    return payees
-      .flatMap((payee) => {
-        const meta = qrMetaByPayee.get(payee.id);
-        if (!meta) {
-          return [];
-        }
-        const displayName = payeeDisplayName(payee);
-        const banks = [...meta.banks];
-        const suggestion = suggestedById.get(payee.id);
-        const searchText = [
-          displayName,
-          payee.cachedName,
-          payee.manualName,
-          ...banks,
-          ...meta.qrNames,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        return [
-          {
-            payee,
-            displayName,
-            count: meta.count,
-            banks,
-            qrNames: meta.qrNames,
-            matchedQrName: suggestion?.candidate.matchedQrName,
-            searchText,
-            rank: suggestion?.rank ?? Number.POSITIVE_INFINITY,
-          },
-        ];
-      })
-      .sort(
-        (left, right) =>
-          left.rank - right.rank ||
-          left.displayName.localeCompare(right.displayName),
-      );
-  }, [items, payees, suggested]);
-
-  const filtered = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) {
-      return entries;
-    }
-    return entries.filter((entry) =>
-      words.every((word) => entry.searchText.includes(word)),
-    );
-  }, [entries, query]);
+  const filtered = useMemo(
+    () => filterPayeePickerEntries(entries, query),
+    [entries, query],
+  );
 
   const clearSearch = useCallback(() => {
     setQuery("");

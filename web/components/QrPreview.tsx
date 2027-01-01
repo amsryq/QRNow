@@ -238,10 +238,23 @@ async function exportQrCard({
     }
     if (mode === "share" && CAN_SHARE_FILE) {
       const file = new File([blob], "QRNow.png", { type: "image/png" });
-      await navigator.share({ files: [file] });
-      onExport?.();
-      tell(m.sheets.preview.shareOpened);
-      return;
+      try {
+        await navigator.share({ files: [file] });
+        onExport?.();
+        tell(m.sheets.preview.shareOpened);
+        return;
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error &&
+          "name" in error &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+        // Fall back to file download if iOS Safari expired user activation
+        // during async canvas/WASM work and rejected with NotAllowedError.
+      }
     }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -250,7 +263,7 @@ async function exportQrCard({
     document.body.append(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     onExport?.();
     tell(m.sheets.preview.imageSaved);
   } catch (error) {
@@ -889,13 +902,28 @@ export function Camera({
       };
       void tick();
     }
+    const onVisibility = () => {
+      if (!active || document.hidden) {
+        return;
+      }
+      const track = stream?.getVideoTracks()[0];
+      if (!track || track.readyState === "ended" || playerRef?.paused) {
+        stop();
+        setAttempt((c) => c + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const cleanup = () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      stop();
+    };
     start().catch(() => {
       if (active) {
         setFailed(true);
       }
       stop();
     });
-    return stop;
+    return cleanup;
   }, [attempt]);
 
   if (failed) {

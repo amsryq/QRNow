@@ -65,7 +65,7 @@ await build({
   minify: true,
   jsx: "automatic",
   platform: "browser",
-  target: "safari16",
+  target: "safari15",
   define: {
     "process.env.NODE_ENV": '"production"',
     __QRNOW_WEB_VERSION__: JSON.stringify(webVersion),
@@ -97,7 +97,7 @@ await build({
   bundle: true,
   minify: true,
   platform: "browser",
-  target: "safari16",
+  target: "safari15",
   define: { "process.env.NODE_ENV": '"production"' },
 });
 
@@ -272,13 +272,17 @@ if (process.argv.includes("--serve")) {
       const file = Bun.file(
         out + (url.pathname === "/" ? "/index.html" : url.pathname),
       );
+      const ua = request.headers.get("user-agent") ?? "";
+      const needsLegacyWasmCsp = /OS 1[0-5]_|Version\/1[0-5]\./.test(ua);
+      const csp = needsLegacyWasmCsp
+        ? "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'"
+        : "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'";
       return new Response(request.method === "HEAD" ? null : file, {
         headers: {
           "Content-Type": file.type,
           "Cache-Control": "no-cache",
           "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy":
-            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'",
+          "Content-Security-Policy": csp,
         },
       });
     },

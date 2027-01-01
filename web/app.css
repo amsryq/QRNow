@@ -141,6 +141,7 @@ select,
 a {
   font: inherit;
   color: inherit;
+  margin: 0;
   border: 0;
   background: none;
 }
@@ -597,6 +598,19 @@ p {
 .text-field input::placeholder {
   color: var(--onSurfaceVariant);
   opacity: 1;
+}
+
+.text-field input[type="search"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.text-field input[type="search"]::-webkit-search-decoration,
+.text-field input[type="search"]::-webkit-search-cancel-button,
+.text-field input[type="search"]::-webkit-search-results-button,
+.text-field input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  display: none;
 }
 
 .text-field-leading,

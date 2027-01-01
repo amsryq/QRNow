@@ -31,6 +31,7 @@ import {
   useAppUpdate,
   WEB_VERSION,
 } from "./ui/useAppUpdate";
+import { useInAppBrowser } from "./ui/useInAppBrowser";
 import { useInstallPrompt } from "./ui/useInstallPrompt";
 
 applySprings();
@@ -68,6 +69,7 @@ function App() {
   const tell = useCallback((msg: string) => setNotice(msg), []);
   const sheets = useSheet();
   const appUpdate = useAppUpdate();
+  const inAppBrowser = useInAppBrowser();
   const installPrompt = useInstallPrompt();
   const saved = useSavedSearch();
   const discover = useDirectorySearch(
@@ -453,6 +455,7 @@ function App() {
           openSettings={() => setSettingsState("open")}
           resumeStashes={sheets.resumeStashes}
           onPickPhoto={onPickPhoto}
+          inAppBrowser={inAppBrowser}
           installPrompt={installPrompt}
           appUpdate={appUpdate}
         />

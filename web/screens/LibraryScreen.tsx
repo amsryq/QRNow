@@ -28,6 +28,7 @@ import {
 } from "../ui/primitives";
 import type { AnchoredMenuItem, MenuAnchor } from "../ui/primitives";
 import type { AppUpdateController } from "../ui/useAppUpdate";
+import type { InAppBrowserController } from "../ui/useInAppBrowser";
 import type { InstallPromptController } from "../ui/useInstallPrompt";
 import { DeleteQrDialog } from "../sheets/DeleteQrDialog";
 
@@ -48,6 +49,7 @@ export function LibraryScreen({
   openSettings,
   resumeStashes,
   onPickPhoto,
+  inAppBrowser,
   installPrompt,
   appUpdate,
 }: {
@@ -62,6 +64,7 @@ export function LibraryScreen({
   readonly openSettings: () => void;
   readonly resumeStashes: () => void;
   readonly onPickPhoto: () => void;
+  readonly inAppBrowser: InAppBrowserController;
   readonly installPrompt: InstallPromptController;
   readonly appUpdate: AppUpdateController;
 }) {
@@ -433,7 +436,27 @@ export function LibraryScreen({
           </div>
         )}
 
-        {!charity && installPrompt.showBanner && (
+        {inAppBrowser.showBanner && (
+          <div className="install-card" data-testid="in-app-browser-banner">
+            <Avatar icon="ExternalLink" size={40} radius={10} iconSize={20} />
+            <div className="row-copy">
+              <div className="install-card-title">
+                {m.web.inAppBrowserTitle}
+              </div>
+              <div className="row-sub">{m.web.inAppBrowserSubtitle}</div>
+            </div>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm muted-icon"
+              aria-label={s.close}
+              onClick={inAppBrowser.dismiss}
+            >
+              <Icon name="X" size={18} />
+            </button>
+          </div>
+        )}
+
+        {!charity && !inAppBrowser.isInApp && installPrompt.showBanner && (
           <div className="install-card">
             <img
               className="install-card-icon"

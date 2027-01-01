@@ -670,6 +670,11 @@ export function createMessages(isMalay: boolean) {
         "Tambah ke skrin utama untuk kegunaan luar talian",
       ),
       installButton: t("Install", "Pasang"),
+      inAppBrowserTitle: t("Open in your browser", "Buka dalam pelayar anda"),
+      inAppBrowserSubtitle: t(
+        "In-app browsers can restrict camera, saving, and installing. Open QRNow in Safari or Chrome instead.",
+        "Pelayar dalam aplikasi boleh mengehadkan kamera, simpanan, dan pemasangan. Buka QRNow dalam Safari atau Chrome.",
+      ),
       updateAvailableTitle: t("Update available", "Kemas kini tersedia"),
       updateAvailableSubtitle: t(
         "Restart to use the latest version",

@@ -40,6 +40,16 @@ const darkMode = matchMedia("(prefers-color-scheme: dark)");
 const isIosDevice =
   /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const THEME_CACHE_KEY = "qrnow-theme";
+
+function readCachedTheme(): string | null {
+  try {
+    return localStorage.getItem(THEME_CACHE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 const translations = [createMessages(false), createMessages(true)];
 
 function App() {
@@ -52,8 +62,10 @@ function App() {
     }
   });
   const [systemDark, setSystemDark] = useState(darkMode.matches);
+  const [cachedTheme] = useState(readCachedTheme);
+  const effectiveTheme = state.ready ? state.theme : (cachedTheme ?? "System");
   const dark =
-    state.theme === "Dark" || (state.theme === "System" && systemDark);
+    effectiveTheme === "Dark" || (effectiveTheme === "System" && systemDark);
 
   const [tab, setTab] = useState<"saved" | "discover">("saved");
   const [settingsState, setSettingsState] = useState<
@@ -120,6 +132,12 @@ function App() {
     if (colorSchemeMeta) {
       colorSchemeMeta.setAttribute("content", scheme);
     }
+    const statusBarMeta = document.querySelector(
+      'meta[name="apple-mobile-web-app-status-bar-style"]',
+    );
+    if (statusBarMeta) {
+      statusBarMeta.setAttribute("content", dark ? "black" : "default");
+    }
     for (const el of document.querySelectorAll('meta[name="theme-color"]')) {
       el.remove();
     }
@@ -127,7 +145,14 @@ function App() {
     themeMeta.name = "theme-color";
     themeMeta.content = palette.surface;
     document.head.append(themeMeta);
-  }, [dark, ms]);
+    if (state.ready) {
+      try {
+        localStorage.setItem(THEME_CACHE_KEY, state.theme);
+      } catch {
+        // Ignore restricted storage contexts.
+      }
+    }
+  }, [dark, ms, state.ready, state.theme]);
 
   useEffect(() => {
     if (!notice) {

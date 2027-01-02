@@ -55,6 +55,64 @@ function resolveWebBuild(): string {
   }
 }
 
+const SVG_TAGS = new Set(["circle", "line", "path", "polyline", "rect"]);
+const SVG_ROOT_ATTR_MAP: Record<string, string> = {
+  viewBox: "viewBox",
+  fill: "fill",
+  stroke: "stroke",
+  "stroke-width": "strokeWidth",
+  "stroke-linecap": "strokeLinecap",
+  "stroke-linejoin": "strokeLinejoin",
+};
+
+function parseIconSvg(file: string, source: string) {
+  const match = source.trim().match(/^<svg\s+([^>]*)>([\s\S]*)<\/svg>$/);
+  if (!match) {
+    throw new Error(`Invalid icon SVG: ${file}`);
+  }
+  const root: Record<string, string> = {};
+  for (const attr of match[1].matchAll(/([a-zA-Z0-9-]+)="([^"]*)"/g)) {
+    const key = SVG_ROOT_ATTR_MAP[attr[1]];
+    if (!key) {
+      continue;
+    }
+    root[key] =
+      (key === "fill" || key === "stroke") && attr[2] === "#000000"
+        ? "currentColor"
+        : attr[2];
+  }
+  const elements: Array<[string, Record<string, string>]> = [];
+  const leftover = match[2]
+    .replaceAll(
+      /<([a-zA-Z0-9]+)\s+([^>]*?)(?:\/>|><\/\1>)/g,
+      (_, tag: string, rawAttrs: string) => {
+        if (!SVG_TAGS.has(tag)) {
+          throw new Error(`Unsupported SVG element <${tag}> in ${file}`);
+        }
+        const attrs: Record<string, string> = {};
+        for (const attr of rawAttrs.matchAll(/([a-zA-Z0-9-]+)="([^"]*)"/g)) {
+          attrs[attr[1]] = attr[2];
+        }
+        elements.push([tag, attrs]);
+        return "";
+      },
+    )
+    .trim();
+  if (leftover) {
+    throw new Error(`Unparsed SVG markup in ${file}: ${leftover}`);
+  }
+  return { ...root, elements };
+}
+
+const iconEntries: Record<string, ReturnType<typeof parseIconSvg>> = {};
+for (const name of await readdir("src/assets/icons")) {
+  if (!name.endsWith(".svg")) {
+    continue;
+  }
+  const raw = await readFile(`src/assets/icons/${name}`, "utf8");
+  iconEntries[name.slice(0, -4)] = parseIconSvg(name, raw);
+}
+
 const webVersion = await resolveWebVersion();
 const webBuild = resolveWebBuild();
 
@@ -72,6 +130,19 @@ await build({
     __QRNOW_WEB_BUILD__: JSON.stringify(webBuild),
   },
   plugins: [
+    {
+      name: "icon-svgs",
+      setup(builder) {
+        builder.onResolve({ filter: /^virtual:icon-svgs$/ }, () => ({
+          path: "virtual:icon-svgs",
+          namespace: "icon-svgs",
+        }));
+        builder.onLoad({ filter: /.*/, namespace: "icon-svgs" }, () => ({
+          contents: `export default ${JSON.stringify(iconEntries)};`,
+          loader: "js",
+        }));
+      },
+    },
     {
       name: "winkfold-static",
       setup(builder) {
@@ -105,6 +176,7 @@ const shellFiles = [
   "app.js",
   "qr-worker.js",
   "index.html",
+  "theme.js",
   "app.css",
   "manifest.webmanifest",
   "sql-wasm.wasm",
@@ -118,16 +190,14 @@ for (const file of shellFiles.slice(2)) {
   await copyFile(wasmSources[file] ?? "web/" + file, out + "/" + file);
 }
 
-for (const group of ["branding", "icons"]) {
-  await mkdir(out + "/" + group, { recursive: true });
-  for (const name of await readdir("src/assets/" + group)) {
-    if (!name.endsWith(".svg")) {
-      continue;
-    }
-    const path = group + "/" + name;
-    await copyFile("src/assets/" + path, out + "/" + path);
-    shellFiles.push(path);
+await mkdir(out + "/branding", { recursive: true });
+for (const name of await readdir("src/assets/branding")) {
+  if (!name.endsWith(".svg")) {
+    continue;
   }
+  const path = "branding/" + name;
+  await copyFile("src/assets/" + path, out + "/" + path);
+  shellFiles.push(path);
 }
 
 const markSvg = (await readFile("src/assets/branding/mark.svg", "utf8")).replace(

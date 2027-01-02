@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import iconSvgs from "virtual:icon-svgs";
 import { avatarFor } from "../../src/ui/avatars";
 import { iconFileName } from "../../src/ui/iconNames";
 import type { IconName } from "../../src/ui/iconNames";
@@ -13,18 +15,24 @@ export function Icon({
   readonly size?: number;
   readonly className?: string;
 }) {
-  const url = `url(/icons/${iconFileName(name)}.svg)`;
+  const icon = iconSvgs[iconFileName(name)];
   return (
-    <i
+    <svg
       aria-hidden="true"
       className={`glyph ${className}`}
-      style={{
-        width: size,
-        height: size,
-        maskImage: url,
-        WebkitMaskImage: url,
-      }}
-    />
+      width={size}
+      height={size}
+      viewBox={icon.viewBox}
+      fill={icon.fill}
+      stroke={icon.stroke}
+      strokeWidth={icon.strokeWidth}
+      strokeLinecap={icon.strokeLinecap}
+      strokeLinejoin={icon.strokeLinejoin}
+    >
+      {icon.elements.map(([tag, attrs], index) =>
+        createElement(tag, { key: index, ...attrs }),
+      )}
+    </svg>
   );
 }
 
